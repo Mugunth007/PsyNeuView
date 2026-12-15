@@ -51,6 +51,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from app.services.app_config import CONFIG_ENV, app_config_path
+from app.services.home_paths import tilde
 
 #: Overrides where the notebook lives (tests and the e2e harness).
 NOTEBOOK_DIR_ENV = "PSYNEUVIEW_NOTEBOOK_DIR"
@@ -329,7 +330,9 @@ def stop() -> dict:
 
 
 def _clip(text: Any, limit: int) -> str:
-    s = str(text or "")
+    """At most ``limit`` characters, home folders as ``~`` first: cut in two,
+    one could no longer be recognized, and would show a name (#741)."""
+    s = tilde(str(text or "")[: limit + 4_000])
     return s if len(s) <= limit else s[: limit - 1] + "…"
 
 

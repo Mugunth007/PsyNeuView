@@ -21,6 +21,26 @@ The file is the narrative record; the label is the filter. (We deliberately
 don't use a single GitHub issue as the ledger — it gets noisy and is awkward to
 format.) Tracked as a process in #709.
 
+## A hand-in report showed part of a home folder (2026-12-15)
+
+**Caught by:** all three backend pytest jobs on #761 (before merge) →
+`test_home_folders_are_written_as_a_tilde_everywhere`. It passed on a Mac.
+
+**Real bug, not a macOS assumption in the test.** Names in a run's summary
+were cut to 80 characters as they were recorded, and home folders were written
+as `~` only later, at export. The runner's longer temporary folder put the cut
+inside the home folder's path, which then no longer matched, so most of it
+stayed in a file a student hands in. Looking wider found more that the pattern
+missed on every machine: homes on a mounted disk (`/mnt/c/Users/name`,
+`/Volumes/Disk/Users/name`, `/export/home/name`), and Windows ones in lower
+case, with a space in the name, on a share or under `Documents and Settings`.
+
+**Fix (#741):** home folders are replaced before anything is cut, by one
+module that knows the macOS, Linux and Windows shapes whatever it runs on
+(`app/services/home_paths.py`). The tests use made-up names in fixed paths, so
+they mean the same on every machine, and try every cut length. Code that shows
+`~` for a path says on which lines, and the review tells the student.
+
 ## A Save's late reply marked a Restore as saved (2026-12-11)
 
 **Caught by:** e2e shard 1 on the 0.6.21-rc1 batch (#725) →

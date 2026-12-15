@@ -18,7 +18,7 @@ import yaml
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.services import checkpoints, course_handin, notebook
+from app.services import checkpoints, home_paths, notebook
 
 client = TestClient(app)
 COURSE = {"course": "NEU 502B", "assignment": "Assignment 3: Stroop"}
@@ -249,23 +249,132 @@ def test_a_field_added_to_the_diary_later_stays_out_of_the_zip(model):
     assert "private" not in json.dumps(preview(sid))
 
 
-def test_home_folders_are_written_as_a_tilde_everywhere(model, home):
-    (model).write_text(f"DATA = '{home}/data/x.csv'\nOTHER = '/Users/another.person/y'\nW = 'C:\\\\Users\\\\pat\\\\z'\n")
-    sid = start(record=list(notebook.COURSE_KINDS))
-    send("open", file_path=str(model))
+#: A home folder as it can stand in text from any computer, and what is left.
+#: None of these is this machine's own, so the test means the same everywhere.
+HOMES = [
+    # macOS
+    ("/Users/jroe/data/x.csv", "~/data/x.csv"),
+    ("/private/Users/jroe/x", "~/x"),
+    ("/System/Volumes/Data/Users/jroe/x", "~/x"),
+    ("/Volumes/jroe-disk/Users/jroe/x", "~/x"),
+    ("file:///Users/jroe/x", "~/x"),
+    # Linux
+    ("/home/jroe/data/x.csv", "~/data/x.csv"),
+    ("/export/home/jroe/x", "~/x"),
+    ("/home/j.roe-2/x", "~/x"),
+    ("file:///home/jroe/x", "~/x"),
+    # Windows: either slash, doubled or not, any case, spaces, shares, WSL
+    (r"C:\Users\jroe\x.csv", r"~\x.csv"),
+    (r"C:\\Users\\jroe\\x.csv", r"~\\x.csv"),
+    ("C:/Users/jroe/x.csv", "~/x.csv"),
+    (r"d:\users\jroe\x", r"~\x"),
+    (r"C:\Users\Jane jroe\x", r"~\x"),
+    (r"C:\Documents and Settings\jroe\x", r"~\x"),
+    ("file:///C:/Users/jroe/x", "~/x"),
+    ("/mnt/c/Users/jroe/x", "~/x"),
+    (r"\\server\Users\jroe\x", r"~\x"),
+    (r"\\wsl$\Ubuntu\home\jroe\x", r"~\x"),
+    # With nothing after the name, as in a sentence or a list
+    ("/home/jroe", "~"),
+    ("in /Users/jroe.", "in ~."),
+    (r"in C:\Users\jroe, then", "in ~, then"),
+    ("PATH=/opt/bin:/home/jroe/bin", "PATH=/opt/bin:~/bin"),
+]
+
+#: Not a person's home: these must read exactly as they were written.
+NOT_HOMES = [
+    "https://example.org/home/page", "http://localhost:8000/home/page", "src/home/page.py", "./home/x", "/Users/Shared/data",
+    r"C:\Users\Public\data", "/Users/{name}/x", "/home/$USER/x", "/Users/<name>/x", "a / home / b", "x = ~mask / 2", "/homes/x",
+]
+
+
+@pytest.mark.parametrize("text, left", HOMES)
+def test_a_home_folder_from_any_computer_is_written_as_a_tilde(text, left):
+    assert home_paths.tilde(text) == left
+    assert home_paths.tilde(f'open("{text}")') == f'open("{left}")'
+
+
+@pytest.mark.parametrize("text", NOT_HOMES)
+def test_text_that_is_not_a_home_folder_is_left_alone(text):
+    assert home_paths.tilde(text) == text and home_paths.lines_with_homes(text) == []
+
+
+@pytest.mark.parametrize("own", ["Users/sam", "home/sam", "srv/people/sam"])
+def test_this_computers_own_home_is_found_wherever_it_is(tmp_path, monkeypatch, own):
+    h = tmp_path / own
+    h.mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(h))
+    assert home_paths.tilde(f"see {h}. Or {h}/x") == "see ~. Or ~/x"
+    if own.startswith("srv"):  # a neighbor's name that starts the same is another folder
+        assert home_paths.tilde(f"{h}antha/x") == f"{h}antha/x"
+
+
+def test_no_home_folder_from_any_computer_is_in_either_file(model):
+    """Every shape above, in every place text can come from, in the report
+    and in the record."""
+    texts = [t for t, _ in HOMES]
+    model.write_text("".join(f"p{i} = r'{t}'\n" for i, t in enumerate(texts)) + "done = 1\n")
+    sid = start(course="/home/jroe", assignment=r"C:\Users\jroe", record=list(notebook.COURSE_KINDS))
+    send("open", file_path="/Users/jroe/models/m.py")
     send("save", file_path=str(model))
-    send("error", message=f'File "{model}", line 1\nFile "{Path(home).resolve()}/lib.py"')
-    send("note", text=f"see {home}. Also {home}antha/keep")
-    send("edit", text=f"Opened {home}/a")
-    send("run", summary={"composition": "c", "inputs": {f"{home}/n": [[1]]}, "outputs": [f"{home}/o"], "trials": [[[1]]]})
+    for t in texts:
+        send("error", message=f'File "{t}", line 1')
+        send("note", text=f"from {t}", source="spoken", engine=t)
+        send("edit", text=f"Opened {t}")
+        send("run", file_path=t, summary={"composition": t, "execution_mode": t, "inputs": {t: [[t]]}, "outputs": [t], "trials": [[[t]]]})
     stop()
-    for name, text in files(preview(sid)).items():
-        for private in (f"{home}/", f"{home}.", "another.person", "pat\\", "Users"):
-            # The neighbor's name is a different folder, so it stays readable.
-            assert private not in text.replace(f"{home}antha", ""), (name, private)
-        assert "~/data/x.csv" in text and "~/models/stroop.py" in text
-    # Web addresses are not home folders.
-    assert course_handin.tilde("https://example.org/home/page /Users/Shared/x") == "https://example.org/home/page /Users/Shared/x"
+    client.post("/api/diary/review-note", json={"id": sid, "text": " and ".join(texts)})
+    shown = preview(sid)
+    for name, text in files(shown).items():
+        assert "jroe" not in text.lower(), (name, text[max(0, text.lower().index("jroe") - 80):][:120])
+    assert "jroe" not in shown["filename"]
+
+
+@pytest.mark.parametrize("parent", ["/Users/", "/home/", "C:\\Users\\"])
+def test_a_path_cut_short_when_recorded_shows_no_part_of_a_name(parent, monkeypatch, tmp_path):
+    """Names in a run are cut to a length as they are recorded. Home folders
+    are found first: cut in the middle, this computer's own was missed (it
+    showed on CI, whose temporary folders have long names)."""
+    h = tmp_path / ("d" * 60) / "jroe-with-a-long-name"
+    h.mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(h))
+    for limit in range(8, 140):
+        for path in (f"{h}/data", f"{parent}jroe-with-a-long-name/data"):
+            assert "jro" not in notebook._clip(f"x {path}", limit)
+    sid = start()
+    send("run", summary={"composition": f"{h}/c", "outputs": [f"{h}/o"], "inputs": {f"{h}/i": [[f"{h}/v"]]}, "trials": [[[f"{h}/t"]]]})
+    send("error", message="e" * (notebook.MAX_ERROR - 40) + f" {h}/lib.py")
+    stop()
+    for text in files(preview(sid)).values():
+        assert "jroe" not in text and "ddd" not in text
+
+
+def test_code_shown_differently_is_said_in_both_files_and_in_the_review(model):
+    code = "import psyneulink as pnl\nDATA = '/home/jroe/x.csv'\nA = 1\nB = 'C:/Users/jroe/y'\n"
+    model.write_text(code)
+    sid = start()
+    send("save", file_path=str(model))
+    model.write_text(code.replace("/home/jroe", "/home/other"))
+    send("save", file_path=str(model))
+    model.write_text(CODE)
+    send("save", file_path=str(model))
+    stop()
+    shown = preview(sid)
+    assert shown["hidden_homes"] == [
+        {"entry": 2, "file": "stroop.py", "lines": "lines 2 and 4"}, {"entry": 3, "file": "stroop.py", "lines": "lines 2 and 4"}]
+    saves = [e for e in yaml.safe_load(files(shown)["record.yaml"])["entries"] if e["kind"] == "save"]
+    assert [e.get("home_folder_written_as_tilde_on_lines") for e in saves] == [[2, 4], [2, 4], None]
+    # Only the paths differ from what was saved; the rest is untouched.
+    assert saves[0]["code"] == code.replace("/home/jroe", "~").replace("C:/Users/jroe", "~")
+    assert saves[2]["code"] == CODE
+    page = _Tags()
+    page.feed(files(shown)["report.html"])
+    assert page.text.count("On lines 2 and 4 a home folder is written as ~ here.") == 2
+    # Two saves that differ only in the hidden part aren't called unchanged.
+    assert "The same as the save in entry 2, except perhaps in a path written as ~." in page.text
+    assert "No change since" not in page.text
+    # The student's own file is never touched.
+    assert model.read_text() == CODE
 
 
 class _Tags(HTMLParser):

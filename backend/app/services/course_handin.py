@@ -13,8 +13,12 @@ alone, with no clock in them, so :func:`preview` (what the student reads) and
 it follows and is refused when the record has changed since.
 
 **Privacy.** :func:`build_record` picks each field by name, so a field added to
-the diary later stays out until someone adds it here. Home folders are written
-as ``~`` in every string, the code's included.
+the diary later stays out until someone adds it here. Home folders, from this
+computer or any other, are written as ``~`` in every string (``home_paths``).
+
+**The code is never changed without saying so.** A home folder in saved code is
+someone's name, so it is written as ``~`` there too, and that save says on
+which lines. The student is told in the review; their own file isn't touched.
 
 **The report is safe to open.** All text from the record is escaped, there is
 no script, no link and no address to load from, and its own content policy
@@ -41,6 +45,7 @@ import yaml
 
 from app import __version__
 from app.services import notebook
+from app.services.home_paths import lines_with_homes, tilde
 
 FORMAT = "pnv-course-record/1"
 REPORT_NAME = "report.html"
@@ -62,44 +67,9 @@ ABOUT = (
     "It is a record to read alongside the model, not proof. It was kept in ordinary files on the student's computer, "
     "which can be edited, and it can't show work done while paused, outside PsyNeuView or in another session.",
     "PsyNeuView's AI assistant was off for the whole session, pauses included. The record can't show help from anywhere else.",
-    "Home folders are written as ~, also inside the code. Finished training in the Learn tab isn't recorded, only its errors.",
+    "A home folder in a path is written as ~, because it holds a person's name. Where that changes a line of code, "
+    "the save says which; the student's own file has the full path. Finished training in the Learn tab isn't recorded, only its errors.",
 )
-
-
-# ── Home folders ───────────────────────────────────────────────────────
-
-#: Someone's home folder, in a path from any computer: a model can carry one
-#: from where it was written. /Users/Shared is nobody's.
-_ANY_HOME = re.compile(
-    r"""(?<![\w.~-])/(?:Users(?!/Shared\b)|home)/[^/\s"'`<>:;,()\[\]{}|\\]+"""
-    r"""|\b[A-Za-z]:(?:\\\\|\\|/)Users(?:\\\\|\\|/)[^\\/\s"'`<>:;,()\[\]{}|]+""",
-)
-
-
-def _home_pattern() -> Optional[re.Pattern]:
-    homes = {str(Path.home()), os.path.realpath(Path.home())}
-    homes = {h.rstrip("/\\") for h in homes if len(h.rstrip("/\\")) > 1}
-    if not homes:
-        return None
-    # Longest first; and /Users/sam is not the start of /Users/samantha.
-    names = "|".join(re.escape(h) for h in sorted(homes, key=len, reverse=True))
-    return re.compile(rf"(?:{names})(?![\w-]|\.\w)", re.IGNORECASE)
-
-
-def tilde(value: Any) -> Any:
-    """``value`` with every home folder in its strings written as ``~``."""
-    own = _home_pattern()
-
-    def walk(v: Any) -> Any:
-        if isinstance(v, str):
-            return _ANY_HOME.sub("~", own.sub("~", v) if own else v)
-        if isinstance(v, list):
-            return [walk(x) for x in v]
-        if isinstance(v, dict):
-            return {walk(k): walk(x) for k, x in v.items()}
-        return v
-
-    return walk(value)
 
 
 # ── The record ─────────────────────────────────────────────────────────
@@ -131,6 +101,9 @@ def _entry(rec: dict, number: int, shown: dict[str, int]) -> dict:
             return out
         if digest:
             shown[digest] = number
+        hidden = lines_with_homes(code)
+        if hidden:
+            out["home_folder_written_as_tilde_on_lines"] = hidden
         out["code"] = code
     elif kind == "run":
         s = rec.get("summary") or {}
@@ -309,6 +282,20 @@ def _diff_html(old: str, new: str) -> str:
     return "<pre>" + "\n".join(out) + "</pre>\n"
 
 
+def _lines(numbers: list[int]) -> str:
+    """"line 3", "lines 3 and 7", "lines 3, 7 and 9"."""
+    words = [str(n) for n in numbers]
+    return f"line {words[0]}" if len(words) == 1 else f"lines {', '.join(words[:-1])} and {words[-1]}"
+
+
+def _hidden_html(e: dict) -> str:
+    hidden = e.get("home_folder_written_as_tilde_on_lines")
+    if not hidden:
+        return ""
+    return (f"<p>On {_lines(hidden)} a home folder is written as ~ here. "
+            "The student's own file has the full path.</p>\n")
+
+
 _EVENTS = {"started": "Recording started", "paused": "Recording paused", "resumed": "Recording resumed", "stopped": "Recording stopped"}
 _DURING = {"open": "while opening", "run": "while running", "learn": "while training", "save": "while saving", "edit": "in the model"}
 
@@ -337,8 +324,11 @@ def report_html(record: dict) -> str:
                 inner += f"<p>The code of this save isn't here: {_h(e.get('code_missing', 'it is not kept'))}.</p>\n"
             else:
                 code_of[n] = code
+                inner += _hidden_html(e)
                 before = last.get(path)
-                if before and before[1] == code:
+                if before and before[1] == code and not same and e.get("home_folder_written_as_tilde_on_lines"):
+                    inner += f"<p>The same as the save in entry {before[0]}, except perhaps in a path written as ~.</p>\n"
+                elif before and before[1] == code:
                     inner += f"<p>No change since the save in entry {before[0]}.</p>\n"
                 elif before:
                     inner += (f"<p>What changed since the save in entry {before[0]}. "
@@ -430,6 +420,11 @@ def preview(session_id: str) -> dict:
         "filename": _filename(record),
         "digest": _digest(files),
         "ready": record["stopped"] is not None,
+        # For the review: code the hand-in shows differently from the file.
+        "hidden_homes": [
+            {"entry": e["number"], "file": _base(e.get("file")), "lines": _lines(e["home_folder_written_as_tilde_on_lines"])}
+            for e in record["entries"] if e.get("home_folder_written_as_tilde_on_lines")
+        ],
         "files": [{"name": n, "bytes": len(_encode(t)), "text": t} for n, t in files],
     }
 
