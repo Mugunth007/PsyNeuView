@@ -113,7 +113,7 @@ Steps:
    PsyNeuView's Assistant tab as proposals.
 
 The setup contains a **connection token**. Copy it from Settings rather than
-typing it. **Replace token** in Settings disconnects every client set up with
+typing it. **Make a new token** in Settings disconnects every client set up with
 the old one.
 
 The full details, with the rules to give Claude Code, are in

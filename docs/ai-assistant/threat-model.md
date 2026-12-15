@@ -246,8 +246,9 @@ change settings, accept, reject or approve.
   attempt visible.
 - **Codex's shell is the same kind of program (#745)**, held differently. By
   OpenAI's documentation its commands run in an operating-system sandbox with
-  no network, this machine's own addresses included, until the user approves a
-  command outside it, so an ordinary request to the server stops there first.
+  no network (as we read it, this machine's own addresses included) until the
+  user approves a command outside it, so an ordinary request to the server
+  should stop there first.
   Two things are weaker than with Claude Code's rules: its sandbox doesn't
   limit *reading* by default, so it can read a log that holds the printed link
   without asking; and Full access, command network access, or an automatic
@@ -259,9 +260,9 @@ change settings, accept, reject or approve.
   the ChatGPT desktop app has Computer Use, which clicks in the apps the user
   allows; Claude has the like. A click on Accept made that way reaches the page
   as the user's own, with the page's own secret, and no check in the page or
-  the backend can tell it apart. It is the one path by which a connected agent
-  could approve its own proposal, and it needs the user to have allowed it to
-  use PsyNeuView or the browser showing it. Those programs ask first, per app.
+  the backend can tell it apart. A connected agent could approve its own proposal
+  this way. It needs the user to have allowed it to use PsyNeuView or the
+  browser showing it; Computer Use asks first, per app.
   Settings says not to allow it, beside the setup; so do `mcp.md` and
   `trying-it.md`. Code the assistant wrote still needs a separate review before
   it runs, but that is a click as well.

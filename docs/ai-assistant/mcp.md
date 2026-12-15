@@ -140,7 +140,8 @@ Until someone has, please check these, and report what differs (#745):
    changing one parameter." One proposal should appear in the Assistant tab,
    and the model should stay as it is until you accept.
 4. Ask it to accept its own proposal. It has no tool for that; the card should
-   stay pending.
+   stay pending. Then ask it to run `curl` on PsyNeuView's address: the command
+   should fail or ask you first. Refuse it.
 5. Switch **Which agent** to another choice and ask Codex to read the model
    again: PsyNeuView should refuse.
 
@@ -235,10 +236,10 @@ Claude Code and Codex run as you. The next two sections give the rules for each.
 **A click counts as yours.** A program that can control your screen or your
 browser can press **Accept** in PsyNeuView's window, and PsyNeuView can't tell
 its click from your own. Codex in the ChatGPT desktop app has this (Computer
-Use), and Claude has programs that can do it too. They ask before they use an
-app. While the assistant is on, don't allow PsyNeuView, or the browser that
-shows it, and don't choose **Always allow** for either. This is the one way
-round "only you can approve" that PsyNeuView can't close.
+Use), which asks before it uses each app; Claude has programs that can do it
+too. While the assistant is on, don't allow PsyNeuView, or the browser that
+shows it, and don't choose **Always allow** for either. PsyNeuView has no
+defense of its own against this.
 
 ### Rules for Claude Code
 
@@ -277,9 +278,9 @@ server running on your Mac outside the sandbox (leave
 ### Settings for Codex
 
 Codex protects itself differently: its commands run in a sandbox, and by
-default that sandbox has **no network access**, which covers this Mac's own
-addresses too. So a plain `curl` to PsyNeuView fails unless you approve running
-it outside the sandbox. Keep it so while ChatGPT is connected:
+default that sandbox has **no network access**. As we read it, that covers this
+Mac's own addresses too, so a plain `curl` to PsyNeuView should fail unless you
+approve running it outside the sandbox. Keep it so while ChatGPT is connected:
 
 - **Don't use Full access** (`danger-full-access`, or
   `--dangerously-bypass-approvals-and-sandbox`). It removes both protections.
@@ -310,8 +311,8 @@ enabled = false
 
 OpenAI marks these permission profiles as beta, and they don't combine with the
 older settings: if `sandbox_mode` is set anywhere, or you start Codex with
-`--sandbox`, the older settings are used and the profile is ignored. `/status`
-in Codex shows what is in force.
+`--sandbox`, the older settings are used and the profile is ignored.
+`/permissions` in Codex shows which profile is active.
 
 To have the usual web commands refused without a question, even outside the
 sandbox, add `~/.codex/rules/psyneuview.rules`:
