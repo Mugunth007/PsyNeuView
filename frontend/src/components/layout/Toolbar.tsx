@@ -3110,6 +3110,13 @@ const MIN_TITLE_WIDTH = 120;
  */
 const CHIP_BASIS_MIN = 160;
 const CHIP_BASIS_MAX = 300;
+/**
+ * What the unsaved dot takes beside the title: its button less its margins
+ * (16 px) and the chip's two gaps. Asked for whether or not the dot is there
+ * (#772): with fewer buttons in the bar a name that just fitted was shortened
+ * by the first edit, and asking only then would add a row as someone types.
+ */
+const DOT_ROOM = 28;
 
 function FilePathChip({
   filePath,
@@ -3216,7 +3223,7 @@ function FilePathChip({
         // the chip asks for them and the title's least width, whatever the
         // upper bound, and moves down whole where the row hasn't that room.
         flex: `1 1 ${Math.max(
-          Math.min(CHIP_BASIS_MAX, Math.max(CHIP_BASIS_MIN, needs + (needs > 0 ? fullWidth.current : 0))),
+          Math.min(CHIP_BASIS_MAX, Math.max(CHIP_BASIS_MIN, needs + (needs > 0 ? fullWidth.current + DOT_ROOM : 0))),
           !tags && marksNeed > 0 ? MIN_TITLE_WIDTH + marksNeed : 0,
         )}px`,
         minWidth: 0,
