@@ -2,8 +2,8 @@
  * Clicking the "PsyNeuLink from … · read only" tag explains it (#50).
  *
  * A PsyNeuLink Library model from a PsyNeuLink that PsyNeuView manages opens
- * read only. The code editor's banner says why, but only while the editor is
- * open; the toolbar tag is always there, so clicking it opens a short note
+ * read only. The code editor says why, but only when you try to
+ * type there; with the toolbar's tags on, clicking this one opens a short note
  * with the reason and a Save a copy as… button that opens the usual dialog.
  * Escape closes the note, as it does every overlay (#1289).
  *

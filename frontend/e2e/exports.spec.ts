@@ -260,6 +260,31 @@ test("in the Mac app every export goes to the save panel, and says where it went
   expect(page.url()).toBe(address);
 });
 
+test("what an export from Settings did is said in front of Settings, not behind it (#767)", { tag: "@ci" }, async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await stubMacApp(page, "saved");
+  await openTrainedXor(page);
+  await EXPORTS.find((e) => e.what === "diagnostics")!.press(page);
+  const said = page.getByTestId("notification").filter({ hasText: /^.?Saved psyneuview-diagnostics-.* in ~\/Exports\./ });
+  await expect(said).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId("settings-panel")).toBeVisible();
+  // On top at its middle, and clear of the dialog itself.
+  const [n, dialog] = [(await said.boundingBox())!, (await page.getByTestId("settings-panel").boundingBox())!];
+  expect(
+    await said.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    }),
+    "nothing lies over the message",
+  ).toBe(true);
+  expect(n.y + n.height <= dialog.y || n.y >= dialog.y + dialog.height || n.x >= dialog.x + dialog.width || n.x + n.width <= dialog.x).toBe(true);
+  // Its × works, and Settings stays.
+  await said.getByTestId("notification-dismiss").click();
+  await expect(said).toHaveCount(0);
+  await expect(page.getByTestId("settings-panel")).toBeVisible();
+});
+
 test("a failure is said in the app's words, and an older Mac app keeps the page and offers a copy", { tag: "@ci" }, async ({ page }) => {
   test.setTimeout(240_000);
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);

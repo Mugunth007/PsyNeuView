@@ -25,6 +25,8 @@ interface PnlSourceState {
   filePath: string | null;
   status: PnlSourceStatus | null;
   refresh: (filePath: string | null) => Promise<void>;
+  /** Ask again for the open file, after an answer that never came (#767). */
+  recheck: () => Promise<void>;
   /** Protect the open file's checkout from edits, or allow edits again. */
   setProtected: (protect: boolean) => Promise<boolean>;
 }
@@ -54,6 +56,11 @@ export const usePnlSourceStore = create<PnlSourceState>((set, get) => ({
 
   refresh: async (filePath) => {
     set({ filePath, status: null });
+    await get().recheck();
+  },
+
+  recheck: async () => {
+    const { filePath } = get();
     if (!filePath) return;
     try {
       const resp = await fetch("/api/model/pnl-source", {
