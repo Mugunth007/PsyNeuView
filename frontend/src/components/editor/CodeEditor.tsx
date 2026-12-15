@@ -1716,11 +1716,11 @@ function ViewOnlyBanner() {
         ) : rule === "protected" ? (
           <>
             This model&rsquo;s file says &ldquo;# PsyNeuView: protected&rdquo;, so it opens view only. Click the
-            &lsquo;view only&rsquo; tag or use File ▸ Unlock this model to edit it; the unlock is remembered on this
+            model&rsquo;s name in the toolbar or use File ▸ Unlock this model to edit it; the unlock is remembered on this
             computer and the line stays in the file.
           </>
         ) : (
-          <>This model is view only. Click the &lsquo;view only&rsquo; tag or use File ▸ Unlock this model to edit it.</>
+          <>This model is view only. Click the model&rsquo;s name in the toolbar or use File ▸ Unlock this model to edit it.</>
         )}
         {inCheckout && !permanent && " The other files in your PsyNeuLink checkout stay editable."}
       </span>
