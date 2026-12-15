@@ -62,6 +62,15 @@ def find_nested(pnl, module, name):
             or next((c for c in nested if re.sub(r"-\d+$", "", c.name) == name), None))
 
 
+def learning_is_known(comp) -> bool:
+    """Whether PsyNeuLink can say what learning ``comp`` has yet."""
+    try:
+        getattr(comp, "learning_components", None)
+        return True
+    except Exception:
+        return False
+
+
 def options_that_cannot_apply(pnl, comp, pytorch: bool) -> dict[str, str]:
     """The options with nothing to show on ``comp``, each with the reason.
 

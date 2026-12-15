@@ -3636,8 +3636,11 @@ def task_show_graph(params):
     try:
         with _no_dead_projections_left(pnl, comp):
             # A node added after the learning pathways has no roles until then.
+            # Only where it is needed: the first run uses this build, and
+            # analyzing it here would leave those steps out of what it records.
             for c in show_graph_draw.composition_tree(pnl, comp):
-                _ensure_graph_analyzed(c)
+                if not show_graph_draw.learning_is_known(c):
+                    _ensure_graph_analyzed(c)
             drawn = show_graph_draw.draw(pnl, comp, options, render)
     except ExecutableNotFound:
         return {"error": GRAPHVIZ_MISSING}
