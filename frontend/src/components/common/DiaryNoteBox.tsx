@@ -2,15 +2,10 @@
  * The diary's note box (#616): type a note, press Add note (or ⌘Return).
  *
  * **The dictation slot, for voice (#617).** `renderDictate` draws a control
- * beside Add note — a press-to-talk microphone button — and is handed the
- * box (`DictationTarget`). It fits #617's `DictateButton` as is:
- *
- *     setDiaryDictationControl((t) => (
- *       <DictateButton value={t.value} onChange={(v) => t.setDictated(v, { engine })}
- *         targetRef={t.targetRef} testId="diary-note-dictate" what="note" />
- *     ));
- *
- * or `insert(text, { engine })` puts a transcript in at the cursor. Either
+ * beside Add note — #617's press-to-talk microphone button, put in by
+ * diaryDictation.tsx — and is handed the box (`DictationTarget`), whose text
+ * it replaces with `setDictated(value, { engine })`;
+ * `insert(text, { engine })` puts a transcript in at the cursor. Either
  * way the text stays editable, and a note that holds dictated text is
  * recorded with `source: "spoken"` and the engine named (owner decision 3a
  * on #617); otherwise `source: "typed"`. Without `renderDictate` the box is
@@ -64,6 +59,8 @@ export function DiaryNoteBox({ onAdd, disabledReason = null, renderDictate }: Di
   };
 
   const setDictated: DictationTarget["setDictated"] = (value, origin) => {
+    // Nothing heard yet: typed text stays typed.
+    if (value === text) return;
     setText(value);
     spokenEngine.current = origin?.engine ?? spokenEngine.current ?? "";
   };

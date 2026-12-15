@@ -3,15 +3,14 @@
  *
  * Off by default (Settings ▸ General ▸ Voice input); on, a microphone button
  * beside the box. Inside the Mac app the words come from the app's pnvSpeech
- * bridge, which is stubbed here: a fake
- * window.webkit.messageHandlers.pnvSpeech that records what the page sent and
- * streams "pnv:dictation" events back, as the app does. No real microphone
+ * bridge, which is stubbed here (speech-bridge.ts). No real microphone
  * is ever opened. In a browser with no on-device speech recognition the
  * button is greyed with the reason; on the hosted PsyNeuView there is none.
  * Screenshots land in `$SHOTS_DIR` when it is set.
  */
 import { readOnlyTest as test, expect } from "./test-base";
 import { stubAssistantFeatureOn } from "./assistant-feature";
+import { speak, speechOps, stubSpeechBridge, voiceInputOn } from "./speech-bridge";
 import path from "path";
 
 type Page = import("@playwright/test").Page;
@@ -35,73 +34,6 @@ async function stubAssistant(page: Page) {
   await page.route("**/api/assistant/key", (route) => route.fulfill({ json: { set: true } }));
   await page.route("**/api/assistant/sessions", (route) => route.fulfill({ json: { id: "s1" } }));
   await page.route("**/api/assistant/sessions/s1/events*", (route) => route.fulfill({ json: { events: [], next: 0, running: false } }));
-}
-
-/** A fake Mac app speech bridge, installed before the page loads. */
-async function stubSpeechBridge(page: Page, opts: { onDevice?: boolean; refuse?: boolean } = {}) {
-  await page.addInitScript((o) => {
-    const w = window as any;
-    w.__speechMessages = [];
-    let session: string | null = null;
-    const emit = (detail: Record<string, unknown>) => window.dispatchEvent(new CustomEvent("pnv:dictation", { detail }));
-    let heard = "";
-    // What the "user" says: each call is the whole transcript so far, as the app sends it.
-    w.__speak = (text: string) => {
-      if (!session) return false;
-      heard = text;
-      emit({ session, type: "partial", text });
-      return true;
-    };
-    w.webkit = {
-      messageHandlers: {
-        pnvSpeech: {
-          postMessage: async (body: any) => {
-            w.__speechMessages.push(body);
-            switch (body.op) {
-              case "status":
-                return { onDevice: o.onDevice !== false, speech: "authorized", microphone: "authorized", locale: "en-US", listening: !!session };
-              case "startDictation":
-                if (o.refuse) {
-                  return {
-                    started: false,
-                    reason: "denied",
-                    message: "PsyNeuView isn't allowed to use the microphone. Turn it on in System Settings ▸ Privacy & Security ▸ Microphone.",
-                    settingsURL: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
-                  };
-                }
-                session = body.session;
-                heard = "";
-                return { started: true, session };
-              case "stopDictation": {
-                if (body.session !== session) return { stopped: false };
-                const id = session;
-                session = null;
-                // The app closes the microphone, then sends the last words and the end.
-                setTimeout(() => {
-                  if (heard) emit({ session: id, type: "final", text: heard + "." });
-                  emit({ session: id, type: "end" });
-                }, 0);
-                return { stopped: true };
-              }
-              case "cancelDictation": {
-                const id = session;
-                session = null;
-                setTimeout(() => emit({ session: id, type: "end" }), 0);
-                return { stopped: true };
-              }
-              default:
-                throw new Error(`pnvSpeech: unknown op '${body.op}'`);
-            }
-          },
-        },
-      },
-    };
-  }, opts);
-}
-
-/** Voice input switched on before the page loads (the Settings path is its own test). */
-async function voiceInputOn(page: Page) {
-  await page.addInitScript(() => localStorage.setItem("psyneuview.voiceInput", "on"));
 }
 
 /** A browser with no speech recognition the page could keep on this computer. */
@@ -130,9 +62,6 @@ async function openAssistant(page: Page) {
   await expect(page.getByTestId("assistant-panel")).toBeVisible();
 }
 
-const messages = (page: Page) => page.evaluate(() => (window as any).__speechMessages.map((m: any) => m.op) as string[]);
-const speak = (page: Page, text: string) => page.evaluate((t) => (window as any).__speak(t) as boolean, text);
-
 test.describe("Voice input (#617)", { tag: ["@ci"] }, () => {
   test("off by default: no microphone, and nothing asked of the speech bridge", async ({ page }) => {
     await stubAssistant(page);
@@ -140,7 +69,7 @@ test.describe("Voice input (#617)", { tag: ["@ci"] }, () => {
     await openAssistant(page);
     await expect(page.getByTestId("assistant-input")).toBeVisible();
     await expect(page.getByTestId("assistant-dictate")).toHaveCount(0);
-    expect(await messages(page)).toEqual([]);
+    expect(await speechOps(page)).toEqual([]);
 
     await openGeneralSettings(page);
     const toggle = page.getByTestId("setting-voice-input");
@@ -156,7 +85,7 @@ test.describe("Voice input (#617)", { tag: ["@ci"] }, () => {
     await page.getByRole("button", { name: "Close", exact: true }).click();
     await expect(page.getByTestId("assistant-dictate")).toBeVisible();
     // Still only the status question: the microphone opens on a press, never before.
-    expect(await messages(page)).toEqual(["status"]);
+    expect(await speechOps(page)).toEqual(["status"]);
   });
 
   test("hold to talk: the words stream into the box with PsyNeuLink names fixed, and letting go stops", async ({ page }) => {
@@ -189,7 +118,7 @@ test.describe("Voice input (#617)", { tag: ["@ci"] }, () => {
     await page.mouse.up();
     await expect(page.getByTestId("assistant-dictate-listening")).toHaveCount(0);
     await expect(box).toHaveValue("Question: why does the TransferMechanism never reach the DDM.");
-    expect(await messages(page)).toEqual(["status", "startDictation", "stopDictation"]);
+    expect(await speechOps(page)).toEqual(["status", "startDictation", "stopDictation"]);
     // No more words reach the box once it has stopped.
     expect(await speak(page, "more")).toBe(false);
 
@@ -282,6 +211,6 @@ test.describe("Voice input (#617)", { tag: ["@ci"] }, () => {
     await expect(page.getByTestId("voice-input-hosted-note")).toBeVisible();
     await page.getByRole("button", { name: "Close", exact: true }).click();
     await expect(page.getByTestId("assistant-dictate")).toHaveCount(0);
-    expect(await messages(page)).toEqual([]);
+    expect(await speechOps(page)).toEqual([]);
   });
 });

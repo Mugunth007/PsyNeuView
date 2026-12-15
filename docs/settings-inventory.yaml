@@ -564,8 +564,8 @@ settings:
     control: setting-voice-input
     notes: >-
       Off by default (#617; automatic behaviour only by consent). On, a
-      microphone button appears beside the AI assistant's message box (and,
-      with #616, the diary note box): press-to-talk, never always listening.
+      microphone button appears beside the AI assistant's message box and the
+      diary's note box (#616): press-to-talk, never always listening.
       Speech is recognised on this computer only: the Mac app's pnvSpeech
       bridge (Apple's SFSpeechRecognizer, on-device), or Chrome's Web Speech
       API with processLocally. Anywhere else the button is greyed with the

@@ -18,8 +18,8 @@ import { DialogHeader } from "./dialog/DialogHeader";
 import { useDismiss } from "./dialog/useDismiss";
 
 /**
- * #617's press-to-talk button, when it is built: set once, at startup, by
- * the voice module, and drawn beside Add note. Null means typing only.
+ * #617's press-to-talk button: set once, at startup, by diaryDictation.tsx,
+ * and drawn beside Add note. Null means typing only.
  */
 let dictationControl: ((target: DictationTarget) => ReactNode) | null = null;
 export function setDiaryDictationControl(render: ((target: DictationTarget) => ReactNode) | null): void {

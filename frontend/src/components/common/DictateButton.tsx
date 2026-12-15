@@ -15,7 +15,10 @@
  * renders nothing. On, with no on-device engine here, it is shown greyed
  * with the reason as its tooltip, and pressing it does nothing.
  *
- * Usage, for any box (the diary note box in #616 is the next one):
+ * `blockedReason` grays it the same way while the box can't take text (a
+ * paused diary), and stops a dictation under way.
+ *
+ * Usage, for any box (the AI assistant's and the diary's note box have it):
  *
  *   <DictateButton value={note} onChange={setNote} targetRef={noteRef} testId="diary-note-dictate" />
  */
@@ -39,6 +42,10 @@ interface Props {
   testId: string;
   /** What is being dictated, for the button's label: "message", "note". */
   what?: string;
+  /** Why the box can't take dictation now, or null: grayed, with this as the tooltip. */
+  blockedReason?: string | null;
+  /** Where the Listening pill and messages go: above the button, or to its left when a box is right above it. */
+  statusAt?: "above" | "left";
 }
 
 /** The DictateButtons on screen, newest last; the shortcut goes to the one whose box has focus. */
@@ -54,15 +61,24 @@ function dispatchShortcut(): boolean {
   return true;
 }
 
-export function DictateButton({ value, onChange, targetRef, extraNames, testId, what = "text" }: Props) {
-  const d = useDictation({ value, onChange, extraNames });
+export function DictateButton({ value, onChange, targetRef, extraNames, testId, what = "text", blockedReason = null, statusAt = "above" }: Props) {
+  const dictation = useDictation({ value, onChange, extraNames });
+  const d = { ...dictation, available: dictation.available && !blockedReason };
   const keys = useShortcutKeys("voice.dictate");
   const pressedAt = useRef<number | null>(null);
 
-  // The shortcut reaches this button while it is shown and available.
+  // Blocked while listening (the diary was paused): the microphone closes.
+  const { phase, stop } = dictation;
+  useEffect(() => {
+    if (blockedReason && (phase === "starting" || phase === "listening")) stop();
+  }, [blockedReason, phase, stop]);
+
+  // The shortcut reaches this button while it is shown and has an engine.
+  // Blocked, it still takes the shortcut and does nothing with it, so the key
+  // doesn't go on to a box behind this one's dialog.
   const toggleRef = useRef(d.toggle);
-  toggleRef.current = d.toggle;
-  const usable = d.shown && d.available;
+  toggleRef.current = blockedReason ? () => {} : d.toggle;
+  const usable = d.shown && dictation.available;
   useEffect(() => {
     if (!usable) return;
     const entry = { target: targetRef, toggle: () => toggleRef.current() };
@@ -80,7 +96,7 @@ export function DictateButton({ value, onChange, targetRef, extraNames, testId, 
 
   const listening = d.phase === "listening" || d.phase === "starting";
   const tip = !d.available
-    ? (d.unavailableReason ?? "Checking whether voice input is available here…")
+    ? (blockedReason ?? d.unavailableReason ?? "Checking whether voice input is available here…")
     : listening
       ? `Stop dictating (release, click, Escape or ${keys})`
       : `Dictate your ${what}: hold to talk, or click to start and again to stop (${keys}). Speech is turned into text on this computer; no audio is kept.`;
@@ -134,12 +150,16 @@ export function DictateButton({ value, onChange, targetRef, extraNames, testId, 
         <MicrophoneIcon />
       </Button>
       {/* Always in the page, so the change is announced (#617: VoiceOver says "Listening").
-          Above the button, so nothing beside it moves while the microphone is open. */}
+          Outside the button's own space, so nothing beside it moves while the microphone is open. */}
       <span
         role="status"
         aria-live="polite"
         data-testid={`${testId}-status`}
-        style={{ position: "absolute", bottom: "calc(100% + 4px)", right: 0, fontSize: "var(--pnv-fs-11)", width: "max-content", maxWidth: 320, textAlign: "right", pointerEvents: d.errorSettingsURL ? "auto" : "none" }}
+        style={{
+          position: "absolute",
+          ...(statusAt === "left" ? { right: "calc(100% + 8px)", top: "50%", transform: "translateY(-50%)" } : { bottom: "calc(100% + 4px)", right: 0 }),
+          fontSize: "var(--pnv-fs-11)", width: "max-content", maxWidth: 320, textAlign: "right", pointerEvents: d.errorSettingsURL ? "auto" : "none",
+        }}
       >
         {listening ? (
           <span

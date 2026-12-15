@@ -63,11 +63,11 @@ export function VoiceInputRow() {
         <span>
           <span style={{ fontWeight: 500 }}>Dictate with your voice</span>
           <span style={{ display: "block", fontSize: "var(--pnv-fs-12)", color: "var(--pnv-text-muted)", marginTop: 2, maxWidth: 560 }}>
-            Shows a microphone button beside the AI assistant's message box. Hold it and speak, or click it to start
-            and again to stop (or press {keys} while typing in the box); Escape stops. The microphone is open only while
-            you do. Your speech is turned into text on this computer only: in the Mac app by Apple's speech
+            Shows a microphone button beside the AI assistant's message box and the diary's note box. Hold it and
+            speak, or click it to start and again to stop (or press {keys} while typing in the box); Escape stops. The
+            microphone is open only while you do. Your speech is turned into text on this computer only: in the Mac app by Apple's speech
             recognition, in Chrome by its on-device speech recognition. Nothing you say is sent anywhere, no audio is
-            kept, and the text lands in the box for you to edit before you send it. PsyNeuLink names are written as in
+            kept, and the text lands in the box for you to edit before you send or add it. PsyNeuLink names are written as in
             code ("transfer mechanism" becomes TransferMechanism).
           </span>
         </span>

@@ -43,6 +43,7 @@ import { SaveVersionDialog } from "./components/common/SaveVersionDialog";
 import { VersionsPanel } from "./components/common/VersionsPanel";
 import { VersionsPrompts } from "./components/common/VersionsPrompts";
 import { DiaryPanel } from "./components/common/DiaryPanel";
+import { installDiaryDictation } from "./components/common/diaryDictation";
 import { StartDiaryDialog } from "./components/common/StartDiaryDialog";
 import { useDiaryStore } from "./stores/diaryStore";
 import { installDiaryRecorder } from "./utils/diaryRecorder";
@@ -124,6 +125,8 @@ export default function App() {
     void useDiaryStore.getState().load();
     return installDiaryRecorder();
   }, []);
+  // #617's microphone button, in the diary's note box.
+  useEffect(() => installDiaryDictation(), []);
   useEffect(() => noteUiFact({ activeBottomTab: bottomTab }), [bottomTab]);
 
   // #724: the out-of-date summary needs to know which tab is showing (a view
