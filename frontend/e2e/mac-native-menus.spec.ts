@@ -17,7 +17,7 @@
  * same script the app does (SettingsBridge.pageCommandScript). The native half
  * is tested in PsyNeuView-MacApp (PageMenuTests).
  */
-import { mutatingTest as test, expect } from "./test-base";
+import { mutatingTest as test, expect, canvasNode } from "./test-base";
 import type { Page } from "@playwright/test";
 import path from "path";
 import { copyFileSync, mkdtempSync, readFileSync } from "fs";
@@ -241,14 +241,6 @@ test.describe("the Mac app's native menus (PsyNeuView-MacApp#110)", { tag: "@ci"
     expect(await send(page, "redo")).toBe(false);
     expect(await code(page)).toContain("# typed to undo");
     await expect(search).toHaveValue("transfer");
-    // The field's undo, gone past its own typing, reaches the code's in the
-    // web view: stopped, so the code never changes behind the field's back.
-    const reached = await editor(page).evaluate((el) =>
-      el.dispatchEvent(new InputEvent("beforeinput", { inputType: "historyUndo", bubbles: true, cancelable: true })),
-    );
-    expect(reached).toBe(false);
-    expect(await code(page)).toContain("# typed to undo");
-
     // Out of it again, on the graph: the model's.
     await search.fill("");
     await page.locator(".react-flow__pane").click({ position: { x: 5, y: 5 } });
@@ -256,6 +248,21 @@ test.describe("the Mac app's native menus (PsyNeuView-MacApp#110)", { tag: "@ci"
     await expect.poll(async () => (await state(page)).textField).toBe(false);
     expect(await send(page, "undo")).toBe(true);
     await expect.poll(() => code(page)).not.toContain("# typed to undo");
+  });
+
+  test("a text field's undo never runs on into the code", async ({ page }) => {
+    const model = scratchModel();
+    await stubMacApp(page, { picks: model });
+    await start(page, model);
+    await typeInCode(page, "# typed in the code");
+    await page.locator('input[aria-label="Search components"]').click();
+    // The web view has one list of typing for the whole page: with none left
+    // in the field, its next step is the code's, sent to the editor like this.
+    await editor(page).evaluate((el) => {
+      for (let i = 0; i < 3; i++)
+        el.dispatchEvent(new InputEvent("beforeinput", { inputType: "historyUndo", bubbles: true, cancelable: true }));
+    });
+    expect(await code(page)).toContain("# typed in the code");
   });
 
   test("Edit ▸ History… and Add Component…", async ({ page }) => {
@@ -310,6 +317,48 @@ test.describe("the Mac app's native menus (PsyNeuView-MacApp#110)", { tag: "@ci"
     await shows(page, "diagnostics", { enabled: true, checked: false });
     await send(page, "diagnostics");
     await shows(page, "diagnostics", { checked: true });
+  });
+
+  test("Tidy Inputs and Outputs: offered once a layout breaks the rule, and puts it right", async ({ page }) => {
+    const model = scratchModel();
+    await stubMacApp(page, { picks: model });
+    await start(page, model);
+    await shows(page, "tidy-io-rows", { enabled: false });
+    await page.getByRole("button", { name: /^Layout: Auto$/ }).click();
+    await expect(page.getByRole("button", { name: /^Layout: Custom$/ })).toBeVisible();
+    // The input, dragged above the output.
+    const middle = async (name: string) => {
+      const b = (await canvasNode(page, name).boundingBox())!;
+      return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    };
+    const [input, output] = [await middle("sender_mech"), await middle("receiver_mech")];
+    expect(input.y).toBeGreaterThan(output.y);
+    await page.mouse.move(input.x, input.y);
+    await page.mouse.down();
+    await page.mouse.move(input.x + 60, input.y - 40, { steps: 6 });
+    await page.mouse.move(input.x + 150, output.y - 60, { steps: 8 });
+    await page.mouse.up();
+    await shows(page, "tidy-io-rows", { enabled: true });
+    await send(page, "tidy-io-rows");
+    await expect
+      .poll(async () => (await middle("sender_mech")).y - (await middle("receiver_mech")).y, { timeout: 15_000 })
+      .toBeGreaterThan(0);
+    await shows(page, "tidy-io-rows", { enabled: false });
+  });
+
+  test("Reset This Demo Model: offered once the demo is changed, and puts it back", async ({ page }) => {
+    await stubMacApp(page);
+    await start(page);
+    await send(page, "open-catalogs");
+    await page.getByTestId("file-menu-open-list").getByText("Simple Stroop", { exact: true }).click();
+    await expect(page.locator(".react-flow__node").first()).toBeVisible({ timeout: 60_000 });
+    expect(await item(page, "reset-model")).toBeNull();
+    await typeInCode(page, "# a change to the demo");
+    await shows(page, "reset-model", { enabled: true, title: "Reset This Demo Model" });
+    page.on("dialog", (d) => void d.accept());
+    await send(page, "reset-model");
+    await expect.poll(() => code(page), { timeout: 30_000 }).not.toContain("# a change to the demo");
+    await expect.poll(() => item(page, "reset-model")).toBeNull();
   });
 
   test("Tutorials: the walkthroughs under their headings, the running one ticked", async ({ page }) => {
