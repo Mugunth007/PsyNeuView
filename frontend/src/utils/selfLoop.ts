@@ -49,11 +49,12 @@ const LOOP_TAPER = 0.5;
 const LOOP_HEAD_LENGTH = 20;
 
 /**
- * How much larger than usual to draw the loops, for an arrowhead `headLength`
- * units long (it follows the line width and the Style tab): a longer one
- * would otherwise cover the loop it ends.
+ * How far out the loops reach for an arrowhead `headLength` units long (it
+ * follows the line width and the Style tab): a longer one would otherwise
+ * cover the loop it ends. Only the reach grows; the opening stays, so the
+ * loop still fits between the node's other lines.
  */
-export const loopScaleFor = (headLength: number) => Math.max(1, headLength / LOOP_HEAD_LENGTH);
+export const loopReachFor = (headLength: number) => LOOP_REACH * Math.max(1, headLength / LOOP_HEAD_LENGTH);
 
 const angleGap = (a: number, b: number) => {
   let d = Math.abs(a - b) % (2 * Math.PI);
@@ -99,7 +100,7 @@ export interface SelfLoop {
 /**
  * The loop on `oval`'s `side`. `onOutline` moves a point on the oval onto the
  * node's drawn outline (an octagon's, say), along the same ray. `size` scales
- * the whole loop, its reach and its opening.
+ * the whole loop, its `reach` and its opening.
  */
 export function selfLoopGeometry(
   oval: Oval,
@@ -107,6 +108,7 @@ export function selfLoopGeometry(
   onOutline: (p: Point) => Point = (p) => p,
   size = 1,
   direction: LoopDirection = DEFAULT_LOOP_DIRECTION,
+  reach = LOOP_REACH,
 ): SelfLoop {
   const a = oval.a || 1, b = oval.b || 1;
   // Out from the node, and across it.
@@ -134,7 +136,7 @@ export function selfLoopGeometry(
   // go a third further out from the ends than the loop does.
   const out = (p: Point) => (p.x - oval.cx) * u.x + (p.y - oval.cy) * u.y;
   const base = (out(start) + out(end)) / 2;
-  const pull = (out(rim(0)) + size * LOOP_REACH - base) * (4 / 3);
+  const pull = (out(rim(0)) + size * reach - base) * (4 / 3);
   const mid = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
   const control = (p: Point): Point => ({
     x: mid.x + (p.x - mid.x) * LOOP_TAPER + u.x * pull,
@@ -272,7 +274,7 @@ export function loopContact(loop: Point[], lines: Point[][], boxes: Box[] = [], 
  * Before #597 a node counted 100 times a line, so a loop could sit a little
  * inside a node to keep off a long run of line; now nothing hidden always wins.
  *
- * `scale` enlarges every size tried (see `loopScaleFor`).
+ * `reach` is how far the usual size reaches out (see `loopReachFor`).
  */
 export function placeSelfLoop(
   oval: Oval,
@@ -280,17 +282,17 @@ export function placeSelfLoop(
   onOutline: (p: Point) => Point = (p) => p,
   boxes: Box[] = [],
   direction: LoopDirection = DEFAULT_LOOP_DIRECTION,
-  scale = 1,
+  reach = LOOP_REACH,
 ): SelfLoop & { side: number; size: number } {
   // Only what lies near the node can touch a loop on it.
-  const far = Math.max(oval.a, oval.b) * Math.SQRT2 + LARGE * scale * LOOP_REACH + LOOP_LINE_CLEARANCE;
+  const far = Math.max(oval.a, oval.b) * Math.SQRT2 + LARGE * reach + LOOP_LINE_CLEARANCE;
   const nearBy = (p: Point) => Math.abs(p.x - oval.cx) < far && Math.abs(p.y - oval.cy) < far;
   const near = lines.filter((l) => l.some(nearBy));
   const nearBoxes = boxes.filter(
     (b) => b.x < oval.cx + far && b.x + b.w > oval.cx - far && b.y < oval.cy + far && b.y + b.h > oval.cy - far,
   );
   function* candidates() {
-    const at = (side: number, size: number) => ({ ...selfLoopGeometry(oval, side, onOutline, size * scale, direction), side, size });
+    const at = (side: number, size: number) => ({ ...selfLoopGeometry(oval, side, onOutline, size, direction, reach), side, size });
     for (const side of ALL_SIDES) for (const size of SIZES) yield at(side, size);
     for (const side of ALL_SIDES) yield at(side, LARGE);
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LOOP_REACH, loopContact, loopScaleFor, pathPoints, placeSelfLoop, selfLoopGeometry, selfLoopSide } from "./selfLoop";
+import { LOOP_REACH, loopContact, loopReachFor, pathPoints, placeSelfLoop, selfLoopGeometry, selfLoopSide } from "./selfLoop";
 
 // #425: a node's projection to itself is a loop on the node.
 const oval = { cx: 100, cy: 100, a: 40, b: 40 };
@@ -257,9 +257,13 @@ describe("a self-loop's size", () => {
   });
 
   it("grows for an arrowhead that would cover it (a thick line), and never shrinks", () => {
-    expect(loopScaleFor(20)).toBe(1); // the default arrowhead
-    expect(loopScaleFor(10)).toBe(1);
-    expect(loopScaleFor(40)).toBe(2); // lines 4 px wide
-    expect(placeSelfLoop(circle(80), [], undefined, [], "down", 2).apex.x - 80).toBeCloseTo(2 * LOOP_REACH, 6);
+    expect(loopReachFor(20)).toBe(LOOP_REACH); // the default arrowhead
+    expect(loopReachFor(10)).toBe(LOOP_REACH);
+    expect(loopReachFor(40)).toBe(2 * LOOP_REACH); // lines 4 px wide
+    const [usual, thick] = [20, 40].map((head) => placeSelfLoop(circle(80), [], undefined, [], "down", loopReachFor(head)));
+    expect(thick.apex.x - 80).toBeCloseTo(2 * LOOP_REACH, 6);
+    // Only its reach grows: it opens no wider, so it still fits between the node's lines.
+    expect(thick.start).toEqual(usual.start);
+    expect(thick.end).toEqual(usual.end);
   });
 });

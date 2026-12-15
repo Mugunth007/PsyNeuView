@@ -33,7 +33,7 @@ import { Grid, MAX_NUDGE, sample, separateCourses, type SolidBox } from "@/utils
 import { clearCourses } from "@/utils/clearCourses";
 import { straightenCourses } from "@/utils/straightenCourses";
 import { currentLineNodeGap } from "@/stores/lineNodeGapStore";
-import { loopScaleFor, placeSelfLoop } from "@/utils/selfLoop";
+import { loopReachFor, placeSelfLoop } from "@/utils/selfLoop";
 import { edgeArrowheadScale, useEdgeLineStore } from "@/stores/edgeLineStore";
 import { useGraphSettings } from "@/stores/graphSettingsStore";
 import { samplePath } from "@/utils/curveSmoothness";
@@ -754,7 +754,7 @@ export function simplify(points: Point[], tolerance = 1.5): Point[] {
 export function selfLoopLines(edges: Edge[], placed: Pick<Placed, "boxes">, courses: Point[][], solid: SolidBox[], gap: number): Point[][] {
   const out: Point[][] = [];
   const { chosen, defaultWidth } = useEdgeLineStore.getState();
-  const scale = loopScaleFor(2 * useGraphSettings.getState().arrowheadSize * edgeArrowheadScale(chosen ?? defaultWidth));
+  const reach = loopReachFor(2 * useGraphSettings.getState().arrowheadSize * edgeArrowheadScale(chosen ?? defaultWidth));
   for (const id of new Set(edges.filter((e) => e.source === e.target).map((e) => e.source))) {
     const b = placed.boxes.get(id);
     if (!b) continue;
@@ -763,7 +763,7 @@ export function selfLoopLines(edges: Edge[], placed: Pick<Placed, "boxes">, cour
     const others = solid
       .filter((n) => n.id !== id)
       .map((n) => ({ x: n.x - gap, y: n.y - gap, w: n.w + 2 * gap, h: n.h + 2 * gap }));
-    const loop = placeSelfLoop(oval, courses, (p) => onShapeBoundary(oval, shape, p), others, undefined, scale);
+    const loop = placeSelfLoop(oval, courses, (p) => onShapeBoundary(oval, shape, p), others, undefined, reach);
     out.push(samplePath(loop.path, 24));
   }
   return out;
