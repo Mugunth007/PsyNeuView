@@ -1,7 +1,7 @@
 # Trying the experimental AI assistant
 
 This page is for developers testing release candidates. It covers what the
-assistant does, how to turn it on, how to connect Claude, how to report a
+assistant does, how to turn it on, how to connect Claude or ChatGPT, how to report a
 problem, and how to turn it off again.
 
 !!! warning "Not yet security-reviewed"
@@ -86,7 +86,7 @@ an **AI assistant** section in Settings. You connect a model there.
 The assistant itself starts **off**. Turning it on in **Settings ▸ AI
 assistant** asks once more, and shows what is shared and with whom.
 
-## Connecting Claude
+## Connecting a model
 
 In **Settings ▸ AI assistant ▸ Which agent**, choose one of these.
 
@@ -116,7 +116,31 @@ The setup contains a **connection token**. Copy it from Settings rather than
 typing it. **Replace token** in Settings disconnects every client set up with
 the old one.
 
-The full details are in [Claude over MCP](mcp.md).
+The full details, with the rules to give Claude Code, are in
+[Your subscription over MCP](mcp.md).
+
+### With your ChatGPT subscription (Codex)
+
+Choose **ChatGPT (your subscription, via Codex)**. It works the same way: Codex,
+signed in with your ChatGPT account, connects to PsyNeuView. Your plan pays for
+the use, and what it reads goes to OpenAI.
+
+1. Sign in to Codex with ChatGPT, not with an API key (`codex login`).
+2. Turn on **Use an AI assistant**.
+3. Run the `codex mcp add psyneuview …` line from Settings once in Terminal, or
+   add the other text it shows to `~/.codex/config.toml` and restart the app.
+4. Talk to it in Codex: in Terminal, or in the ChatGPT desktop app. Its changes
+   arrive in PsyNeuView's Assistant tab as proposals.
+
+This hasn't been tried with a real ChatGPT account yet.
+[What to check the first time](mcp.md#trying-chatgpt-for-the-first-time), and
+[the settings to keep in Codex](mcp.md#settings-for-codex), are on the details
+page.
+
+!!! warning "Don't let either one control PsyNeuView's window"
+    Some programs can use your screen or browser (Computer Use). A click they
+    make on **Accept** counts as yours. Don't allow them to use PsyNeuView, or
+    the browser that shows it.
 
 ### With an Anthropic API key
 
@@ -131,6 +155,10 @@ PsyNeuView then calls Anthropic's service itself. Use is billed to that key.
 
 **An OpenAI-compatible server** works with a local model, such as Ollama on
 this computer, or with a remote one over `https`.
+
+For **OpenAI itself with an API key**, give `https://api.openai.com/v1` as the
+server address, save the key, choose a model, and press **Test connection**. An
+API key is billed by use, separately from a ChatGPT plan.
 
 ## Reporting a problem
 
@@ -158,7 +186,7 @@ This takes effect at once:
 
 - the Assistant tab and the AI assistant section go away;
 - the assistant can't be reached;
-- Claude Code or Claude Desktop can no longer connect.
+- Claude Code, Claude Desktop or Codex can no longer connect.
 
 The next time PsyNeuView starts, the assistant isn't loaded at all.
 
@@ -170,4 +198,5 @@ Files the assistant wrote that you never approved stay blocked while it is
 off. To review them, turn the assistant on again.
 
 If you set up Claude Code, you can remove PsyNeuView from it with
-`claude mcp remove psyneuview --scope user`.
+`claude mcp remove psyneuview --scope user`, and from Codex with
+`codex mcp remove psyneuview`.

@@ -11,9 +11,9 @@ is. The rules behind it are in issue #179; the threat model is in
 - **Off by default.** With the setting off, no assistant route does anything but
   report that it's off, and nothing is sent anywhere: Test connection and the
   model list say to turn the assistant on first. The MCP setup route still
-  makes and shows the token while off, since Claude is set up before it is
-  turned on; the token opens nothing until the assistant is on with Claude
-  over MCP chosen.
+  makes and shows the token while off, since the program is set up before it
+  is turned on; the token opens nothing until the assistant is on with that
+  token's own choice made.
 - **Off in `container` and `hosted` modes**, via the `assistant` capability in
   `backend/app/services/deployment_mode.py`.
 - **Writing a model and opening it amount to running code.** Unreviewed
@@ -34,7 +34,7 @@ is. The rules behind it are in issue #179; the threat model is in
 | Threat model, containment findings, review checklist | `docs/ai-assistant/` |
 | Settings, keys, agent connection, session loop, tools, routes | `backend/app/services/assistant/`, `backend/app/api/assistant_routes.py` |
 | Folder rules, file tools, review state, execution guard, review routes | `backend/app/services/assistant/files.py`, `review.py`, `same_site.py`, `page_secret.py`, `backend/app/api/assistant_review_routes.py`; the page's side in `frontend/src/utils/pageSecret.ts` |
-| Claude over MCP (#201): connection token, page context, MCP session, routes, the stdio server | `backend/app/services/assistant/mcp_link.py`, `backend/app/api/assistant_mcp_routes.py`, `backend/app/mcp_server.py`; setup in `docs/ai-assistant/mcp.md` |
+| A subscription over MCP (#201 Claude, #745 ChatGPT): the table of choices, connection tokens, page context, MCP sessions, routes, the stdio server | `backend/app/services/assistant/mcp_clients.py`, `mcp_link.py`, `backend/app/api/assistant_mcp_routes.py`, `backend/app/mcp_server.py`; setup in `docs/ai-assistant/mcp.md` |
 | Panel, Settings section, applying proposals | `frontend/src/components/assistant/`, `frontend/src/stores/assistantStore.ts`, `frontend/src/utils/assistantApply.ts`, `frontend/src/components/common/settings/AssistantSection.tsx` |
 
 ## Settings, stored by the backend
@@ -77,16 +77,18 @@ is. The rules behind it are in issue #179; the threat model is in
   the model's own folder (not code or the assistant's files); when that
   folder can't be opened, the model's `notices` say why.
 
-- `agent.type`: `none`, `anthropic`, `openai_compatible`, `claude_mcp`.
+- `agent.type`: `none`, `anthropic`, `openai_compatible`, `claude_mcp`,
+  `chatgpt_mcp`.
   `base_url` must be `https`, or `http` to this machine only. With
-  `claude_mcp` (#201) no agent is called from PsyNeuView: Claude Desktop or
-  Claude Code connects over MCP (below, and `mcp.md`); `model` and
-  `base_url` are stored empty, and choosing it while on asks first, like
-  any new destination.
+  `claude_mcp` (#201) or `chatgpt_mcp` (#745) no agent is called from
+  PsyNeuView: Claude Desktop or Claude Code, or Codex, connects over MCP
+  (below, and `mcp.md`); `model` and `base_url` are stored empty, and
+  choosing one while on asks first, like any new destination, from one to the
+  other too. An OpenAI-compatible `base_url` may end in `/v1` or not.
 - `autonomy`: `answer`, `suggest`, `app_edits`. `answer` means no proposals of
   any kind: `propose_app_edit`, `propose_file_write` and `propose_open_file`
-  are all refused at the tool layer, for the built-in agent and Claude over
-  MCP alike; the read tools still work.
+  are all refused at the tool layer, for the built-in agent and a
+  subscription over MCP alike; the read tools still work.
 - `saving`: `always_ask`, `structured_without_asking`.
 - `folders[].access`: `read`, `read_write`. Every folder goes through
   `files.validate_folder` on PUT: home itself, system, app and install
@@ -127,8 +129,14 @@ the Mac, and only the agent adapter ever reads it.
 saved agent with the saved key and answers 200 with `{"ok": bool, "agent",
 "model", "ms", "message"}`. Anthropic gets a Messages call with `max_tokens`
 1, the text "ping" and no tools; an OpenAI-compatible server gets the same as
-a chat completion. It goes through the adapter's `_post_json`, so a redirect
-is refused, and it waits at most 15 seconds (`TEST_TIMEOUT_SECONDS`).
+a chat completion. OpenAI's newer models refuse `max_tokens`
+([deprecated](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)
+in favor of `max_completion_tokens`), so a 400 or 422 whose words name the limit
+is asked again with `max_completion_tokens` 16, then with no limit, which is
+what a conversation sends (`OPENAI_PING_LIMITS`, #745); any other refusal is
+final. It goes through the adapter's `_post_json`, so a redirect is refused,
+and it waits at most 15 seconds in all, or one second for each further try
+after that (`TEST_TIMEOUT_SECONDS`).
 `message` is plain English and never contains the key: no agent chosen, no
 key saved, "The key was refused (HTTP 401)" (or 403), "The model name isn't
 recognised: X" (404, or a 400 naming the model), "Rate limited or out of
@@ -385,10 +393,14 @@ state file at all means nothing is tracked. Tests and a second instance redirect
 - These two routes work with the assistant off, so a file written earlier
   can still be reviewed.
 
-## Claude over MCP (#201)
+## A subscription over MCP (#201, #745)
 
-With `agent.type: claude_mcp`, the agent is Claude Desktop or Claude Code,
-signed in with the user's subscription. It launches `psyneuview-mcp` (the
+With `agent.type: claude_mcp`, the agent is Claude Desktop or Claude Code; with
+`chatgpt_mcp`, it is Codex. Either is signed in with the user's subscription.
+`mcp_clients.py` is the one table of these choices (the words, the company, the
+Keychain account of the token); the page's copy is
+`frontend/src/utils/mcpClients.ts`, and a test fails when they differ.
+Everything below is the same code for each. The program launches `psyneuview-mcp` (the
 console script `[project.scripts]` declares; `python -m app.mcp_server` is
 the same command) over stdio; that command calls the backend over HTTP on
 `127.0.0.1` with the connection token, and forwards the backend's tool list
@@ -399,8 +411,8 @@ every request, so the setup names no address (`mcp_discovery.py`):
 
 - The backend writes a discovery file, `{pid, port, host, version,
   started}`, made `0600` (never widened, whatever the umask) and moved into
-  place whole. It exists only while the assistant is on with `agent.type`
-  `claude_mcp` (#557): written at start when that holds (port from
+  place whole. It exists only while the assistant is on with one of these
+  choices made (#557): written at start when that holds (port from
   uvicorn's `--port`, `--port=` or `UVICORN_PORT`) and by `PUT /settings`
   when a change makes it hold; removed by `PUT /settings` when a change
   turns the assistant off or picks another agent, and at shutdown, if it
@@ -432,9 +444,9 @@ backend, so a checkout that borrows another's environment runs its own code.
 
 | Route | Does |
 |---|---|
-| `GET /api/assistant/mcp/setup` | `{url, command, args, env_names, discovery_file, claude_code, claude_desktop, token}`: the `claude mcp add` line and the `claude_desktop_config.json` snippet, with the token, made on first use, and no address (`url` is this backend's, for information only). Rewrites the discovery file only while the assistant is on with `claude_mcp` (#557). Works with the assistant off, outside `container` and `hosted` |
-| `POST /api/assistant/mcp/token` | A new token, same shape; any client set up with the old one gets 401 from then on |
-| `GET /api/assistant/mcp/status` | `{connected, last_seen, seconds_ago, client, active, session_id, tool_calls: {used, limit, minutes}}`. `connected`: heard from in the last 90 s (the command says hello every 30 s). `client`: the connected program's own name and version, as it gave them to the MCP command. `tool_calls.used`: calls in the current `limits.minutes` window, the count the limit applies to. `session_id`: the MCP session, while `active` (on, with `claude_mcp` chosen); while active it also rewrites the discovery file if needed |
+| `GET /api/assistant/mcp/setup?client=` | `client` is `claude_mcp` (the default) or `chatgpt_mcp`, else 400. `{agent, url, command, args, env_names, discovery_file, token}` and the text to paste: `claude_code` (the `claude mcp add` line) and `claude_desktop` (the `claude_desktop_config.json` snippet), or `codex_cli` (the `codex mcp add` line) and `codex_config` (the `config.toml` tables). With that choice's own token, made on first use, and no address (`url` is this backend's, for information only). Rewrites the discovery file only while the assistant is on with one of these chosen (#557). Works with the assistant off, outside `container` and `hosted` |
+| `POST /api/assistant/mcp/token?client=` | A new token for that choice, same shape; any client set up with its old one gets 401 from then on. The other choice's is left alone |
+| `GET /api/assistant/mcp/status` | About the chosen one, named in `agent`: `{agent, connected, last_seen, seconds_ago, client, active, session_id, tool_calls: {used, limit, minutes}}`. `connected`: heard from in the last 90 s (the command says hello every 30 s). `client`: the connected program's own name and version, as it gave them to the MCP command. `tool_calls.used`: calls in the current `limits.minutes` window, the count the limit applies to. `session_id`: that choice's MCP session, while `active` (on, with one of these chosen); while active it also rewrites the discovery file if needed |
 | `PUT /api/assistant/mcp/context` | `{context}`, as with a message; filtered by `visibility` on arrival. Needs the assistant on |
 
 **The MCP command's routes**, `/api/assistant/mcp-client/...`, not
@@ -444,11 +456,13 @@ backend, so a checkout that borrows another's environment runs its own code.
    else 403 `not_local`.
 2. No `Origin` header, else 403 `not_mcp_client` (every browser request has
    one; the command never sends one).
-3. `Authorization: Bearer <token>` matches the stored token (constant-time),
-   else 401 `bad_token` with `WWW-Authenticate: Bearer`. No stored token
-   matches nothing.
+3. `Authorization: Bearer <token>` matches a stored token (constant-time),
+   else 401 `bad_token` with `WWW-Authenticate: Bearer`. A choice with no
+   stored token matches nothing. The token says which choice is calling.
 4. The assistant is available (403 `unavailable`), on (403 `off`), and
-   `agent.type` is `claude_mcp` (403 `not_chosen`).
+   `agent.type` is the token's own choice (403 `not_chosen`), so a program set
+   up for one company's subscription gets nothing, not even the tool list,
+   while the user has agreed to the other's.
 
 | Route | Does |
 |---|---|
@@ -458,22 +472,24 @@ backend, so a checkout that borrows another's environment runs its own code.
 
 There is no route in that group for settings, the key, the token, proposals,
 reviews or models. A tool call runs through `Session.call_tool`, the
-built-in agent's own dispatcher, in the one pinned MCP session (never
-dropped to make room): the allowlist, the per-call settings and checks, the
+built-in agent's own dispatcher, in that choice's one pinned MCP session (never
+dropped to make room; one choice can't ask about the other's proposals): the allowlist, the per-call settings and checks, the
 `tool_call` event (with `via: "mcp"`), `refused` and `tool_result` events and
 the log line are the same. `read_open_model` and `propose_app_edit` read the
 context the page last shared, filtered again by `visibility` as it is then;
 with no page context yet they are refused, saying PsyNeuView isn't open.
-`limits.tool_calls` applies to any `limits.minutes`-long window;
+`limits.tool_calls` applies to any `limits.minutes`-long window, counted
+across both choices, so changing between them doesn't reset it;
 `limits.max_tokens` doesn't apply (PsyNeuView never sees the tokens).
 
-The token is kept like the API key, in the login Keychain (service
-"PsyNeuView AI assistant", account `mcp-connection-token`), or in memory when
+Each token is kept like the API key, in the login Keychain (service
+"PsyNeuView AI assistant", account `mcp-connection-token` for Claude, the name
+it had before #745, and `mcp-connection-token-chatgpt` for ChatGPT), or in memory when
 `PSYNEUVIEW_ASSISTANT_KEY_STORE=memory`; it is cached in the backend process
 and never logged. The page shows it only in the setup text.
 
-The Assistant tab, with `claude_mcp`, has no text box: it says to use Claude
-Desktop or Claude Code, polls the status every 1.5 s and the MCP session's
+The Assistant tab, with one of these, has no text box: it says which program to
+use, polls the status every 1.5 s and the MCP session's
 events, shares the context whenever the open model, its source or the
 selection changes, and shows proposals with Accept and Reject as usual.
 

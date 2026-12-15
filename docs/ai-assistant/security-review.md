@@ -29,6 +29,20 @@ are the ones the checklist refers to.
       and who approved it; prompts, replies and source stay out of problem
       reports.
 - [ ] New dependencies for the agent connection were listed and reviewed.
+- [ ] Every subscription over MCP (`mcp_clients.py`) passes the same tests
+      (`test_assistant_mcp.py` runs once per entry), and a program set up for
+      one gets nothing while another is chosen
+      (`test_each_choice_has_its_own_token_and_it_opens_only_that_choice`) (#745).
+- [ ] For each connected program that can run commands (Claude Code, Codex),
+      `mcp.md`'s rules were tried in that program: a request to the server's
+      port is stopped, the log that holds the printed link can't be read, and
+      the rules' stated limits are still true of its current version (#745).
+- [ ] For each connected program that can control the screen or a browser, the
+      warning not to allow it PsyNeuView is in Settings, `mcp.md` and
+      `trying-it.md`, and the reviewer has judged whether a warning is enough
+      (threat model, "The page secret") (#745).
+- [ ] The company's documentation and terms named in `mcp.md` were read again,
+      and the date there updated (#745).
 - [ ] Attack tests for this phase run in CI and pass.
 - [ ] Reviewed by someone other than the author; recorded below.
 
@@ -402,6 +416,21 @@ code ran. With Claude over MCP, Claude Code's shell is such a script.
 | # | Severity | Finding | Fix | Proof | What remains |
 |---|---|---|---|---|---|
 | P1 | High for Claude over MCP | No per-session credential; a request naming no site was the app's own page | A per-launch page secret on every page route (`X-PsyNeuView-Session`, `hmac.compare_digest`), served by no HTTP route: the Mac app hands it over in a 0600 file it deletes after reading and a user script (PsyNeuView-MacApp#85); a browser gets it from the printed link's fragment. A change with no `Origin` is refused as well | `test_assistant_page_secret.py`: every page route refused to an outside program four ways; the packet's script step by step (nothing approved, the code doesn't run); the secret's sources, its removal from the environment, and that no route answers with it. `pageSecret.test.ts`; `ai-assistant-page-secret.spec.ts`; `PageSecretTests.swift` | A program running as the user that reads process memory, the printed link, or the moment the file exists (threat model, "The page secret"); Claude Code permission rules in `mcp.md` |
+
+### ChatGPT through Codex (#745), 2026-12-14
+
+Not a review: what the author changed and what the outside reviewer should
+look at. The outside review has to cover it, so the packet needs these points.
+
+| # | What | Where | For the reviewer |
+|---|---|---|---|
+| C1 | A second kind of client on the same routes, tools, limits, log and approval rules. The allowlist, the page secret, the `Origin` check, the consent step and the limits are unchanged | `mcp_clients.py`, `mcp_link.py`, `assistant_mcp_routes.py` | That no check depends on which client it is, beyond the token |
+| C2 | One connection token per subscription, and one session. With a shared token, a program set up for one company could have read the model after the user agreed only to the other | `client_for_token`, `mcp_client` | That a token can't be used for the choice it isn't for |
+| C3 | Codex's commands are sandboxed without network by default, but can read most files, so also a log with the printed link | `mcp.md`, "Settings for Codex" | Try the settings; they are from documentation only |
+| C4 | A program that controls the screen can press Accept. True of Claude's programs before this change too; first written down here | Threat model, "The page secret" | Whether a warning is enough |
+| C5 | Test connection may send its "ping" up to three times to an OpenAI-style service | `OPENAI_PING_LIMITS` | That only a refusal about the limit leads to another try |
+
+Not tried: Codex itself, with or without a ChatGPT account.
 
 ## Reporting a problem
 

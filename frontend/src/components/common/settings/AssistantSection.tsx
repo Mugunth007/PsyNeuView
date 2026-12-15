@@ -442,7 +442,10 @@ function TurnOnConsent({ next }: { next: AssistantSettings }) {
           <b>Folders:</b>{" "}
           {next.folders.length
             ? next.folders.map((f) => `${f.path} (${f.access === "read_write" ? "read and write" : "read only"})`).join(", ")
-            : "none; it can't list or read your files."}
+            : subscription
+              ? "none; it can't list or read your files through PsyNeuView."
+              : "none; it can't list or read your files."}
+          {subscription && ` Any file access ${subscription.programs} has of its own is set there, not here.`}
         </li>
       </ul>
       <div style={{ ...mutedStyle, marginBottom: 8 }}>After this, changes here save without asking; the summary above always shows the current state.</div>

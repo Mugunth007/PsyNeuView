@@ -190,7 +190,7 @@ settings:
 
   - id: experimental-assistant
     label: Developer ▸ AI assistant (experimental) ▸ AI assistant (experimental, not yet security-reviewed)
-    keywords: ["ai", "assistant", "claude", "experimental", "mcp", "llm"]
+    keywords: ["ai", "assistant", "claude", "chatgpt", "experimental", "mcp", "llm"]
     home: settings
     section: developer
     storage: backend (~/.psyneuview.json experimental.assistant; GET/PUT /api/settings/experimental); PSYNEUVIEW_ASSISTANT_EXPERIMENTAL overrides it
@@ -1500,14 +1500,16 @@ settings:
     section: assistant
     storage: backend (GET/PUT /api/assistant/settings; docs/ai-assistant/contract.md); never this browser
     control: setting-assistant-agent-type
-    keywords: ["mcp", "claude desktop", "claude code", "subscription", "connection token"]
+    keywords: ["mcp", "claude desktop", "claude code", "chatgpt", "codex", "openai", "subscription", "connection token"]
     notes: >-
-      none, anthropic, openai_compatible or claude_mcp. The section says where messages go for the chosen agent.
-      claude_mcp (#201), "Claude (your subscription, via Claude Desktop or Claude Code)", is the same one control:
-      choosing it replaces the model and API key with setup text, not further settings: the `claude mcp add` line
-      for Claude Code and the claude_desktop_config.json snippet for Claude Desktop (GET /api/assistant/mcp/setup,
-      each with a Copy button and the connection token, which "Make a new token" replaces), and a status line
-      saying whether a Claude client is connected, which one, when it was last heard from, and how many tool calls
+      none, anthropic, openai_compatible, claude_mcp or chatgpt_mcp. The section says where messages go for the chosen agent.
+      claude_mcp (#201), "Claude (your subscription, via Claude Desktop or Claude Code)", and chatgpt_mcp (#745),
+      "ChatGPT (your subscription, via Codex)", are the same one control:
+      choosing one replaces the model and API key with setup text, not further settings: the `claude mcp add` line
+      for Claude Code and the claude_desktop_config.json snippet for Claude Desktop, or the `codex mcp add` line and
+      the ~/.codex/config.toml tables (GET /api/assistant/mcp/setup?client=, each with a Copy button and that
+      choice's own connection token, which "Make a new token" replaces), and a status line
+      saying whether a client is connected, which one, when it was last heard from, and how many tool calls
       it has made in the current limit window (GET /api/assistant/mcp/status). The setup names no address: the
       command finds the running backend through a discovery file. See docs/ai-assistant/mcp.md.
 

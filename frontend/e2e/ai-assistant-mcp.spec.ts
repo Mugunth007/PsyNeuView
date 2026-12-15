@@ -191,6 +191,7 @@ for (const choice of CHOICES) {
       await expect(consent).toContainText(`${c.company}, through ${c.programs} on this machine`);
       await expect(consent).toContainText(`when ${c.name} asks for it through PsyNeuView's tools`);
       await expect(consent).toContainText(`${c.company}'s terms`);
+      await expect(consent).toContainText(`Any file access ${c.programs} has of its own is set there, not here.`);
       await expect(consent).not.toContainText(c.other);
       expect(state.settings.enabled).toBe(false);
       await shot(page, `${choice}-02-consent`);
