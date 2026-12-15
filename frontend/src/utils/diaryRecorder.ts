@@ -5,7 +5,9 @@
  * It listens where the activity log already records (utils/activityLog.ts):
  * a model opened, a model saved, a model error shown, a run or learning that
  * failed. A finished run comes from the run records (stores/runRecordsStore),
- * which hold its results, for a capped summary. The activity log itself
+ * which hold its results, for a capped summary. A course session whose
+ * assignment asks for edits (#741) also gets what each one changed, in
+ * History's words. The activity log itself
  * stays as it is: names only, never code, values or notes, so a problem
  * report never carries the diary (the diagnostics policy).
  *
@@ -14,7 +16,7 @@
  * does: each entry is one small request, not awaited.
  */
 
-import { onRecorded, type ActivityEntry } from "./activityLog";
+import { onEdit, onRecorded, type ActivityEntry } from "./activityLog";
 import { useDiaryStore } from "@/stores/diaryStore";
 import { useModelStore } from "@/stores/modelStore";
 import { useRunRecords, type RunRecord } from "@/stores/runRecordsStore";
@@ -92,6 +94,10 @@ export function installDiaryRecorder(): () => void {
     const filePath = (entry.body.file_path as string | undefined) ?? useModelStore.getState().filePath ?? undefined;
     void store.send(entry.kind, { ...entry.body, ...(filePath ? { file_path: filePath } : {}) });
   });
+  const offEdits = onEdit((text) => {
+    const filePath = useModelStore.getState().filePath;
+    void useDiaryStore.getState().send("edit", { text, ...(filePath ? { file_path: filePath } : {}) });
+  });
   let newest = useRunRecords.getState().records[0]?.id ?? null;
   const offRuns = useRunRecords.subscribe((s) => {
     const record = s.records[0];
@@ -103,6 +109,7 @@ export function installDiaryRecorder(): () => void {
   });
   return () => {
     offActivity();
+    offEdits();
     offRuns();
   };
 }

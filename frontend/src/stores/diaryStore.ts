@@ -9,6 +9,11 @@
  * (utils/diaryRecorder.ts): open, save, run, error, and the user's notes.
  * Pause records nothing until Resume.
  *
+ * A course session (#741) is the same with a course and an assignment name,
+ * and the assignment's choice of what is recorded. The assistant is off while
+ * one is active (the backend refuses it). Once stopped, the student reads the
+ * whole record (HandInDialog), may add notes, and exports the hand-in zip.
+ *
  * Off on the shared hosted PsyNeuView, as Versions are.
  */
 
@@ -16,6 +21,25 @@ import { create } from "zustand";
 import { useModelStore } from "./modelStore";
 
 export const DIARY_HOSTED_NOTE = "The diary isn't available on the shared hosted PsyNeuView.";
+
+/** What a course session can record (#741). Notes always are. */
+export type CourseKind = "save" | "run" | "error" | "note" | "open" | "edit";
+
+export interface CourseInfo {
+  course: string;
+  assignment: string;
+  record: CourseKind[];
+}
+
+/** The hand-in as it would be exported now (#741): every file, in full. */
+export interface HandIn {
+  filename: string;
+  /** Names this preview: only what was shown is exported. */
+  digest: string;
+  /** False until the session is stopped. */
+  ready: boolean;
+  files: { name: string; bytes: number; text: string }[];
+}
 
 export interface DiaryActive {
   id: string;
@@ -25,9 +49,11 @@ export interface DiaryActive {
   started_at: number;
   paused: boolean;
   entries: number;
+  /** A course session's names and choices; null or absent for a diary. */
+  course?: CourseInfo | null;
 }
 
-export type DiaryEntryKind = "open" | "save" | "run" | "error" | "note";
+export type DiaryEntryKind = "open" | "save" | "run" | "error" | "note" | "edit";
 
 export interface DiaryRecord {
   type: "entry" | "event";
@@ -54,6 +80,7 @@ export interface DiarySessionSummary {
   started_at: number;
   recording: boolean;
   entries: number;
+  course?: CourseInfo | null;
 }
 
 /** A note's origin: typed, or spoken through #617's dictation. */
@@ -72,6 +99,10 @@ interface DiaryState {
   active: DiaryActive | null;
   /** File ▸ Start diary session… */
   startOpen: boolean;
+  /** File ▸ Start course session… */
+  courseOpen: boolean;
+  /** The course session being reviewed to hand in, or null. */
+  handInId: string | null;
   /** File ▸ Diary…, or a press on the Recording pill. */
   panelOpen: boolean;
   /** The session the panel shows: the active one, or the one just stopped. */
@@ -80,6 +111,11 @@ interface DiaryState {
   revision: number;
   load: () => Promise<void>;
   start: (title: string, theme?: string) => Promise<void>;
+  startCourse: (course: CourseInfo) => Promise<void>;
+  /** The hand-in of `id` as it would be exported now. Throws with the reason. */
+  loadHandIn: (id: string) => Promise<HandIn>;
+  /** A note added to a stopped course session, in review. */
+  addReviewNote: (id: string, text: string, origin?: NoteOrigin) => Promise<void>;
   pause: () => Promise<void>;
   resume: () => Promise<void>;
   stop: () => Promise<string | null>;
@@ -87,6 +123,9 @@ interface DiaryState {
   send: (kind: DiaryEntryKind, body: Record<string, unknown>) => Promise<boolean>;
   addNote: (text: string, origin?: NoteOrigin) => Promise<void>;
   setStartOpen: (open: boolean) => void;
+  setCourseOpen: (open: boolean) => void;
+  openHandIn: (id: string) => void;
+  closeHandIn: () => void;
   openPanel: (sessionId?: string | null) => void;
   closePanel: () => void;
 }
@@ -127,6 +166,8 @@ export const useDiaryStore = create<DiaryState>((set, get) => {
     folder: "",
     active: null,
     startOpen: false,
+    courseOpen: false,
+    handInId: null,
     panelOpen: false,
     shownId: null,
     revision: 0,
@@ -145,6 +186,26 @@ export const useDiaryStore = create<DiaryState>((set, get) => {
       set({ shownId: data.active?.id ?? null });
     },
 
+    startCourse: async (course) => {
+      const data = await readJson(await post("/api/diary/start", { course }));
+      apply(data);
+      set({ shownId: data.active?.id ?? null });
+    },
+
+    loadHandIn: async (id) => readJson(await fetch(`/api/diary/handin?id=${encodeURIComponent(id)}`)),
+
+    addReviewNote: async (id, text, origin) => {
+      await readJson(
+        await post("/api/diary/review-note", {
+          id,
+          text,
+          source: origin?.spoken ? "spoken" : "typed",
+          ...(origin?.spoken && origin.engine ? { engine: origin.engine } : {}),
+        }),
+      );
+      set((s) => ({ revision: s.revision + 1 }));
+    },
+
     pause: async () => apply(await readJson(await post("/api/diary/pause"))),
     resume: async () => apply(await readJson(await post("/api/diary/resume"))),
 
@@ -159,6 +220,8 @@ export const useDiaryStore = create<DiaryState>((set, get) => {
       const { active, available } = get();
       // Nothing leaves the page while no session is recorded, or while paused.
       if (!available || !active || active.paused) return false;
+      // Nor what this session doesn't record (the backend checks again, #741).
+      if (active.course ? !active.course.record.includes(kind) : kind === "edit") return false;
       try {
         const resp = await post("/api/diary/entries", { kind, ...body });
         if (!resp.ok) return false;
@@ -203,6 +266,9 @@ export const useDiaryStore = create<DiaryState>((set, get) => {
     },
 
     setStartOpen: (startOpen) => set({ startOpen }),
+    setCourseOpen: (courseOpen) => set({ courseOpen }),
+    openHandIn: (handInId) => set({ handInId, panelOpen: false }),
+    closeHandIn: () => set({ handInId: null }),
     openPanel: (sessionId = null) => set((s) => ({ panelOpen: true, shownId: sessionId ?? s.active?.id ?? s.shownId })),
     closePanel: () => set({ panelOpen: false }),
   };

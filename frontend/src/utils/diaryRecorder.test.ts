@@ -6,9 +6,9 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useDiaryStore } from "@/stores/diaryStore";
+import { useDiaryStore, type CourseKind } from "@/stores/diaryStore";
 import { useRunRecords, type RunRecord } from "@/stores/runRecordsStore";
-import { activityEntries, clearActivity, record, type ActivityEntry } from "./activityLog";
+import { activityEntries, clearActivity, record, setActionLogging, type ActivityEntry } from "./activityLog";
 import { collectDiagnostics } from "./diagnostics";
 import { RUN_CAP, entryFor, installDiaryRecorder, runSummary } from "./diaryRecorder";
 
@@ -106,6 +106,26 @@ describe("sending", () => {
     useRunRecords.getState().addRecord(runRecord(2, 1, 1));
     record("error", "Model error: again");
     expect(sentKinds()).toEqual([]);
+  });
+
+  it("records edits only in a course session that asks for them, also with action logging off (#741)", () => {
+    const course = (kinds: CourseKind[]) => ({ ...ACTIVE, course: { course: "c", assignment: "a", record: kinds } });
+    useDiaryStore.setState({ active: { ...ACTIVE } });
+    record("edit", "Modified gain in a");
+    useDiaryStore.setState({ active: course(["save", "note"]) });
+    record("edit", "Modified gain in a");
+    record("error", "Model error: oops");
+    expect(sentKinds()).toEqual([]);
+    useDiaryStore.setState({ active: course(["edit", "note"]) });
+    setActionLogging(false);
+    try {
+      record("edit", "Modified gain in a");
+      record("model", "Saved ~/m/a.py", { path: "~/m/a.py" });
+    } finally {
+      setActionLogging(true);
+    }
+    expect(sentKinds()).toEqual(["edit"]);
+    expect(activityEntries().filter((e) => e.kind === "edit")).toEqual([]);
   });
 
   it("is off on the hosted service", () => {

@@ -86,6 +86,19 @@ export function onRecorded(listener: Listener): () => void {
   return () => listeners.delete(listener);
 }
 
+type EditListener = (text: string) => void;
+const editListeners = new Set<EditListener>();
+
+/**
+ * Be told what each edit to the model changed, also while action logging is
+ * off: a course session that records edits (#741) has its own consent, and
+ * must not miss them silently. The log itself still keeps nothing then.
+ */
+export function onEdit(listener: EditListener): () => void {
+  editListeners.add(listener);
+  return () => editListeners.delete(listener);
+}
+
 // ─── The action-logging setting (#177) ───────────────────────────────────────
 
 export const ACTION_LOGGING_KEY = "psyneuview.activityLog.actions";
@@ -146,6 +159,7 @@ export function setActionLogging(on: boolean): void {
 
 /** Record one entry. `text` and `data` are scrubbed; see `scrub`. */
 export function record(kind: ActivityKind, text: string, data?: Record<string, unknown>): void {
+  if (kind === "edit") for (const listener of editListeners) listener(scrubText(text));
   if (USER_ACTION_KINDS.has(kind) && !actionLoggingOn()) return;
   const entry: ActivityEntry = { t: new Date().toISOString(), kind, text: scrubText(text) };
   if (data !== undefined) {
