@@ -19,6 +19,8 @@ import { cachedSourceHash } from "@/utils/sourceHash";
 import { OutOfDateNote } from "@/components/common/OutOfDateNote";
 import { useOutOfDate } from "@/stores/outOfDateStore";
 import { rebuildGraph } from "@/utils/graphView";
+import { errorDetail } from "@/utils/errorDetail";
+import { Button } from "@/components/common/Button";
 import {
   centredPan,
   fitPlacement,
@@ -65,8 +67,23 @@ const OPTION_LABELS: Record<keyof ShowGraphOptions, string> = {
   show_pytorch: "PyTorch View",
 };
 
-// PyTorch view is only meaningful for AutodiffComposition subclasses.
-const AUTODIFF_ONLY_OPTIONS: Set<keyof ShowGraphOptions> = new Set(["show_pytorch"]);
+type OptionKey = keyof ShowGraphOptions;
+
+/**
+ * What the server says about the options with each picture (#773). It asks
+ * PsyNeuLink, so nothing here guesses what a model has.
+ */
+interface OptionReport {
+  /** The model and composition it is about. */
+  filePath: string;
+  composition: string;
+  /** Ticked, but not in the picture, each with the reason in one sentence. */
+  leftOff: { option: OptionKey; reason: string }[];
+  /** Nothing to show for these here, ticked or not, with the reason. */
+  cannotApply: Partial<Record<OptionKey, string>>;
+  /** Of those, the ones the picture shows anyway (PyTorch View's learning). */
+  alwaysShown: OptionKey[];
+}
 
 interface ShowGraphPanelProps {
   /** Whether the tab is showing. The panel stays mounted while hidden. */
@@ -76,12 +93,9 @@ interface ShowGraphPanelProps {
 export function ShowGraphPanel({ active }: ShowGraphPanelProps) {
   const filePath = useModelStore((s) => s.filePath);
   const emptyModel = useEmptyModel(); // #704: a model with no nodes yet
-  // #1029: run what the user is looking at. While the buffer has unsaved
-  // edits this is the preview file, not the model on disk.
-  const execPath = useModelStore(selectExecPath);
   const compositionNames = useModelStore((s) => s.compositionNames);
   const activeComposition = useModelStore((s) => s.activeComposition);
-  const compositionMeta = useModelStore((s) => s.compositionMeta);
+  const focusedComposition = useModelStore((s) => s.focusedComposition);
   const nodes = useModelStore((s) => s.nodes);
 
   const [ownOptions, setOwnOptions] = useState<OwnOptions>(DEFAULT_OPTIONS);
@@ -92,6 +106,7 @@ export function ShowGraphPanel({ active }: ShowGraphPanelProps) {
     [ownOptions, showController, showLearning],
   );
   const [svg, setSvg] = useState<string | null>(null);
+  const [report, setReport] = useState<OptionReport | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -103,10 +118,11 @@ export function ShowGraphPanel({ active }: ShowGraphPanelProps) {
   // moment the user zooms or pans; then their view is kept (#526).
   const fittedRef = useRef(true);
 
+  // The composition on the canvas: a nested one while it is entered (#773).
   const compositionName =
-    activeComposition || compositionNames[compositionNames.length - 1] || null;
+    focusedComposition || activeComposition || compositionNames[compositionNames.length - 1] || null;
 
-  const activeIsAutodiff = !!(compositionName && compositionMeta[compositionName]?.isAutodiff);
+  const about = report && report.filePath === filePath && report.composition === compositionName ? report : null;
 
   // #674: the version of the code the graph was last built from: hashed once
   // per rebuild (a new `nodes`), never per keystroke. A picture records it,
@@ -125,12 +141,6 @@ export function ShowGraphPanel({ active }: ShowGraphPanelProps) {
   const fetchShowGraph = useCallback(async () => {
     if (!filePath || !compositionName) return;
 
-    // show_pytorch is an AutodiffComposition-only kwarg; a plain Composition's
-    // show_graph rejects it at any value, so omit the key entirely (not just
-    // set it false) for non-autodiff comps (#437).
-    const effectiveOptions: Partial<ShowGraphOptions> = { ...options };
-    if (!activeIsAutodiff) delete effectiveOptions.show_pytorch;
-
     const fetchId = ++fetchIdRef.current;
     const t0 = performance.now();
     const from: ComputedFrom = { code: codeVersion, composition: compositionName, viewOptions: optionsVersion };
@@ -142,38 +152,54 @@ export function ShowGraphPanel({ active }: ShowGraphPanelProps) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          file_path: execPath,
+          // #1029: what the user is looking at. While the buffer has unsaved
+          // edits this is the preview file, not the model on disk. Read now:
+          // a save since the last render's has no preview any more.
+          file_path: selectExecPath(useModelStore.getState()),
           composition_name: compositionName,
-          options: effectiveOptions,
+          options,
         }),
       });
 
       if (fetchId !== fetchIdRef.current) return;
 
       if (!resp.ok) {
-        const err = await resp.json();
-        setError(err.detail || "show_graph request failed");
+        const why = await errorDetail(resp);
+        if (fetchId !== fetchIdRef.current) return;
+        setError(why);
         setSvg(null);
+        setReport(null);
         return;
       }
 
       const data = await resp.json();
+      // Another option pressed while the answer was being read: that one's
+      // picture is on its way.
+      if (fetchId !== fetchIdRef.current) return;
       // Placed (fitted, or kept as the user left it) once it is laid out:
       // see the layout effect below.
       setSvg(data.svg);
+      setReport({
+        filePath,
+        composition: compositionName,
+        leftOff: data.leftOff ?? [],
+        cannotApply: data.cannotApply ?? {},
+        alwaysShown: data.alwaysShown ?? [],
+      });
       setPictureFrom(from);
       setLastDrawMs(performance.now() - t0);
-    } catch (e: any) {
+    } catch {
       if (fetchId === fetchIdRef.current) {
-        setError(e.message || "show_graph request failed");
+        setError("The picture couldn't be fetched: the PsyNeuView server didn't answer. Press Refresh to try again.");
         setSvg(null);
+        setReport(null);
       }
     } finally {
       if (fetchId === fetchIdRef.current) {
         setLoading(false);
       }
     }
-  }, [filePath, compositionName, options, activeIsAutodiff, codeVersion, optionsVersion]);
+  }, [filePath, compositionName, options, codeVersion, optionsVersion]);
 
   // Fetch only while the tab is showing (#22). The panel stays mounted when
   // hidden, and each fetch reloads the model in the model runner, which
@@ -404,15 +430,23 @@ export function ShowGraphPanel({ active }: ShowGraphPanelProps) {
           flexShrink: 0,
         }}
       >
-        {(Object.keys(OPTION_LABELS) as (keyof ShowGraphOptions)[])
-          .filter((key) => !AUTODIFF_ONLY_OPTIONS.has(key) || activeIsAutodiff)
-          .map((key) => (
+        {(Object.keys(OPTION_LABELS) as OptionKey[]).map((key) => {
+          // Grayed out where there is nothing for it to show, saying why.
+          const why = about?.cannotApply[key];
+          const tip =
+            why ??
+            (SHARED_OPTIONS.has(key)
+              ? "Shared with the graph's Advanced Graph View Options: changes both views"
+              : undefined);
+          return (
             <label
               key={key}
+              data-testid={`show-graph-option-label-${key}`}
+              data-tip={tip}
               style={{
                 fontSize: "var(--pnv-fs-11)",
-                color: "var(--pnv-text-secondary)",
-                cursor: "pointer",
+                color: why ? "var(--pnv-text-faint)" : "var(--pnv-text-secondary)",
+                cursor: why ? "default" : "pointer",
                 display: "flex",
                 alignItems: "center",
                 gap: 3,
@@ -421,14 +455,16 @@ export function ShowGraphPanel({ active }: ShowGraphPanelProps) {
               <input
                 type="checkbox"
                 data-testid={`show-graph-option-${key}`}
-                data-tip={SHARED_OPTIONS.has(key) ? "Shared with the graph's Advanced Graph View Options: changes both views" : undefined}
-                checked={options[key]}
+                checked={why ? !!about?.alwaysShown.includes(key) : options[key]}
+                disabled={!!why}
+                aria-description={why}
                 onChange={() => toggleOption(key)}
                 style={{ margin: 0 }}
               />
               {OPTION_LABELS[key]}
             </label>
-          ))}
+          );
+        })}
         <button
           onClick={fetchShowGraph}
           disabled={loading}
@@ -508,6 +544,7 @@ export function ShowGraphPanel({ active }: ShowGraphPanelProps) {
       {/* Error display */}
       {error && (
         <div
+          data-testid="show-graph-error"
           style={{
             padding: 8,
             margin: "8px 12px",
@@ -521,6 +558,43 @@ export function ShowGraphPanel({ active }: ShowGraphPanelProps) {
           {error}
         </div>
       )}
+
+      {/* #773: ticked, but not in the picture: which, why, and the one press
+          that settles it. The other options are all drawn. */}
+      {about?.leftOff.map(({ option, reason }) => {
+        const wantsPytorch = option === "show_learning" && !!about.cannotApply.show_learning;
+        return (
+          <div
+            key={option}
+            role="status"
+            data-testid={`show-graph-left-off-${option}`}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              margin: "4px 12px",
+              padding: "4px 8px",
+              border: "1px solid var(--pnv-warning-border)",
+              borderRadius: 4,
+              background: "var(--pnv-warning-tint)",
+              color: "var(--pnv-warning-text-on-tint)",
+              fontSize: "var(--pnv-fs-12)",
+              flexShrink: 0,
+            }}
+          >
+            <span style={{ flex: 1 }}>
+              {OPTION_LABELS[option]} isn't in this picture. {reason}
+            </span>
+            <Button
+              kind="small"
+              data-testid={`show-graph-left-off-${option}-action`}
+              onClick={() => toggleOption(wantsPytorch ? "show_pytorch" : option)}
+            >
+              {wantsPytorch ? "Turn on PyTorch View" : `Turn off ${OPTION_LABELS[option]}`}
+            </Button>
+          </div>
+        );
+      })}
 
       {/* SVG display with zoom/pan */}
       {loading && !svg && (
