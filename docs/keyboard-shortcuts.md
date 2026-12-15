@@ -118,6 +118,9 @@ Mac app ⌘0 shows the graph at 100% (#289). (A browser keeps ⌘0 for its own
 page zoom.) The Mac app reserves ⌘9 and ⌘0 for the page, and its test keeps
 the menu off them.
 
+The app's own keys in the table above can't be changed: they are shown
+read-only.
+
 ### Native items that run the page's shortcuts
 
 File ▸ Save, Edit ▸ Undo and Redo, and View's panels, Fit the Graph and Actual
@@ -132,9 +135,6 @@ so ⌘Z undoes typing in a text field.
 | A text field (a name, a search box, a value) | undoes the field's own typing |
 | The code editor | PsyNeuView's Undo, which covers the code as well as the graph |
 | Anywhere else | PsyNeuView's Undo |
-
-Rebinding the keys in the table above is not offered: they are shown
-read-only.
 
 ## When there is a Windows app
 

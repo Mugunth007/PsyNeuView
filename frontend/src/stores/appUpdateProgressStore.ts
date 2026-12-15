@@ -24,7 +24,9 @@ interface AppUpdateProgressState {
 export const useAppUpdateProgressStore = create<AppUpdateProgressState>((set) => ({
   progress: null,
   olderAppAsked: null,
-  receive: (progress) => set({ progress }),
+  // An app that says its progress isn't an older one, whatever was assumed
+  // before it answered.
+  receive: (progress) => set(progress ? { progress, olderAppAsked: null } : { progress }),
   setOlderAppAsked: (olderAppAsked) => set({ olderAppAsked }),
 }));
 
@@ -38,7 +40,10 @@ export function followAppUpdateProgress(): () => void {
     heard = true;
     receive(p);
   });
-  const stopSettings = onMacAppSettingsChanged((s) => receive(s.updateProgress ?? null));
+  const stopSettings = onMacAppSettingsChanged((s) => {
+    heard = true;
+    receive(s.updateProgress ?? null);
+  });
   getMacAppSettings()
     // An event that came first is newer than this answer.
     .then((s) => live && !heard && receive(s.updateProgress ?? null))

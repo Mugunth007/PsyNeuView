@@ -190,7 +190,7 @@ function AutosaveRow() {
                   ? "The file changed on disk since you opened or saved it. Choose Save to pick a version; autosave goes on after that."
                   : block === "locked"
                     ? "Unlock the model and it goes on."
-                    : `Saved ${seconds} s after your last edit.`,
+                    : `It saves ${seconds} s after your last edit.`,
         }
       : { answer: "On", reason: "This file is read only, so there is nothing to save." };
   return (

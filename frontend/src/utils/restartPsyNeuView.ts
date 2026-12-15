@@ -98,7 +98,6 @@ const DIARY_MS = 2000;
 export const diarySettled = () => settled("diary", DIARY_MS);
 
 async function restartNow(purpose: RestartPurpose = "restart"): Promise<boolean> {
-  await diarySettled();
   try {
     if (purpose === "update") await installAndRelaunch();
     else await runMacAppAction("restartPsyNeuView");
@@ -112,7 +111,9 @@ async function restartNow(purpose: RestartPurpose = "restart"): Promise<boolean>
 /** Help ▸ Restart PsyNeuView. */
 export async function restartPsyNeuView(): Promise<void> {
   record("menu", "Restart PsyNeuView");
+  // Waits first, so nothing typed meanwhile is missed by what follows.
   await settled("export");
+  await diarySettled();
   if (diaryNoteUnsent()) return;
   const cp = useCheckpointsStore.getState();
   const plan = restartPlan({ unsaved: hasUnsavedEdits(), versionsOn: cp.enabled && cp.available });
@@ -152,6 +153,7 @@ export async function answerRestartPrompt(answer: "save" | "dont-save" | "cancel
     }
   }
   prompt.set({ busy: true });
+  await diarySettled();
   const ok = await restartNow(prompt.purpose);
   if (ok) prompt.hide();
   else prompt.set({ busy: false });

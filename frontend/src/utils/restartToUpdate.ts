@@ -49,8 +49,13 @@ export async function restartToUpdate(): Promise<void> {
   if (waiting) return;
   waiting = true;
   try {
-    await settled("export");
-    await sidecarSaved();
+    // Everything that takes time comes first, so nothing typed meanwhile is
+    // missed by the checks below.
+    do {
+      await settled("export");
+      await sidecarSaved();
+      await diarySettled();
+    } while (underWay("export"));
   } finally {
     waiting = false;
   }
@@ -59,7 +64,6 @@ export async function restartToUpdate(): Promise<void> {
     useRestartPromptStore.getState().show("update");
     return;
   }
-  await diarySettled();
   await installAndRelaunch().catch(say("Couldn't restart"));
 }
 

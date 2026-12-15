@@ -4,6 +4,7 @@ import { useDiaryStore } from "@/stores/diaryStore";
 import { useModelStore } from "@/stores/modelStore";
 import { useNotificationStore } from "@/stores/notificationStore";
 import { track } from "./pendingWork";
+import type { UpdateProgress } from "./macAppSettings";
 import { useRestartPromptStore } from "./restartPsyNeuView";
 import { installUpdate, restartToUpdate } from "./restartToUpdate";
 
@@ -78,13 +79,27 @@ describe("Restart to update never loses unsaved work (PsyNeuView-MacApp#130)", (
 
   it("waits for the diary's last entry, but not for ever", async () => {
     vi.useFakeTimers();
-    void track("diary", new Promise<void>(() => {}));
+    let end = () => {};
+    void track("diary", new Promise<void>((resolve) => (end = resolve)));
     const click = restartToUpdate();
     await vi.advanceTimersByTimeAsync(1000);
     expect(ops()).toEqual([]);
     await vi.advanceTimersByTimeAsync(1500);
     await click;
     expect(ops()).toEqual(["installAndRelaunch"]);
+    end();
+  });
+
+  it("asks about code changed while the diary was catching up", async () => {
+    let arrived = () => {};
+    void track("diary", new Promise<void>((resolve) => (arrived = resolve)));
+    const click = restartToUpdate();
+    await new Promise((r) => setTimeout(r, 20));
+    useModelStore.setState({ source: "b" });
+    arrived();
+    await click;
+    expect(ops()).toEqual([]);
+    expect(useRestartPromptStore.getState().open).toBe(true);
   });
 
   it("doesn't restart over a diary note that isn't added, and says so", async () => {
@@ -108,6 +123,12 @@ describe("Restart to update never loses unsaved work (PsyNeuView-MacApp#130)", (
 });
 
 describe("Install and restart in an app from before #130", () => {
+  it("an app that then says its progress isn't one", async () => {
+    await installUpdate("0.6.22", true);
+    useAppUpdateProgressStore.getState().receive({ state: "downloading", version: "0.6.22" } as UpdateProgress);
+    expect(useAppUpdateProgressStore.getState().olderAppAsked).toBeNull();
+  });
+
   it("says the app is downloading, unless the app refused", async () => {
     await installUpdate("0.6.22", true);
     expect(useAppUpdateProgressStore.getState().olderAppAsked).toBe("0.6.22");

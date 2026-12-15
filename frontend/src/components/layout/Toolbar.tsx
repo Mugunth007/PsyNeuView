@@ -109,6 +109,7 @@ import {
   followSavedCopy,
   guardOpen,
   isTutorialCopy,
+  walkthroughMayReplace,
   newModelStarter,
   noteNewModel,
   noteTutorialModel,
@@ -1106,8 +1107,8 @@ export function Toolbar() {
     setDropdownOpen(false);
     if (!(await guardOpen({ kind: "newModel" }))) return;
     // It replaces the open model, so it asks like every other open does
-    // (MacApp#110); a walkthrough's own copy is its to replace.
-    if (!isTutorialCopy(useModelStore.getState().filePath) && !confirmDiscard()) return;
+    // (MacApp#110); a running walkthrough's own copy is its to replace.
+    if (!walkthroughMayReplace(useModelStore.getState().filePath) && !confirmDiscard()) return;
     // #704: suggest new_model_N, the first not used in the folder it is
     // saved to, pre-selected so Enter takes it; checked as you type.
     let taken: string[] = [];

@@ -91,7 +91,8 @@ activity**, 10 by default, from 2 to 600
   (click the model's name) says *Autosave on* or *Autosaved 12 s ago*, with a
   button to the setting. When it isn't saving, the toolbar says so beside the
   name: *Autosave waiting: code has an error*, *Autosave paused: file changed
-  on disk*, *Autosave paused: model is locked*; click that for the card.
+  on disk*, *Autosave paused: model is locked*; click that for the card (or, with the
+  tags beside the name turned on, for the setting).
 
 Autosave saves only the model's `.py`, as Save does. The layout (where nodes
 sit) is saved as it always has been. Each autosave appears in History, marked

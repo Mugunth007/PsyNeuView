@@ -379,7 +379,7 @@ mutatingTest.describe("An app update and unsaved changes (PsyNeuView-MacApp#130)
         (window as any).__pnvMenuRequests = { "pnv:restart-to-update": true };
         window.dispatchEvent(new CustomEvent("pnv:restart-to-update"));
       });
-      await page.waitForTimeout(500);
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
       await expect(page.getByTestId("restart-psyneuview"), "the question waits for the panel").toHaveCount(0);
       expect(await ops(page)).not.toContain("installAndRelaunch");
 

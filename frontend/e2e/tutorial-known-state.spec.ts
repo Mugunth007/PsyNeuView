@@ -327,6 +327,23 @@ test.describe("Every tutorial starts clean", { tag: "@ci" }, () => {
     expect(s.source).toContain("# my own edit");
   });
 
+  test("once it has ended, New Model asks before it drops edits to its copy (PsyNeuView-MacApp#110)", async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.goto("/");
+    await startSelecting(page);
+    await page.getByTestId("tour-dismiss").click();
+    await typeInCode(page, "# typed after the tutorial");
+    const asked: string[] = [];
+    page.on("dialog", (d) => {
+      asked.push(d.message());
+      void d.dismiss();
+    });
+    await page.getByTestId("open-menu").click();
+    await page.getByTestId("open-menu-new-model").click();
+    await expect.poll(() => asked).toEqual([expect.stringContaining("unsaved changes")]);
+    expect((await tourState(page)).source).toContain("# typed after the tutorial");
+  });
+
   test("the graph's view is known while it runs, and yours comes back", async ({ page }) => {
     test.setTimeout(120_000);
     await page.goto("/");
