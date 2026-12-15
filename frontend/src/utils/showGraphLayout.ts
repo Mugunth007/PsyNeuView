@@ -33,7 +33,9 @@ import { Grid, MAX_NUDGE, sample, separateCourses, type SolidBox } from "@/utils
 import { clearCourses } from "@/utils/clearCourses";
 import { straightenCourses } from "@/utils/straightenCourses";
 import { currentLineNodeGap } from "@/stores/lineNodeGapStore";
-import { selfLoopGeometry, selfLoopSide } from "@/utils/selfLoop";
+import { loopScaleFor, placeSelfLoop } from "@/utils/selfLoop";
+import { edgeArrowheadScale, useEdgeLineStore } from "@/stores/edgeLineStore";
+import { useGraphSettings } from "@/stores/graphSettingsStore";
 import { samplePath } from "@/utils/curveSmoothness";
 
 // Never shrink show_graph's picture, and cap the enlargement so one node with
@@ -744,27 +746,24 @@ export function simplify(points: Point[], tolerance = 1.5): Point[] {
 
 /**
  * The self-loops as they will be drawn on the placed nodes (#425), for the
- * separation to keep clear of: a loop goes on the side its node's other
- * arrows leave free.
+ * separation to keep clear of. Placed by the rule the canvas draws them by
+ * (#771, `placeSelfLoop`), clear of show_graph's courses and of the other
+ * nodes: a guess from where each node's neighbours are put about half of
+ * them on a side they weren't drawn on.
  */
-function selfLoopLines(edges: Edge[], placed: Placed): Point[][] {
+export function selfLoopLines(edges: Edge[], placed: Pick<Placed, "boxes">, courses: Point[][], solid: SolidBox[], gap: number): Point[][] {
   const out: Point[][] = [];
-  const byId = new Map(placed.nodes.map((n) => [n.id, n]));
-  const center = (id: string) => {
+  const { chosen, defaultWidth } = useEdgeLineStore.getState();
+  const scale = loopScaleFor(2 * useGraphSettings.getState().arrowheadSize * edgeArrowheadScale(chosen ?? defaultWidth));
+  for (const id of new Set(edges.filter((e) => e.source === e.target).map((e) => e.source))) {
     const b = placed.boxes.get(id);
-    return b ? { x: b.x + b.w / 2, y: b.y + b.h / 2 } : null;
-  };
-  for (const e of edges) {
-    if (e.source !== e.target) continue;
-    const b = placed.boxes.get(e.source);
     if (!b) continue;
     const oval = { cx: b.x + b.w / 2, cy: b.y + b.h / 2, a: b.w / 2, b: b.h / 2 };
-    const others = edges
-      .filter((o) => o.source !== o.target && (o.source === e.source || o.target === e.source))
-      .map((o) => center(o.source === e.source ? o.target : o.source))
-      .filter((p): p is Point => !!p);
-    const shape = nodeShapeFor(byId.get(e.source)?.data as ShapedNodeData | undefined);
-    const loop = selfLoopGeometry(oval, selfLoopSide(oval, others), (p) => onShapeBoundary(oval, shape, p));
+    const shape = solid.find((n) => n.id === id)?.shape ?? "oval";
+    const others = solid
+      .filter((n) => n.id !== id)
+      .map((n) => ({ x: n.x - gap, y: n.y - gap, w: n.w + 2 * gap, h: n.h + 2 * gap }));
+    const loop = placeSelfLoop(oval, courses, (p) => onShapeBoundary(oval, shape, p), others, undefined, scale);
     out.push(samplePath(loop.path, 24));
   }
   return out;
@@ -821,8 +820,8 @@ function edgeCurves(edges: Edge[], placement: ShowGraphPlacement, placed: Placed
     const n = byId.get(id);
     if (n && n.type !== "compositionNode") solid.push({ id, ...b, shape: nodeShapeFor(n.data as ShapedNodeData | undefined) });
   }
-  const loops = selfLoopLines(edges, placed);
   const gap = currentLineNodeGap();
+  const loops = selfLoopLines(edges, placed, Object.values(curves).map((c) => c.points), solid, gap);
 
   // #389, then #525: nudge apart, by a few units, the courses show_graph runs
   // on top of each other, then keep every course the gap (Settings ▸

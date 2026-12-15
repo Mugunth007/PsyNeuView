@@ -16,12 +16,14 @@ import {
   placementFromGraphviz,
   placementKey,
   scaleFor,
+  selfLoopLines,
   simplify,
   splitCubic,
   type Cubic,
   type ShowGraphRequest,
 } from "./showGraphLayout";
 import { curveFits } from "@/stores/showGraphCurvesStore";
+import { pathPoints, placeSelfLoop } from "@/utils/selfLoop";
 
 // show_graph(output_fmt="source") for the bundled Stroop reference model
 // (backend/reference_models/stroop_reference_basic.py), as the backend returns
@@ -346,6 +348,34 @@ describe("Like show_graph edges (#23)", () => {
     const elbow = [{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 50 }, { x: 100, y: 100 }];
     expect(curveBends(elbow)).toEqual([{ x: 100, y: 0 }]);
     expect(curveBends(straight)).toEqual([{ x: 20, y: 20 }]); // nearly straight: its middle
+  });
+});
+
+describe("where the separation expects the self-loops (#771)", () => {
+  it("is where the canvas draws them: on the right, though the node's neighbor is there", () => {
+    // Two recurrent nodes side by side, joined by an arc over the top and one
+    // underneath, as the horse race's COLORS HIDDEN and RESPONSE are.
+    const solid = [
+      { id: "A", x: 0, y: 0, w: 160, h: 160, shape: "circle" as const },
+      { id: "B", x: 220, y: 20, w: 120, h: 120, shape: "circle" as const },
+    ];
+    const boxes = new Map(solid.map((b) => [b.id, b]));
+    const edges = [
+      { id: "aa", source: "A", target: "A" },
+      { id: "ab", source: "A", target: "B" },
+      { id: "ba", source: "B", target: "A" },
+    ] as Edge[];
+    const courses = ["M 140 25 C 170 -5 215 -5 240 35", "M 240 125 C 215 165 170 165 140 135"].map((d) => pathPoints(d, 4));
+    const loops = selfLoopLines(edges, { boxes }, courses, solid, 8);
+    expect(loops).toHaveLength(1);
+    expect(Math.max(...loops[0].map((p) => p.x))).toBeGreaterThan(160 + 15);
+    expect(Math.min(...loops[0].map((p) => p.x))).toBeGreaterThan(80);
+
+    // The same loop the canvas places, given the same lines and nodes.
+    const drawn = placeSelfLoop({ cx: 80, cy: 80, a: 80, b: 80 }, courses, undefined, [{ x: 212, y: 12, w: 136, h: 136 }]);
+    const [first, last] = [loops[0][0], loops[0][loops[0].length - 1]];
+    expect(Math.hypot(first.x - drawn.start.x, first.y - drawn.start.y)).toBeLessThan(0.01);
+    expect(Math.hypot(last.x - drawn.end.x, last.y - drawn.end.y)).toBeLessThan(0.01);
   });
 });
 
