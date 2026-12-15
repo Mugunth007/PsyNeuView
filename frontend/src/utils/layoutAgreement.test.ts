@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { measureAgreement, measureShapes, share, type Box, type Center } from "./layoutAgreement";
+import { loopLook, measureAgreement, measureSelfLoops, measureShapes, share, type Box, type Center, type DrawnLoop } from "./layoutAgreement";
 import { shapeFromShowGraph } from "./nodeShape";
 
 const box = (cx: number, cy: number, w = 100, h = 40): Box => ({ x: cx - w / 2, y: cy - h / 2, w, h });
@@ -96,5 +96,40 @@ describe("measureShapes (#385)", () => {
       ["RESPONSE", "doublecircle", "doublecircle"],
       ["LC", "octagon", "oval"],
     ]);
+  });
+});
+
+// #771: a self-loop's side and size against show_graph's.
+describe("measureSelfLoops", () => {
+  /** A loop on a circle of radius `r`, its far point `reach` out at `angle`. */
+  const loop = (r: number, reach: number, angle: number): DrawnLoop => {
+    const at = (d: number, a: number) => ({ x: 500 + d * Math.cos(a), y: 300 + d * Math.sin(a) });
+    return { box: box(500, 300, 2 * r, 2 * r), points: [at(r, angle - 0.4), at(r + reach, angle), at(r, angle + 0.4)] };
+  };
+
+  it("reads a loop's side, and its reach as a share of the radius", () => {
+    expect(loopLook(loop(80, 20, 0))).toEqual({ side: "right", reach: expect.closeTo(0.25, 6) });
+    expect(loopLook(loop(80, 20, Math.PI)).side).toBe("left");
+    expect(loopLook(loop(80, 20, -Math.PI / 2)).side).toBe("above");
+    expect(loopLook(loop(80, 20, Math.PI / 4)).side).toBe("below right");
+  });
+
+  it("agrees with the same picture at another scale", () => {
+    const r = measureSelfLoops(new Map([["a", loop(96, 22, 0)]]), new Map([["a", loop(80, 18, 0)]]));
+    expect(r).toEqual({ loops: 1, side: 1, size: 1, offSide: [], offSize: [] });
+  });
+
+  it("names a loop on another side, and one too large or too small", () => {
+    // The horse race as it was: COLORS HIDDEN above and 65% of the radius, show_graph right and 23%.
+    const was = measureSelfLoops(new Map([["COLORS HIDDEN", loop(100, 65, -Math.PI / 2)]]), new Map([["COLORS HIDDEN", loop(100, 23, 0)]]));
+    expect(was.side).toBe(0);
+    expect(was.size).toBe(0);
+    expect(was.offSide).toEqual(["COLORS HIDDEN: above, show_graph right"]);
+    expect(was.offSize).toEqual(["COLORS HIDDEN: reaches 65% of the radius, show_graph 23%"]);
+    expect(measureSelfLoops(new Map([["a", loop(100, 10, 0)]]), new Map([["a", loop(100, 23, 0)]])).size).toBe(0);
+  });
+
+  it("counts only loops both pictures draw", () => {
+    expect(measureSelfLoops(new Map([["a", loop(80, 20, 0)]]), new Map()).loops).toBe(0);
   });
 });

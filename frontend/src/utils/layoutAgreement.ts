@@ -151,3 +151,66 @@ export function measureShapes(
   }
   return { agree, nodes, off, mismatches };
 }
+
+/** A node's self-loop as drawn: the node's box, and points along the loop, in any one unit. */
+export interface DrawnLoop {
+  box: Box;
+  points: Center[];
+}
+
+/** Where a self-loop sits on its node, and how far it reaches out from the node's oval, as a share of the node's half-width. */
+export interface LoopLook {
+  side: string;
+  reach: number;
+}
+
+const LOOP_SIDES = ["right", "below right", "below", "below left", "left", "above left", "above", "above right"];
+
+/** The side and reach of a self-loop: its farthest point from the node's outline. */
+export function loopLook({ box, points }: DrawnLoop): LoopLook {
+  const a = box.w / 2, b = box.h / 2;
+  let reach = 0, at = { x: 1, y: 0 };
+  for (const p of points) {
+    const d = { x: p.x - box.x - a, y: p.y - box.y - b };
+    const onOval = Math.hypot(d.x / a, d.y / b); // 1 on the outline
+    const out = onOval > 0 ? Math.hypot(d.x, d.y) * (1 - 1 / onOval) : 0;
+    if (out > reach) {
+      reach = out;
+      at = d;
+    }
+  }
+  const eighth = Math.round(Math.atan2(at.y / b, at.x / a) / (Math.PI / 4));
+  return { side: LOOP_SIDES[(eighth + 8) % 8], reach: reach / Math.min(a, b) };
+}
+
+/**
+ * How much larger or smaller than show_graph's a loop may be, as a ratio of
+ * their reaches: PsyNeuView's nodes are enlarged by a little more or less
+ * than the picture, and a loop may be drawn a step smaller to fit.
+ */
+export const LOOP_SIZE_TOLERANCE = 1.4;
+
+/**
+ * Is each self-loop on show_graph's side of its node, and about its size
+ * (#771)? `drawn` is the canvas's loops and `reference` show_graph's, by node.
+ * Loops on only one of the two pictures aren't counted here.
+ */
+export function measureSelfLoops(
+  drawn: Map<string, DrawnLoop>,
+  reference: Map<string, DrawnLoop>,
+): { loops: number; side: number; size: number; offSide: string[]; offSize: string[] } {
+  const out = { loops: 0, side: 0, size: 0, offSide: [] as string[], offSize: [] as string[] };
+  const pct = (x: number) => `${Math.round(x * 100)}%`;
+  for (const [node, d] of drawn) {
+    const r = reference.get(node);
+    if (!r) continue;
+    out.loops++;
+    const [mine, theirs] = [loopLook(d), loopLook(r)];
+    if (mine.side === theirs.side) out.side++;
+    else out.offSide.push(`${node}: ${mine.side}, show_graph ${theirs.side}`);
+    const ratio = mine.reach / theirs.reach;
+    if (ratio <= LOOP_SIZE_TOLERANCE && ratio >= 1 / LOOP_SIZE_TOLERANCE) out.size++;
+    else out.offSize.push(`${node}: reaches ${pct(mine.reach)} of the radius, show_graph ${pct(theirs.reach)}`);
+  }
+  return out;
+}

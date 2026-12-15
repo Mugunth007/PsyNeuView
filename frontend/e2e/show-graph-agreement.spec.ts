@@ -14,6 +14,8 @@
  *   - shapes (#385): each node's shape kind is show_graph's (a circle where
  *     show_graph draws a circle), and its width-to-height ratio within 5% of
  *     show_graph's,
+ *   - self-loops (#771): each loop on show_graph's side of its node, and
+ *     about its size (how far it reaches out, as a share of the radius),
  *   - overlapping boxes, and anything cut off after Fit.
  *
  * The full batch writes `agreement.json`, `agreement.md` and numbered
@@ -37,13 +39,15 @@ import { Graphviz } from "@hpcc-js/wasm-graphviz";
 import { mkdirSync, writeFileSync } from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import { placementFromGraphviz } from "../src/utils/showGraphLayout";
+import { placementFromGraphviz, sampleCourse } from "../src/utils/showGraphLayout";
 import { asGraphvizDrawsIt } from "../src/utils/graphvizColours";
 import {
   measureAgreement,
+  measureSelfLoops,
   measureShapes,
   share,
   type Agreement,
+  type DrawnLoop,
 } from "../src/utils/layoutAgreement";
 import { shapeFromShowGraph } from "../src/utils/nodeShape";
 
@@ -90,12 +94,13 @@ interface ViewResult extends Omit<Agreement, "overlaps"> {
   /**
    * Edges show_graph draws between two different canvas nodes, and how many of
    * them the canvas draws along its course; the rest by name. Self-loops are
-   * counted apart: PsyNeuView marks a recurrent node with a CYCLE badge
-   * instead of drawing its loop.
+   * counted apart: the canvas places them itself, and `loops` compares them.
    */
   courses: { drawn: number; showGraph: number; missing: string[]; selfLoops: number };
   /** Nodes whose shape kind and proportions are show_graph's (#385), and the rest by name. */
   shapes: { agree: number; nodes: number; off: string[] };
+  /** Self-loops drawn on both, how many are on show_graph's side and about its size, and the rest by name (#771). */
+  loops: ReturnType<typeof measureSelfLoops>;
   cutOff: string[];
   /** A composition frame's buttons that something else sits on top of (#71). */
   covered: string[];
@@ -205,6 +210,26 @@ async function coveredControls(page: Page): Promise<string[]> {
     );
 }
 
+/** The canvas's self-loops, each with its node's box, in screen pixels (#771). */
+async function drawnLoops(page: Page): Promise<Map<string, DrawnLoop>> {
+  const read = await page.getByTestId("graph-canvas").evaluate((canvas) =>
+    Array.from(canvas.querySelectorAll<SVGPathElement>('path.react-flow__edge-path[data-self-loop="true"]')).flatMap((p) => {
+      const node = (p.getAttribute("data-ends") ?? "").split("\u0000")[0];
+      const el = canvas.querySelector(`.react-flow__node[data-id="${CSS.escape(node)}"]`);
+      const m = p.getScreenCTM();
+      if (!el || !m) return [];
+      const r = el.getBoundingClientRect();
+      const len = p.getTotalLength();
+      const points = Array.from({ length: 41 }, (_, k) => {
+        const q = p.getPointAtLength((len * k) / 40).matrixTransform(m);
+        return { x: q.x, y: q.y };
+      });
+      return [[node, { box: { x: r.left, y: r.top, w: r.width, h: r.height }, points }] as const];
+    }),
+  );
+  return new Map(read);
+}
+
 /** Lay the canvas out like show_graph as it stands, and score it. */
 async function measureCurrent(
   page: Page,
@@ -264,6 +289,14 @@ async function measureCurrent(
     else missing.push(`${e.tail} → ${e.head}`);
   }
 
+  // #771: each self-loop against show_graph's, by node.
+  const referenceLoops = new Map<string, DrawnLoop>();
+  for (const e of between) {
+    const n = e.tail === e.head ? best!.placement.nodes.get(e.tail) : undefined;
+    if (n) referenceLoops.set(e.tail, { box: { x: n.x - n.w / 2, y: n.y - n.h / 2, w: n.w, h: n.h }, points: sampleCourse(e.spline, e.tip) });
+  }
+  const loops = measureSelfLoops(await drawnLoops(page), referenceLoops);
+
   const shapes = measureShapes(await drawnShapes(page), reference, shapeFromShowGraph);
 
   const result: ViewResult = {
@@ -273,6 +306,7 @@ async function measureCurrent(
     overlaps: agreement.overlaps.map(([a, b]) => `${a} / ${b}`),
     courses: { drawn: between.length - selfLoops - missing.length, showGraph: between.length - selfLoops, missing, selfLoops },
     shapes,
+    loops,
     cutOff: await cutOffAfterFit(page),
     covered: await coveredControls(page),
     savedLayout,
@@ -296,6 +330,8 @@ function summaryLine(r: ViewResult): string {
     (r.courses.missing.length ? ` — not drawn: ${r.courses.missing.join(", ")}` : "") +
     ` · shapes ${r.shapes.agree}/${r.shapes.nodes}` +
     (r.shapes.off.length ? ` — not show_graph's: ${r.shapes.off.join(", ")}` : "") +
+    (r.loops.loops ? ` · self-loops: side ${r.loops.side}/${r.loops.loops}, size ${r.loops.size}/${r.loops.loops}` : "") +
+    (r.loops.offSide.length || r.loops.offSize.length ? ` — ${[...r.loops.offSide, ...r.loops.offSize].join(", ")}` : "") +
     ` · overlaps ${r.overlaps.length} · cut off ${r.cutOff.length}` +
     (r.covered.length ? ` · ${r.covered.join("; ")}` : "") +
     (r.savedLayout ? " · had a saved layout" : "") +
@@ -329,6 +365,7 @@ const failed = (model: string, view: string, e: unknown): ViewResult => ({
   overlaps: [],
   courses: { drawn: 0, showGraph: 0, missing: [], selfLoops: 0 },
   shapes: { agree: 0, nodes: 0, off: [] },
+  loops: { loops: 0, side: 0, size: 0, offSide: [], offSize: [] },
   cutOff: [],
   covered: [],
   savedLayout: false,
@@ -467,9 +504,9 @@ function writeReport(results: ViewResult[]) {
   const rows = results.map(
     (r, i) =>
       `| ${i + 1} | ${r.model.replace(/\.py$/, "")} | ${r.view} | ${r.matched}/${r.nodes} | ${pct(share(r.rows))} | ` +
-      `${pct(share(r.order))} | ${r.courses.drawn}/${r.courses.showGraph} | ${r.courses.selfLoops} | ` +
+      `${pct(share(r.order))} | ${r.courses.drawn}/${r.courses.showGraph} | ${r.courses.selfLoops ? `side ${r.loops.side}/${r.courses.selfLoops}, size ${r.loops.size}/${r.courses.selfLoops}` : "0"} | ` +
       `${r.shapes.agree}/${r.shapes.nodes} | ${r.overlaps.length} | ${r.cutOff.length} | ` +
-      `${[...r.courses.missing.map((m) => `not drawn: ${m}`), ...r.shapes.off.map((s) => `shape: ${s}`), ...r.covered, ...(r.savedLayout ? ["had a saved layout"] : []), ...(r.notes ?? []), ...(r.error ? [r.error] : [])].join("; ")} |`,
+      `${[...r.courses.missing.map((m) => `not drawn: ${m}`), ...r.shapes.off.map((s) => `shape: ${s}`), ...[...r.loops.offSide, ...r.loops.offSize].map((s) => `self-loop: ${s}`), ...r.covered, ...(r.savedLayout ? ["had a saved layout"] : []), ...(r.notes ?? []), ...(r.error ? [r.error] : [])].join("; ")} |`,
   );
   writeFileSync(
     path.join(OUT_DIR, "agreement.md"),
@@ -495,12 +532,13 @@ test("every bundled model, every view: agreement with show_graph", async ({ page
 });
 
 // Representative models, held to thresholds in CI: the basic Stroop, EGO in
-// each of its views (nested, flattened, PyTorch), a learning model, and a
-// composition open inside another, with edges crossing its frame (#73). Node
+// each of its views (nested, flattened, PyTorch), a learning model, Cohen &
+// Huston's horse race for its four self-loops (#771), and a composition open
+// inside another, with edges crossing its frame (#73). Node
 // shapes are held in CI by show-graph-shapes.spec.ts, on every reference
 // model and view (#385); here the shape score is reported only.
 const REPRESENTATIVE = [
-  ...["stroop_reference_basic.py", "Giallanza2024_ego_study2.py", "MontagueDayanSejnowski96.py"].map(
+  ...["stroop_reference_basic.py", "Giallanza2024_ego_study2.py", "MontagueDayanSejnowski96.py", "Cohen_Huston1994_horse_race.py"].map(
     (f) => `reference_models/${f}`,
   ),
   "demos/nested_compositions.py",
@@ -509,6 +547,13 @@ const REPRESENTATIVE = [
 // Edges show_graph draws that the canvas doesn't yet, each with its issue.
 // Listed exactly, so a fix shows up here as well as a new gap.
 const KNOWN_MISSING: Record<string, string[]> = {};
+
+// Self-loops on another side than show_graph's, on purpose (#771): on the
+// right, TASK's would cross the two lines between it and COLORS HIDDEN, as
+// show_graph's does.
+const LOOPS_ELSEWHERE: Record<string, string[]> = {
+  "Cohen_Huston1994_horse_race.py": ["TASK: left, show_graph right"],
+};
 
 test("representative models agree with show_graph in every view", { tag: "@ci" }, async ({ page }) => {
   test.setTimeout(8 * 60_000); // About 3 minutes locally, with the EGO fold steps (#323).
@@ -542,5 +587,8 @@ test("representative models agree with show_graph in every view", { tag: "@ci" }
     expect(r.cutOff, `${where}: cut off after Fit`).toEqual([]);
     expect(r.covered, `${where}: frame buttons something sits on`).toEqual([]);
     expect(r.courses.missing, `${where}: show_graph edges not drawn on its course`).toEqual(KNOWN_MISSING[where] ?? []);
+    expect(r.loops.loops, `${where}: every self-loop show_graph draws is drawn`).toBe(r.courses.selfLoops);
+    expect(r.loops.offSide, `${where}: self-loops not on show_graph's side`).toEqual(LOOPS_ELSEWHERE[r.model] ?? []);
+    expect(r.loops.offSize, `${where}: self-loops not about show_graph's size`).toEqual([]);
   }
 });
