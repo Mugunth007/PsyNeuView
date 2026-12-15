@@ -16,6 +16,12 @@ assistant is on, #200; the first always):
    the like, or it starts with ``AWS_``, ``GITHUB_`` and the other
    credential prefixes below. ``PSYNEUVIEW_GITHUB_TOKEN`` and
    ``PSYNEUVIEW_PAGE_SECRET`` are dropped by this rule.
+   Settings handed to git through the environment (``GIT_CONFIG_COUNT``,
+   ``GIT_CONFIG_KEY_0``, ``GIT_CONFIG_VALUE_0``, …) go together. They can
+   carry a credential, and git refuses to run at all when the count is there
+   and a key isn't: dropping only the ``KEY`` ones left every git command
+   failing, so a PsyNeuLink run from a git checkout, which asks git for its
+   version, called itself "0+unknown" in the Mac app (#599).
 2. Otherwise a name is kept only if it is listed in ``KEEP`` or starts
    with one of ``KEEP_PREFIXES``.
 """
@@ -75,13 +81,16 @@ SECRET_PREFIXES = (
     "KUBE", "VAULT_", "OP_", "SLACK_", "STRIPE_", "TWILIO_", "DATABASE_", "PGPASS",
 )
 
+#: Git's settings in the environment: useless, and fatal to git, in part.
+_GIT_ENV_CONFIG = re.compile(r"GIT_CONFIG_(COUNT|KEY_\d+|VALUE_\d+)")
+
 _PARTS = re.compile(r"[^A-Z0-9]+")
 
 
 def is_secret_name(name: str) -> bool:
     """Whether ``name`` looks like it holds a credential."""
     upper = name.upper()
-    if upper.startswith(SECRET_PREFIXES):
+    if upper.startswith(SECRET_PREFIXES) or _GIT_ENV_CONFIG.fullmatch(upper):
         return True
     return any(part in SECRET_PARTS for part in _PARTS.split(upper) if part)
 

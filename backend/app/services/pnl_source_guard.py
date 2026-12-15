@@ -109,7 +109,7 @@ def _message(kind: Kind, root: Path, editable: bool) -> str:
             return f"Editing your PsyNeuLink checkout at {root}: changes are saved to its files."
         return (
             f"This file is part of your PsyNeuLink checkout at {root}, which you've protected "
-            "from edits. To change it, allow edits to this checkout: click its tag in the toolbar."
+            "from edits. To change it, allow edits to this checkout: click the model's name in the toolbar."
         )
     source = "GitHub" if kind == "github" else "PyPI"
     return (

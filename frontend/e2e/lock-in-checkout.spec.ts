@@ -27,6 +27,10 @@ import { readOnlyTest as test, expect } from "./test-base";
 import { copyFileSync, existsSync, readFileSync } from "fs";
 import path from "path";
 import { checkoutTree, declareInstall, openModelFromPath } from "./pnl-install";
+import { showModelTags } from "./modelTags";
+
+// The tags are off by default (#599): this spec is about them.
+test.beforeEach(async ({ page }) => showModelTags(page));
 
 const checkoutTag = (page: Page) => page.getByTestId("pnl-source-badge");
 const lockTag = (page: Page) => page.getByTestId("edit-mode-badge");

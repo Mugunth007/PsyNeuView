@@ -3,28 +3,30 @@
  * "Autosave waiting: code has an error", "Autosave paused: file changed on
  * disk". Nothing at all while autosave is off, the default.
  *
+ * Only what needs attention is on the bar by default (#599): autosave that is
+ * paused, waiting or didn't save. The normal states are in the model card.
+ * With Show tags beside the model name on, every state is here, as before.
+ *
  * It also runs autosave's timer (useAutosave), since it is mounted once, for
- * the open model. Clicking it opens Settings ▸ General, where the setting is.
- * Errors are not shown here: an autosave that fails says so the way a manual
- * Save does, and this only notes that it didn't save.
+ * the open model, whether or not it shows anything. Errors are not shown
+ * here: an autosave that fails says so the way a manual Save does, and this
+ * only notes that it didn't save.
  */
 
 import { useEffect, useState } from "react";
 import { openSettings } from "@/components/common/settings/sections";
-import { chip, useBadgesCompact } from "./badgeChip";
+import { chip, mark, useBadgesCompact } from "./badgeChip";
 import { currentAutosaveInputs, useAutosave } from "@/hooks/useAutosave";
 import { useAutosaveStore } from "@/stores/autosaveStore";
 import { useEditLockStore } from "@/stores/editLockStore";
 import { useExternalChangeStore } from "@/stores/externalChangeStore";
 import { useModelStore } from "@/stores/modelStore";
+import { useModelTagsStore } from "@/stores/modelTagsStore";
 import { usePnlSourceStore } from "@/stores/pnlSourceStore";
-import { autosaveBlock, autosaveStatus, autosaveTooltip } from "@/utils/autosave";
+import { autosaveBlock, autosaveShort, autosaveStatus, autosaveTooltip } from "@/utils/autosave";
 
-export function AutosaveStatus() {
-  // A chip in the badge column beside the model title (#522).
-  const compact = useBadgesCompact();
-  useAutosave();
-
+/** What autosave is doing for the open model: here, and in the model card (#599). */
+export function useAutosaveStatus() {
   const enabled = useAutosaveStore((s) => s.enabled);
   const seconds = useAutosaveStore((s) => s.seconds);
   const due = useAutosaveStore((s) => s.due);
@@ -65,8 +67,39 @@ export function AutosaveStatus() {
     lastFailed: lastFailedPath !== null && lastFailedPath === filePath,
     now: Math.max(now, lastAt ?? 0),
   });
+  return { enabled, seconds, block, status };
+}
+
+export function AutosaveStatus({ cardOpen, onToggleCard }: { cardOpen: boolean; onToggleCard: () => void }) {
+  // A chip in the badge column beside the model title (#522).
+  const compact = useBadgesCompact();
+  const tags = useModelTagsStore((s) => s.shown);
+  useAutosave();
+  const { seconds, block, status } = useAutosaveStatus();
   if (!status) return null;
-  const tone = status.tone === "warning" ? "var(--pnv-warning)" : "var(--pnv-text-hint)";
+
+  const warning = status.tone === "warning";
+  if (!tags) {
+    if (!warning) return null;
+    return (
+      <button
+        type="button"
+        data-testid="autosave-status"
+        data-tone={status.tone}
+        data-opens-model-card
+        aria-haspopup="dialog"
+        aria-expanded={cardOpen}
+        onClick={onToggleCard}
+        {...mark(
+          compact,
+          status.text,
+          autosaveShort(status.text),
+          "var(--pnv-warning-tag-text)",
+          autosaveTooltip(seconds, block, "Click for details."),
+        )}
+      />
+    );
+  }
 
   return (
     <button
@@ -78,7 +111,7 @@ export function AutosaveStatus() {
         compact,
         status.text,
         undefined,
-        { background: "none", cursor: "pointer", color: tone },
+        { background: "none", cursor: "pointer", color: warning ? "var(--pnv-warning-tag-text)" : "var(--pnv-text-hint)" },
         autosaveTooltip(seconds, block),
       )}
     />

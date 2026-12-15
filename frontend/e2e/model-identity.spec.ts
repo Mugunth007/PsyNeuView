@@ -2,11 +2,12 @@
  * The toolbar always says which model is open, as the menu names it (#422).
  *
  * Every Reference Model opened from the Open menu shows its exact menu title
- * on the title's first line and its file name on the second, tagged
- * "Reference"; the window title is the label. A PsyNeuLink Library model is
- * tagged "Library" and, being the same model as a Reference Model, carries
- * that model's label; a user's own file is named by its file, with its
- * folder, tagged "Your file". The model card has everything in full.
+ * on the title's first line and its file name on the second, with the words
+ * "Reference Model" (#599); the window title is the label. A PsyNeuLink
+ * Library model says "PsyNeuLink Library" and, being the same model as a
+ * Reference Model, carries that model's label; a user's own file is named by
+ * its file, with its folder, which says where it is from. The model card has
+ * everything in full.
  */
 import { copyFileSync, mkdirSync } from "fs";
 import path from "path";
@@ -29,11 +30,12 @@ async function openByPath(page: Page, file: string) {
   await page.getByRole("button", { name: /^Skip$/ }).click({ timeout: 3000 }).catch(() => {});
 }
 
-async function expectTitle(page: Page, label: string, second: { file?: string; folder?: string }, tag: string) {
+async function expectTitle(page: Page, label: string, second: { file?: string; folder?: string }, source: string | null) {
   await expect(page.getByTestId("model-title-label")).toHaveText(label, { timeout: 90_000 });
   if (second.file) await expect(page.getByTestId("model-title-file")).toHaveText(second.file);
   if (second.folder) await expect(page.getByTestId("model-title-folder")).toContainText(second.folder);
-  await expect(page.getByTestId("model-title-source")).toHaveText(tag);
+  if (source) await expect(page.getByTestId("model-title-source")).toHaveText(`· ${source}`);
+  else await expect(page.getByTestId("model-title-source")).toHaveCount(0);
 }
 
 test.describe("which model is open (#422)", { tag: "@ci" }, () => {
@@ -52,13 +54,13 @@ test.describe("which model is open (#422)", { tag: "@ci" }, () => {
       // The catalogs are in File ▸ Open (#712).
       if (!(await page.getByTestId("file-menu-open-list").isVisible())) await page.getByTestId("file-menu-open").click();
       await page.getByTestId("open-menu-list").locator(`[data-catalog-label="${ref.title}"]`).click();
-      await expectTitle(page, ref.title, { file: `${ref.name}.py` }, "Reference");
+      await expectTitle(page, ref.title, { file: `${ref.name}.py` }, "Reference Model");
       await expect(page).toHaveTitle(`${ref.title} — PsyNeuView`);
       await expect(page.getByTestId("model-title")).toHaveAttribute("data-tip", new RegExp(`${ref.name}\\.py`));
     }
   });
 
-  test("a Library model carries the Reference Model's label, tagged Library", async ({ page }) => {
+  test("a Library model carries the Reference Model's label, and says PsyNeuLink Library", async ({ page }) => {
     const lib = (await (await page.request.get("/api/library-models")).json()).models as { name: string; title: string; path: string }[];
     const refs = (await (await page.request.get("/api/reference-models")).json()).models as Ref[];
     const same = lib.find((m) => m.name === "Cohen_Huston1994");
@@ -67,7 +69,7 @@ test.describe("which model is open (#422)", { tag: "@ci" }, () => {
     expect(same!.title).toBe(ref.title); // one name everywhere
     await page.goto("/");
     await openByPath(page, same!.path);
-    await expectTitle(page, ref.title, { file: path.basename(same!.path) }, "Library");
+    await expectTitle(page, ref.title, { file: path.basename(same!.path) }, "PsyNeuLink Library");
   });
 
   test("a user's own file is named by its file, with its folder", async ({ page }) => {
@@ -77,7 +79,7 @@ test.describe("which model is open (#422)", { tag: "@ci" }, () => {
     copyFileSync(fixturePath("two_mech_projection"), mine);
     await page.goto("/");
     await openByPath(page, mine);
-    await expectTitle(page, "my_stroop_experiment.py", { folder: "stroop-variants" }, "Your file");
+    await expectTitle(page, "my_stroop_experiment.py", { folder: "stroop-variants" }, null);
     await expect(page).toHaveTitle("my_stroop_experiment.py — PsyNeuView");
 
     // The model card has everything in full.

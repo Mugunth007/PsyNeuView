@@ -14,8 +14,9 @@
  * too narrow, the title and its badges move down whole (#712).
  *
  * Nor do the diary's Recording pill (#616) and the Mac app's update notice
- * (#739), which can both be showing, cover each other or anything else, or run
- * off the edge.
+ * (#739, PsyNeuView-MacApp#130), which can both be showing, cover each other or
+ * anything else, or run off the edge: with the tags beside the model's name off
+ * or on (#599), an edit not saved, and the notice at its longest.
  *
  * "One line" is measured, not assumed: the text inside each control is laid
  * out as line boxes, and all of them must share one top.
@@ -25,6 +26,7 @@ import { readFileSync, writeFileSync, mkdtempSync } from "fs";
 import { tmpdir } from "os";
 import path from "path";
 import { fixturePath } from "./fixtures";
+import { showModelTags } from "./modelTags";
 
 type Page = import("@playwright/test").Page;
 
@@ -88,8 +90,10 @@ async function measure(page: Page) {
 }
 
 test.describe("Toolbar buttons stay on one line", { tag: "@ci" }, () => {
-  for (const width of [1440, 900, 760]) {
-    test(`at ${width} px wide, no toolbar control breaks onto two lines`, async ({ page }) => {
+  // As it is by default, and with the tags beside the model's name on (#599).
+  for (const tags of [false, true]) for (const width of [1440, 900, 760]) {
+    test(`at ${width} px wide${tags ? ", with the model's tags shown" : ""}, no toolbar control breaks onto two lines`, async ({ page }) => {
+      if (tags) await showModelTags(page);
       await page.setViewportSize({ width, height: 800 });
       await openScratchModel(page);
       const controls = await measure(page);
@@ -111,8 +115,9 @@ test.describe("Toolbar buttons stay on one line", { tag: "@ci" }, () => {
     });
   }
 
-  for (const width of [900, 760]) {
-    test(`at ${width} px wide, the Recording pill and the update notice share the toolbar`, async ({ page }) => {
+  for (const tags of [false, true]) for (const width of [900, 760]) {
+    test(`at ${width} px wide${tags ? ", with the model's tags shown" : ""}, the Recording pill and the update notice share the toolbar`, async ({ page }) => {
+      if (tags) await showModelTags(page);
       await page.setViewportSize({ width, height: 800 });
       // The Mac app's settings bridge, with nothing waiting until it says so.
       await page.addInitScript(() => {
@@ -158,7 +163,7 @@ test.describe("Toolbar buttons stay on one line", { tag: "@ci" }, () => {
         await updateFound();
         await expect(notice).toHaveAttribute("data-place", "toolbar");
         await expect(page.getByTestId("app-update-restart")).toHaveText("Restart to update to 0.6.22-rc2");
-        if (process.env.SHOTS_DIR) await page.screenshot({ path: path.join(process.env.SHOTS_DIR, `toolbar-pill-notice-${width}.png`) });
+        if (process.env.SHOTS_DIR) await page.screenshot({ path: path.join(process.env.SHOTS_DIR, `toolbar-pill-notice-${width}${tags ? "-tags" : ""}.png`) });
         expect((await measure(page)).filter((c) => c.lines > c.maxLines)).toEqual([]);
         expect(await crowding()).toEqual([]);
 
@@ -167,12 +172,28 @@ test.describe("Toolbar buttons stay on one line", { tag: "@ci" }, () => {
         await expect(pill).toBeVisible();
         await updateFound();
         await expect(notice).toHaveAttribute("data-place", "bar");
-        if (process.env.SHOTS_DIR) await page.screenshot({ path: path.join(process.env.SHOTS_DIR, `toolbar-pill-notice-model-${width}.png`) });
-        expect((await measure(page)).filter((c) => c.lines > c.maxLines)).toEqual([]);
-        expect(await crowding()).toEqual([]);
-        await expect(page.getByTestId("model-title-label")).toHaveText("two_mech_projection.py");
-        const badges = await page.getByTestId("model-badges").evaluate((b) => ({ scroll: b.scrollWidth, client: b.clientWidth }));
-        expect(badges.scroll, `badges cut: ${JSON.stringify(badges)}`).toBeLessThanOrEqual(badges.client + 1);
+        if (process.env.SHOTS_DIR) await page.screenshot({ path: path.join(process.env.SHOTS_DIR, `toolbar-pill-notice-model-${width}${tags ? "-tags" : ""}.png`) });
+        const fits = async () => {
+          expect((await measure(page)).filter((c) => c.lines > c.maxLines)).toEqual([]);
+          expect(await crowding()).toEqual([]);
+          await expect(page.getByTestId("model-title-label")).toHaveText("two_mech_projection.py");
+          const badges = await page.getByTestId("model-badges").evaluate((b) => ({ scroll: b.scrollWidth, client: b.clientWidth }));
+          expect(badges.scroll, `badges cut: ${JSON.stringify(badges)}`).toBeLessThanOrEqual(badges.client + 1);
+        };
+        await fits();
+
+        // An edit not saved, and the update's download waited for on a slow connection.
+        await page.locator(".cm-content").click();
+        await page.keyboard.insertText("# ");
+        await expect(page.getByTestId("unsaved-dot")).toBeVisible();
+        await page.evaluate(() => window.dispatchEvent(new CustomEvent("pnv:app-update-progress", { detail: {
+          state: "downloading", version: "0.6.22-rc2", percent: 40, slow: true, minutesLeft: 12, stalled: false,
+          restartWhenReady: true, message: null, startedOver: false,
+        } })));
+        await expect(page.getByTestId("app-update-text")).toContainText("Slow connection");
+        await expect(page.getByTestId("app-update-cancelRestart")).toBeVisible();
+        if (process.env.SHOTS_DIR) await page.screenshot({ path: path.join(process.env.SHOTS_DIR, `toolbar-pill-progress-model-${width}${tags ? "-tags" : ""}.png`) });
+        await fits();
       } finally {
         // Never leave a session recording for the next spec.
         await page.request.post("/api/diary/stop");

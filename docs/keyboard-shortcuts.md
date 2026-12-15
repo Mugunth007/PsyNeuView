@@ -74,8 +74,9 @@ does:
   (open)**: ⌘1 to ⌘4.
 - **View ▸ Fit the graph**: ⌘9 and ⇧1. **View ▸ Actual size**: ⌘0.
 
-A shortcut changed in Settings shows its new key there too. New Model… has
-no shortcut: a browser keeps ⌘N for a new window.
+A shortcut changed in Settings shows its new key there too, and in the Mac
+app's own menus. New Model… has no shortcut in a browser, which keeps ⌘N for
+a new window; in the Mac app it is ⌘N (below).
 
 The menus work like a menu bar. Click a menu to open it; while one is open,
 moving the pointer onto another menu's button opens that one. With the
@@ -88,8 +89,8 @@ menu or submenu.
 
 ## Keys the Mac app's menus keep
 
-The Mac app's native menus match their keys before the page sees them, so
-these cannot be changed in Settings. Help ▸ Keyboard Shortcuts lists them,
+These belong to the Mac app's native menus, so they cannot be changed in
+Settings. Help ▸ Keyboard Shortcuts lists them,
 inside the Mac app, marked "set by macOS". They are declared in
 PsyNeuView-MacApp's `Sources/PsyNeuView/Models/MenuShortcuts.swift`; this table
 and `MAC_APP_MENU_KEYS` in `frontend/src/shortcuts/reference.ts` follow it.
@@ -99,26 +100,41 @@ and `MAC_APP_MENU_KEYS` in `frontend/src/shortcuts/reference.ts` follow it.
 | PsyNeuView ▸ Settings… (opens this app's Settings) | ⌘, |
 | PsyNeuView ▸ Hide PsyNeuView, Hide Others | ⌘H, ⌥⌘H |
 | PsyNeuView ▸ Quit PsyNeuView | ⌘Q |
-| File ▸ New Window | ⌘N |
+| PsyNeuView ▸ Restart PsyNeuView | ⌃⌘R |
+| File ▸ New Model…, Open from Path…, Save a Copy as… | ⌘N, ⌘O, ⇧⌘S |
+| File ▸ New Window | ⇧⌘N |
 | File ▸ Close Window | ⌘W |
 | Edit ▸ Cut, Copy, Paste, Select All | ⌘X, ⌘C, ⌘V, ⌘A |
-| View ▸ Actual Size (the whole window) | ⌥⌘0 |
+| View ▸ Reset Window Zoom | ⌥⌘0 |
 | View ▸ Zoom In, Zoom Out (the whole window) | ⌘+ (and ⌘=), ⌘- |
-| Services ▸ Start Services, Restart Services | ⌃⌘S, ⌃⌘R |
+| Development ▸ Start Server | ⌃⌘S |
 | Development ▸ Switch Branch…, View Logs | ⌘B, ⌘L |
 | Window ▸ Minimize | ⌘M |
-| PsyNeuView ▸ Restart PsyNeuView, Restart Model Engine; Tutorials ▸ Tutorials and Walkthroughs… | none |
+| PsyNeuView ▸ Restart Model Engine; everything in Tutorials | none |
 | Help ▸ Tutorials and Walkthroughs, Keyboard Shortcuts, View Logs, Report a Problem… | none |
 
-**⌘0 is the graph's.** The window's View ▸ Actual Size is ⌥⌘0, so inside the
+**⌘0 is the graph's.** The window's View ▸ Reset Window Zoom is ⌥⌘0, so inside the
 Mac app ⌘0 shows the graph at 100% (#289). (A browser keeps ⌘0 for its own
 page zoom.) The Mac app reserves ⌘9 and ⌘0 for the page, and its test keeps
 the menu off them.
 
-Rebinding the native keys is not offered: they are shown read-only, the
-simpler default the issue suggested. Making the native menu follow a key
-rebound in Settings (for a web shortcut that also has a native menu item) is
-left for when such a menu item exists; today none does.
+The app's own keys in the table above can't be changed: they are shown
+read-only.
+
+### Native items that run the page's shortcuts
+
+File ▸ Save, Edit ▸ Undo and Redo, and View's panels, Fit the Graph and Actual
+Size are the page's own shortcuts (PsyNeuView-MacApp#110). The native menu
+shows each one's key as it is bound in Settings. The page gets the key first,
+as it always did, so the rules above (never while typing, and so on) are the
+page's alone; only Undo and Redo also answer it when the page passes it on,
+so ⌘Z undoes typing in a text field.
+
+| Where the focus is | Edit ▸ Undo, and ⌘Z |
+|---|---|
+| A text field (a name, a search box, a value) | undoes the field's own typing |
+| The code editor | PsyNeuView's Undo, which covers the code as well as the graph |
+| Anywhere else | PsyNeuView's Undo |
 
 ## When there is a Windows app
 

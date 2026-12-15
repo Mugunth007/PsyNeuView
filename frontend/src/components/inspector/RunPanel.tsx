@@ -82,6 +82,7 @@ import { GridLegend, ValueGrid, ValueViewToggle, poolValues, useNodeGrid } from 
 import { MIN_GRID_SIZE, numericVector } from "@/utils/valueGrid";
 import { roleColorFor, roleNameFor } from "@/constants/pnlTypes";
 import { classifyStepRow, type StepStatus } from "@/utils/stepHighlight";
+import { exportAndTell } from "@/utils/exportAndTell";
 import { useGraphSettings } from "@/stores/graphSettingsStore";
 
 interface InputPortInfo {
@@ -1810,20 +1811,6 @@ function HookSupportNote() {
   );
 }
 
-// Trigger a client-side file download (run-record export, #468). No backend
-// round-trip: the record already lives in the browser.
-function triggerDownload(filename: string, text: string, mime: string) {
-  const blob = new Blob([text], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
-}
-
 // Export a run record as a sidecar (#468). JSON is the default because the
 // record is meant to be read back in (re-run, and eventually parameter-fitting
 // ingestion, #512); YAML is offered as a human-readable variant for hand-editing
@@ -1835,13 +1822,15 @@ function downloadRunRecord(record: RunRecord, format: "json" | "yaml" = "json") 
     record.modelPath.split("/").pop()?.replace(/\.py$/, "") || "model";
   const ts = record.timestamp.replace(/[:.]/g, "-");
   if (format === "yaml") {
-    triggerDownload(
+    void exportAndTell(
+      "the run",
       `${base}.run.${ts}.yaml`,
       yaml.dump(payload),
       "application/yaml",
     );
   } else {
-    triggerDownload(
+    void exportAndTell(
+      "the run",
       `${base}.run.${ts}.json`,
       JSON.stringify(payload, null, 2),
       "application/json",
@@ -1855,7 +1844,7 @@ function downloadResultsCsv(record: RunRecord) {
   const ts = record.timestamp.replace(/[:.]/g, "-");
   const results = record.results as RunResults | null;
   if (!results?.results) return;
-  triggerDownload(`${base}.results.${ts}.csv`, resultsCsv(results), "text/csv");
+  void exportAndTell("the results", `${base}.results.${ts}.csv`, resultsCsv(results), "text/csv");
 }
 
 // Parse an imported run file back into a record. Accepts both JSON and YAML

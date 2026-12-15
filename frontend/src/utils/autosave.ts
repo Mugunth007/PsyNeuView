@@ -128,8 +128,18 @@ export function autosaveStatus(s: AutosaveStatusInput): { text: string; tone: Au
   return { text: "Autosave on", tone: "muted" };
 }
 
-/** The tooltip: that it's on, after how long, and where to change it. */
-export function autosaveTooltip(seconds: number, block: AutosaveBlock | null): string {
+/** A status's compact words, its start: "Autosave paused", "Autosave waiting". */
+export function autosaveShort(text: string): string | undefined {
+  const colon = text.indexOf(":");
+  return colon > 0 ? text.slice(0, colon) : undefined;
+}
+
+/** The tooltip: that it's on, after how long, and where a press leads. */
+export function autosaveTooltip(
+  seconds: number,
+  block: AutosaveBlock | null,
+  press = "Change it in Settings ▸ General ▸ Model files (click to open).",
+): string {
   const lines = [
     `Autosave is on: your model is saved ${seconds} s after your last edit, if there are unsaved changes.`,
   ];
@@ -140,7 +150,7 @@ export function autosaveTooltip(seconds: number, block: AutosaveBlock | null): s
   if (block === "diskChanged" || block === "externalChange")
     lines.push("The file changed on disk since you opened or saved it. Press Save to choose; autosave resumes after that.");
   if (block === "locked") lines.push("The model is locked (view only); unlock it to save.");
-  lines.push("Change it in Settings ▸ General ▸ Model files (click to open).");
+  lines.push(press);
   return lines.join("\n");
 }
 

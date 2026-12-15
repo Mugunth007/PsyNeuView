@@ -39,6 +39,15 @@ function visibleNodeBoxes(): Box[] {
   return out;
 }
 
+/** The model's name in the toolbar, and what stands beside it (#599). */
+function titleAreaBoxes(): Box[] {
+  return Array.from(document.querySelectorAll('[data-testid="model-name"] button'))
+    .filter((el) => !el.closest('[role="dialog"]'))
+    .map((el) => el.getBoundingClientRect())
+    .filter((r) => r.width > 0 && r.height > 0)
+    .map((r) => ({ x0: r.left, y0: r.top, x1: r.right, y1: r.bottom }));
+}
+
 /**
  * The corner the stack goes in: re-checked when the notices change and, while
  * any show, a few times a second (the graph can move under them).
@@ -54,7 +63,7 @@ function useNoticeCorner(ref: React.RefObject<HTMLDivElement | null>, count: num
       const el = ref.current;
       if (!el) return;
       const r = el.getBoundingClientRect();
-      setCorner(pickNoticeCorner(r.width, r.height, window.innerWidth, window.innerHeight, visibleNodeBoxes()));
+      setCorner(pickNoticeCorner(r.width, r.height, window.innerWidth, window.innerHeight, [...visibleNodeBoxes(), ...titleAreaBoxes()]));
     };
     check();
     const id = setInterval(check, 300);

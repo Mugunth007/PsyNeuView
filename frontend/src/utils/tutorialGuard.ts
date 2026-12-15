@@ -135,6 +135,14 @@ export function isTutorialCopy(path: string | null | undefined): boolean {
   return !!path && tutorialCopies.has(path);
 }
 
+/**
+ * Whether the open file is the running walkthrough's to replace without asking.
+ * Once it has ended, its copy holds the learner's edits like any other file.
+ */
+export function walkthroughMayReplace(path: string | null | undefined): boolean {
+  return isTutorialCopy(path) && !!current()?.step;
+}
+
 /** The walkthrough's model is now this file: its own copy opened, or the model a step had the learner create. */
 export function noteTutorialModel(
   path: string,

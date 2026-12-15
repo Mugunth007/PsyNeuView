@@ -91,11 +91,10 @@ export function rowMatches(row: { label: string; keys: string; group: string }, 
 
 /**
  * Keys the Mac app's native menus own, listed read-only and marked "set by
- * macOS" (#292). The menu matches these before the page sees the key, so they
- * cannot be rebound here. Kept in step with PsyNeuView-MacApp's
+ * macOS" (#292). They are the app's own, so they cannot be rebound here. Kept in step with PsyNeuView-MacApp's
  * MenuShortcuts.swift; docs/keyboard-shortcuts.md lists them too.
  *
- * The window's View ▸ Actual Size is ⌥⌘0, so ⌘0 stays the graph's 100%
+ * The window's View ▸ Reset Window Zoom is ⌥⌘0, so ⌘0 stays the graph's 100%
  * (#289) inside the Mac app too (PsyNeuView-MacApp#67).
  */
 export const MAC_APP_MENU_KEYS: { menu: string; label: string; keys: string; note?: string }[] = [
@@ -103,17 +102,20 @@ export const MAC_APP_MENU_KEYS: { menu: string; label: string; keys: string; not
   { menu: "PsyNeuView", label: "Hide PsyNeuView", keys: "⌘H" },
   { menu: "PsyNeuView", label: "Hide Others", keys: "⌥⌘H" },
   { menu: "PsyNeuView", label: "Quit PsyNeuView", keys: "⌘Q" },
-  { menu: "File", label: "New Window", keys: "⌘N" },
+  { menu: "PsyNeuView", label: "Restart PsyNeuView", keys: "⌃⌘R" },
+  { menu: "File", label: "New Model…", keys: "⌘N" },
+  { menu: "File", label: "Open from Path…", keys: "⌘O" },
+  { menu: "File", label: "Save a Copy as…", keys: "⇧⌘S" },
+  { menu: "File", label: "New Window", keys: "⇧⌘N" },
   { menu: "File", label: "Close Window", keys: "⌘W" },
   { menu: "Edit", label: "Cut", keys: "⌘X" },
   { menu: "Edit", label: "Copy", keys: "⌘C" },
   { menu: "Edit", label: "Paste", keys: "⌘V" },
   { menu: "Edit", label: "Select All", keys: "⌘A" },
-  { menu: "View", label: "Actual Size (the whole window)", keys: "⌥⌘0", note: "⌘0 is the graph's 100%" },
+  { menu: "View", label: "Reset Window Zoom", keys: "⌥⌘0", note: "⌘0 is the graph's 100%" },
   { menu: "View", label: "Zoom In (the whole window)", keys: "⌘+" },
   { menu: "View", label: "Zoom Out (the whole window)", keys: "⌘-" },
-  { menu: "Services", label: "Start Services", keys: "⌃⌘S" },
-  { menu: "Services", label: "Restart Services", keys: "⌃⌘R" },
+  { menu: "Development", label: "Start Server", keys: "⌃⌘S" },
   { menu: "Development", label: "Switch Branch…", keys: "⌘B" },
   { menu: "Development", label: "View Logs", keys: "⌘L" },
   { menu: "Window", label: "Minimize", keys: "⌘M" },

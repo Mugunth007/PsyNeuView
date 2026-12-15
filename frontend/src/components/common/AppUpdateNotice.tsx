@@ -14,6 +14,10 @@
  * to date (0.6.21-rc4)", "Found 0.6.21-rc6:" with Restart to update to
  * 0.6.21-rc6, or what went wrong. While a result shows, it takes the
  * notice's place; OK puts the usual notice back.
+ *
+ * While the app downloads an update the notice says how far along it is
+ * (PsyNeuView-MacApp#130), remembers a click on Install and restart, with
+ * Cancel, and says when a download is slow, stuck or failed.
  */
 
 import { useEffect, useState } from "react";
@@ -26,15 +30,16 @@ import {
   dismissJustUpdated,
   getMacAppSettings,
   hasSettingsBridge,
-  installAndRelaunch,
-  installMacAppUpdate,
   onAppUpdateReady,
   onMacAppSettingsChanged,
   onUpdateCheckResult,
   type MacAppSettings,
   type UpdateCheckResult,
+  type UpdateProgress,
 } from "@/utils/macAppSettings";
 import { useAppUpdateCheckStore } from "@/stores/appUpdateCheckStore";
+import { followAppUpdateProgress, useAppUpdateProgressStore } from "@/stores/appUpdateProgressStore";
+import { installUpdate, reportUnsavedWork, restartToUpdate, runUpdateStep } from "@/utils/restartToUpdate";
 import { openSettings } from "@/components/common/settings/sections";
 import { AutoInstallOffer } from "@/components/common/AutoInstallOffer";
 import {
@@ -43,12 +48,18 @@ import {
   checkResultTip,
   loadDismissal,
   noticeKind,
+  olderAppText,
+  progressSteps,
+  progressText,
+  progressTip,
   readyNoticeText,
   restartLabel,
   saveDismissal,
+  showsProgress,
   updatedNoticeText,
   updateNoticeText,
   type Dismissal,
+  type UpdateStep,
 } from "@/utils/appUpdateNotice";
 
 type Shown = Pick<MacAppSettings, "appUpdate" | "justUpdated" | "autoInstallOffer" | "autoInstallUpdates">;
@@ -85,11 +96,15 @@ export function AppUpdateNotice() {
     );
     // What a Check for Updates found (#739).
     const stopCheck = onUpdateCheckResult((r) => useAppUpdateCheckStore.getState().receive(r));
+    const stopProgress = followAppUpdateProgress();
+    const stopUnsaved = reportUnsavedWork();
     return () => {
       live = false;
       stop();
       stopReady();
       stopCheck();
+      stopProgress();
+      stopUnsaved();
     };
   }, []);
 
@@ -99,6 +114,11 @@ export function AppUpdateNotice() {
   const update = shown?.appUpdate ?? null;
   const kind = noticeKind(update, shown?.justUpdated, dismissal, Date.now());
   const notesURL = kind === "updated" ? shown?.justUpdated?.releaseNotesURL : update?.releaseNotesURL;
+  const progress = useAppUpdateProgressStore((s) => s.progress);
+  const olderAppAsked = useAppUpdateProgressStore((s) => s.olderAppAsked);
+  const autoInstall = !!shown?.autoInstallUpdates;
+  // A download says more than "Found X: downloading…"; "Checking…" still shows.
+  const downloading = check?.state !== "checking" && showsProgress(progress, dismissal, Date.now());
   const wrap = (node: React.ReactNode) => (slot ? createPortal(node, slot) : node);
   const fail = (what: string) => (e: any) => addNotification("error", `${what}: ${e?.message || e}`);
 
@@ -114,16 +134,30 @@ export function AppUpdateNotice() {
             .catch(fail("Couldn't save your choice"));
         }}
       />
-      {check && wrap(
-        <CheckResultNotice
-          result={check}
-          autoInstall={!!shown?.autoInstallUpdates}
+      {downloading && wrap(
+        <ProgressNotice
+          progress={progress!}
+          autoInstall={autoInstall}
           inBar={!!slot}
-          onDone={clearCheck}
-          fail={fail}
+          onStep={(step) => {
+            clearCheck();
+            runUpdateStep(step, progress!.version ?? undefined, autoInstall);
+          }}
+          onLater={() => {
+            clearCheck();
+            setDismissal(saveDismissal(progress!.version ?? "the update", Date.now()));
+          }}
         />,
       )}
-      {!check && kind && wrap(
+      {!downloading && check && wrap(
+        <CheckResultNotice
+          result={check}
+          autoInstall={autoInstall}
+          inBar={!!slot}
+          onDone={clearCheck}
+        />,
+      )}
+      {!downloading && !check && kind && wrap(
         <div role="status" data-testid="app-update-notice" data-kind={kind} data-place={slot ? "bar" : "toolbar"} style={slot ? inBarStyle : noticeStyle}>
           <span
             data-testid="app-update-text"
@@ -132,7 +166,9 @@ export function AppUpdateNotice() {
             {kind === "ready"
               ? readyNoticeText(update!)
               : kind === "available"
-                ? updateNoticeText(update!)
+                ? olderAppAsked && olderAppAsked === update!.version
+                  ? olderAppText(olderAppAsked)
+                  : updateNoticeText(update!)
                 : updatedNoticeText(shown!.justUpdated!.version)}
           </span>
           {notesURL && (
@@ -141,16 +177,16 @@ export function AppUpdateNotice() {
             </a>
           )}
           {kind === "ready" && (
-            <Button kind={slot ? "link" : "small"} style={slot ? ON_TINT : undefined} data-testid="app-update-restart" onClick={() => installAndRelaunch().catch(fail("Couldn't restart"))}>
+            <Button kind={slot ? "link" : "small"} style={slot ? ON_TINT : undefined} data-testid="app-update-restart" onClick={() => void restartToUpdate()}>
               {restartLabel(update!)}
             </Button>
           )}
-          {kind === "available" && (
+          {kind === "available" && olderAppAsked !== update!.version && (
             <Button
               kind={slot ? "link" : "small"}
               style={slot ? ON_TINT : undefined}
               data-testid="app-update-install"
-              onClick={() => installMacAppUpdate().catch(fail("Couldn't open the update"))}
+              onClick={() => void installUpdate(update!.version, autoInstall)}
             >
               Install and restart
             </Button>
@@ -194,13 +230,11 @@ function CheckResultNotice({
   autoInstall,
   inBar,
   onDone,
-  fail,
 }: {
   result: UpdateCheckResult;
   autoInstall: boolean;
   inBar: boolean;
   onDone: () => void;
-  fail: (what: string) => (e: any) => void;
 }) {
   const action = checkResultAction(result, autoInstall);
   const kind = inBar ? "link" : "small";
@@ -219,7 +253,7 @@ function CheckResultNotice({
       </span>
       {action === "restart" && result.state === "found" && (
         <Button kind={kind} style={style} className="pnv-hit-24" data-testid="app-update-restart"
-          onClick={() => installAndRelaunch().catch(fail("Couldn't restart"))}>
+          onClick={() => void restartToUpdate()}>
           {restartLabel({ available: true, version: result.version })}
         </Button>
       )}
@@ -228,7 +262,7 @@ function CheckResultNotice({
           data-tip="Download the update, then restart to finish"
           onClick={() => {
             onDone();
-            installMacAppUpdate().catch(fail("Couldn't open the update"));
+            void installUpdate(result.state === "found" ? result.version : undefined, autoInstall);
           }}>
           Install and restart
         </Button>
@@ -253,7 +287,61 @@ function CheckResultNotice({
   );
 }
 
-/** A small turning ring for "Checking…"; `pnv-busy-anim` stands it still under Reduce motion. */
+/** The notice while an update downloads, or when that failed (PsyNeuView-MacApp#130). */
+function ProgressNotice({
+  progress,
+  autoInstall,
+  inBar,
+  onStep,
+  onLater,
+}: {
+  progress: UpdateProgress;
+  autoInstall: boolean;
+  inBar: boolean;
+  onStep: (step: UpdateStep) => void;
+  onLater: () => void;
+}) {
+  const failed = progress.state === "failed";
+  const [main, ...rest] = progressSteps(progress);
+  return (
+    <div
+      data-testid="app-update-notice"
+      data-kind={`progress-${progress.state}`}
+      data-restart={progress.restartWhenReady || undefined}
+      data-place={inBar ? "bar" : "toolbar"}
+      style={{ ...(inBar ? inBarStyle : noticeStyle), ...(failed ? errorTint : null) }}
+    >
+      {!failed && <CheckingRing />}
+      <span data-testid="app-update-text" data-tip={progressTip(progress, autoInstall)} style={{ ...textStyle, maxWidth: 620, fontVariantNumeric: "tabular-nums" }}>
+        {progressText(progress)}
+      </span>
+      {/* Said once for each step, not at every percent. */}
+      <span role="status" className="pnv-sr-only">
+        {progressText({ ...progress, percent: null, minutesLeft: null })}
+      </span>
+      {main && (
+        <Button kind={inBar ? "link" : "small"} style={inBar ? ON_TINT : undefined} className="pnv-hit-24"
+          data-testid={`app-update-${main.step}`} data-tip={main.tip} onClick={() => onStep(main.step)}>
+          {main.label}
+        </Button>
+      )}
+      {rest.map((s) => (
+        <Button key={s.step} kind="link" style={ON_TINT} className="pnv-hit-24"
+          data-testid={`app-update-${s.step}`} data-tip={s.tip} onClick={() => onStep(s.step)}>
+          {s.label}
+        </Button>
+      ))}
+      {!failed && !progress.restartWhenReady && (
+        <Button kind="link" style={ON_TINT} className="pnv-hit-24" data-testid="app-update-later"
+          data-tip="Hide this for a day. The download goes on." onClick={onLater}>
+          Later
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** A small turning ring for "Checking…" and a download; `pnv-busy-anim` stands it still under Reduce motion. */
 function CheckingRing() {
   return (
     <svg data-testid="app-update-checking-ring" className="pnv-busy-turn pnv-busy-anim" width="10" height="10"

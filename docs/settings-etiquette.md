@@ -262,20 +262,26 @@ shows nothing. Every model used to carry an *editable* tag, which was noise,
 and was easily confused with the PsyNeuLink install protection
 ([#1309](https://github.com/jonhanke-nam/PsyNeuView/issues/1309)).
 
-- A model of your own, unlocked: **no tag**. There is nothing to say.
-- A **locked** model: *view only*. The tag is a button, and its tooltip says
-  what the lock means and that a click unlocks.
-- A file of PsyNeuLink's own: a tag either way — *your PsyNeuLink checkout ·
-  editing* or *PsyNeuLink from GitHub · read only* — because "this file is
-  part of PsyNeuLink" is itself the exception, and what Save would do differs.
-- When two rules apply, only the one that decides is shown: a read-only
-  PsyNeuLink file shows no lock tag, and the lock items are hidden for it.
+- Beside the model's name, **only what needs the person** (#599): unsaved
+  changes, autosave that isn't saving, and *Editing PsyNeuLink*, because
+  saving a file of your own PsyNeuLink checkout changes PsyNeuLink itself.
+- A model that can't be edited says *read only* in the quiet line under its
+  name. One word for every reason: a lock, a line in the file, a PsyNeuLink
+  that PsyNeuView manages, a checkout you turned off edits to. The model card,
+  a click on the name, says which it is and has the button that helps.
+- A model of your own, unlocked: **nothing**. There is nothing to say.
+- What is true but changes nothing the person would do, such as the file's
+  format, is information, not a status. It goes in the model card. Someone who
+  wants it in sight turns on *Show tags beside the model name*.
+- When two rules apply, only the one that decides is named first: in a
+  checkout you turned off edits to, the card says that, and that the model is
+  locked too.
 
-The action that changes a state has a home that does not depend on the tag
-being there. Locking lives in the File menu (*Lock this model (view
-only)*); unlocking is on the tag and in the same menu. Otherwise the tag
-would have to be shown in the normal state just to be clickable, which is
-the mistake above. The user-facing rules are on
+The action that changes a state has a home that does not depend on a tag being
+there. Locking lives in the File menu (*Lock this model (view only)*);
+unlocking is in the model card and the same menu. Otherwise the tag would have
+to be shown in the normal state just to be clickable, which is the mistake
+above. The user-facing rules are on
 [What you can edit, and why](what-you-can-edit.md).
 
 ## Appendix: what developer mode changes
