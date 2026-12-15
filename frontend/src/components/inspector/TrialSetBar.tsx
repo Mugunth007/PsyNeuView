@@ -30,7 +30,6 @@ import { record as recordActivity } from "@/utils/activityLog";
 import {
   TRIAL_SETS_DOC,
   changeTrialSet,
-  downloadText,
   exportTrialsText,
   freeName,
   parseTrialsFile,
@@ -39,6 +38,7 @@ import {
   type TrialSetNode,
   type TrialsPayload,
 } from "@/utils/trialSets";
+import { exportAndTell } from "@/utils/exportAndTell";
 import { TrialImportDialog, TrialSetNameDialog } from "./TrialSetDialogs";
 
 /** "" in the selector: the trials as typed, not saved in the code. */
@@ -192,7 +192,7 @@ export function TrialSetBar(props: Props) {
         }
         const name = chosen?.name ?? "typed_trials";
         const text = await exportTrialsText({ format, kind, name, nodes, ...payload });
-        downloadText(`${name}.${format}`, text, format === "csv" ? "text/csv" : "application/yaml");
+        await exportAndTell("the trials", `${name}.${format}`, text, format === "csv" ? "text/csv" : "application/yaml");
       } catch (e) {
         notify("error", (e as Error).message);
       }

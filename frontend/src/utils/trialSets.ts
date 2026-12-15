@@ -144,19 +144,6 @@ export async function exportTrialsText(req: {
   return data.text as string;
 }
 
-/** Save text as a file the browser (or the Mac app) downloads. */
-export function downloadText(filename: string, text: string, mime: string): void {
-  const blob = new Blob([text], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
-}
-
 /** The set's entry for a node: its exact name, or the name plus a session suffix. */
 function hasEntry(values: Record<string, unknown> | undefined, name: string): number | null {
   if (!values) return null;

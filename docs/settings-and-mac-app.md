@@ -245,8 +245,9 @@ its key to the Mac app's `SettingsBridge.macAppKeys` and the copy in
 
 ### The `pnvFile` contract
 
-The file bridge (`utils/fileBridge.ts`) has three ops. `open` and `saveAs`
-reply `{path}` (null when cancelled). `reveal` (#1295) shows a folder or
+The file bridge (`utils/fileBridge.ts`) has three operations on paths, and
+two for exports (below). `open` and `saveAs` reply `{path}` (null when
+cancelled). `reveal` (#1295) shows a folder or
 file in Finder:
 
 | Message | Reply |
@@ -259,6 +260,28 @@ supported", copies the path instead and says *"Copied the path. Update the
 PsyNeuView app to open folders in Finder."* In a browser the button is
 **Copy path**. Where everything lives, and the naming rule for folders
 PsyNeuView makes: [Where PsyNeuView keeps things](where-things-live.md).
+
+#### Exports (PsyNeuView-MacApp#135)
+
+A file the page makes (run results, weights, trials, a downloaded copy,
+diagnostics, the diary) leaves it one way: `exportAndTell`
+(`utils/exportAndTell.ts`), over `exportFile` (`utils/exportFile.ts`).
+`exportGuard.test.ts` fails if other code starts a download.
+
+In a browser it is an ordinary download. In the Mac app the same link opens
+the Mac's save panel, and the file is written there and nowhere else: the page
+gives the contents and a suggested name, never a folder. Two messages go
+around the click:
+
+| Message | Reply |
+|---|---|
+| `{op: "export", id}`, before the click | `{ready: true}`, or `{busy: true}` while another export is asking |
+| `{op: "exportResult", id}`, after it | `{saved: true, name, folder, path}` once the file is written, or `{canceled: true}`; or the Promise rejects with words for the user |
+
+| | Newer app | App from before this (0.6.21 and earlier) |
+|---|---|---|
+| **Newer page** | the save panel; the page says where the file went | the page never clicks, because such an app opens the file over the page or reloads it; it says to update the app, and offers to copy a text export instead |
+| **Older page** | the save panel; the app itself says if the file couldn't be saved | replaces or reloads the page |
 
 ### The `pnvSpeech` contract (#617)
 

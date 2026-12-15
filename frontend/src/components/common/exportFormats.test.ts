@@ -73,4 +73,9 @@ describe("destination wording", () => {
       );
     }
   });
+
+  it("says the Mac app asks where to save", () => {
+    expect(describeDestinations("mac_app", true).download.hint).toBe("Asks where to save the file.");
+    expect(describeDestinations("local").download.hint).toMatch(/downloads folder/);
+  });
 });

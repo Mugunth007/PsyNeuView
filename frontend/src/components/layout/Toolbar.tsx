@@ -38,6 +38,7 @@ import { setPanelVisibleOrExplain } from "@/shortcuts/lastPanel";
 import { useResolvedShortcuts, useShortcutKeys } from "@/shortcuts/useAppShortcuts";
 import { focusComposition } from "@/utils/nodeActions";
 import { hasFileBridge, pickSavePath } from "@/utils/fileBridge";
+import { exportAndTell } from "@/utils/exportAndTell";
 import { logLoadPerf } from "@/utils/loadPerf";
 import { PromptModal, type PromptChoice } from "@/components/common/PromptModal";
 import { NEW_MODEL_STARTERS, newModelNameProblem, newModelSource, suggestNewModelName, type NewModelStarter } from "@/utils/newModel";
@@ -1662,16 +1663,6 @@ export function Toolbar() {
     }
   };
 
-  // Hand a blob to the browser as a download.
-  const triggerDownload = (blob: Blob, filename: string) => {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
   // Where the backend lives decides how the destinations are worded, so the
   // dialog needs it before it can describe the choice honestly.
   useEffect(() => {
@@ -1711,9 +1702,10 @@ export function Toolbar() {
       if (!format.downloadEndpoint) {
         // A copy starts unprotected (#1346), as a copy saved to a folder does.
         const source = stripProtectionLine(useModelStore.getState().source);
-        triggerDownload(new Blob([source], { type: "text/x-python" }), fname);
-        addNotification("success", `Downloaded ${fname}`);
-        setSaveAsOpen(false);
+        const out = await exportAndTell("the copy", fname, source, "text/x-python");
+        // Cancel and a failure leave the dialog, to try again. An app too old
+        // to save closes it: the notice with the way out is behind it.
+        if (out && out.status !== "canceled") setSaveAsOpen(false);
         return;
       }
       const resp = await fetch(format.downloadEndpoint, {
@@ -1726,9 +1718,8 @@ export function Toolbar() {
         addNotification("error", `Download failed: ${err.detail}`);
         return;
       }
-      triggerDownload(await resp.blob(), fname);
-      addNotification("success", `Downloaded ${fname}`);
-      setSaveAsOpen(false);
+      const out = await exportAndTell("the copy", fname, format.id === "pnlproject" ? await resp.blob() : await resp.text(), resp.headers.get("content-type") ?? undefined);
+      if (out && out.status !== "canceled") setSaveAsOpen(false);
     } catch (e) {
       addNotification("error", `Download failed: ${e}`);
     } finally {
@@ -2767,7 +2758,7 @@ export function Toolbar() {
         const showGscWarning = !!format?.mdfBased && gscTypesInModel.length > 0;
         const showNestedWarning = !!format?.mdfBased && nestedCompsInModel.length > 0;
         const saveDisabled = needsName ? !saveAsName.trim() : exporting;
-        const dest = describeDestinations(deploymentMode);
+        const dest = describeDestinations(deploymentMode, hasFileBridge());
         const onSave = () => (toServer ? runServerSave(saveAsFormat) : runDownload(saveAsFormat));
         return (
         <div

@@ -42,6 +42,7 @@ import { installClickLogging } from "./clickLog";
 import { timelineFrom, type TimelineLine } from "./timeline";
 import { waitEntries, waitsInProgress } from "./waitLog";
 import { pnlSourceName } from "./pnlSources";
+import { exportAndTell } from "./exportAndTell";
 import { fetchRunning, isDevServer, pageBuild, runningDiagnostics, sameCommit, type PageBuild, type RunningInfo } from "./runningFrom";
 
 export const DIAGNOSTICS_VERSION = 1;
@@ -523,19 +524,10 @@ export function diagnosticsFilename(now: Date = new Date()): string {
   return `psyneuview-diagnostics-${stamp}.json`;
 }
 
-/** Save the snapshot as a JSON file through the browser's download. */
+/** Save the snapshot as a JSON file. */
 export async function downloadDiagnostics(): Promise<void> {
   const snapshot = await collectDiagnostics();
-  const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = diagnosticsFilename();
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  // After the click has been handled; revoking at once can cancel it in some browsers.
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  await exportAndTell("the diagnostics", diagnosticsFilename(), JSON.stringify(snapshot, null, 2), "application/json");
 }
 
 // ─── Installing ──────────────────────────────────────────────────────────────

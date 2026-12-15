@@ -9,7 +9,7 @@
  *   - Reset to the code's weights: drops them.
  *   - Save trained weights (Learn tab): writes `<model>.weights.yaml` beside
  *     the model, offered when it is next opened.
- *   - Export (Learn tab): the weights as CSV or YAML, downloaded.
+ *   - Export (Learn tab): the weights as a CSV or YAML file.
  */
 
 import { useEffect, useState } from "react";
@@ -20,6 +20,7 @@ import { useTrainedWeights, weightsLabel, type WeightsStatus } from "@/stores/tr
 import { isLearnable } from "@/utils/learnPlan";
 import { changedInputs, INPUT_WORDS, useInputVersions } from "@/stores/computedFrom";
 import { cachedSourceHash } from "@/utils/sourceHash";
+import { exportAndTell } from "@/utils/exportAndTell";
 
 async function post(url: string, filePath: string): Promise<WeightsStatus & Record<string, unknown>> {
   const resp = await fetch(url, {
@@ -91,13 +92,8 @@ export function TrainedWeightsLine({ tab }: { tab: "learn" | "run" }) {
     try {
       const resp = await fetch(`/api/model/weights/export?file_path=${encodeURIComponent(filePath)}&format=${format}`);
       if (!resp.ok) throw new Error((await resp.json().catch(() => null))?.detail ?? resp.statusText);
-      const blob = await resp.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${(filePath.split("/").pop() ?? "model").replace(/\.py$/, "")}.weights.${format}`;
-      a.click();
-      URL.revokeObjectURL(url);
+      const stem = (filePath.split("/").pop() ?? "model").replace(/\.py$/, "");
+      await exportAndTell("the trained weights", `${stem}.weights.${format}`, await resp.text(), format === "csv" ? "text/csv" : "application/yaml");
     } catch (e) {
       addNotification("error", `Couldn't export the weights: ${e instanceof Error ? e.message : e}`);
     }
@@ -178,10 +174,10 @@ export function TrainedWeightsLine({ tab }: { tab: "learn" | "run" }) {
             Save trained weights
           </Button>
           <span>Export</span>
-          <Button kind="link" data-testid="learn-weights-export-csv" data-tip="Download the weights as CSV" onClick={() => void exportAs("csv")}>
+          <Button kind="link" data-testid="learn-weights-export-csv" data-tip="Save the weights as a CSV file" onClick={() => void exportAs("csv")}>
             CSV
           </Button>
-          <Button kind="link" data-testid="learn-weights-export-yaml" data-tip="Download the weights as YAML" onClick={() => void exportAs("yaml")}>
+          <Button kind="link" data-testid="learn-weights-export-yaml" data-tip="Save the weights as a YAML file" onClick={() => void exportAs("yaml")}>
             YAML
           </Button>
         </>
