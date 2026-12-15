@@ -273,6 +273,10 @@ test.describe("the code editor's read-only box (#767)", { tag: "@ci" }, () => {
     const [box, body] = [(await readOnlyBox(page).boundingBox())!, (await page.locator(".pnv-editor-body").boundingBox())!];
     expect(Math.abs(box.y - body.y)).toBeLessThanOrEqual(1);
 
+    // A narrower window makes the box taller: still not over that line.
+    await page.setViewportSize({ width: 800, height: 900 });
+    await expect.poll(() => overlaps(12)).toBe(false);
+
     // Tab goes from the code to its button, and the button works from there.
     await page.keyboard.press("Tab");
     await expect(page.getByTestId("read-only-box-unlock")).toBeFocused();

@@ -27,17 +27,21 @@ import { useAllowEditing } from "@/hooks/useModelAccess";
 import type { ModelAccess, ReadOnlyReason } from "@/utils/modelAccess";
 import { requestSaveCopy } from "@/utils/saveRequest";
 
-/** A try at editing: where its line is, from the top of the editor, in px (null: scrolled out of view). */
+/** A try at editing. `lineTop` says where its line is now, from the top of the editor, in px (null: scrolled out of view). */
 export interface EditTry {
-  lineTop: number | null;
+  lineTop: () => number | null;
 }
 
 /** Calls `onTry` whenever someone tries to change the text while it is read only. */
 export function readOnlyTries(onTry: (tried: EditTry) => void) {
   const tell = (view: EditorView) => {
     if (!view.state.readOnly) return false;
-    const line = view.coordsAtPos(view.state.selection.main.head);
-    onTry({ lineTop: line ? line.top - view.dom.getBoundingClientRect().top : null });
+    onTry({
+      lineTop: () => {
+        const line = view.coordsAtPos(view.state.selection.main.head);
+        return line ? line.top - view.dom.getBoundingClientRect().top : null;
+      },
+    });
     return true;
   };
   return [
@@ -89,10 +93,20 @@ function HelpButton({ reason, onDone }: { reason: ReadOnlyReason; onDone: () => 
 function Box({ access, reason, tried, onClose }: { access: ModelAccess; reason: ReadOnlyReason; tried: EditTry; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(true, onClose);
-  // Never over the line someone just tried to change.
+  // Never over the line someone just tried to change, also once the box has
+  // grown: in a narrower pane its words take more lines.
   const [atFoot, setAtFoot] = useState(false);
   useLayoutEffect(() => {
-    setAtFoot(tried.lineTop !== null && tried.lineTop < (ref.current?.offsetHeight ?? 0));
+    const el = ref.current;
+    if (!el) return;
+    const place = () => {
+      const top = tried.lineTop();
+      setAtFoot(top !== null && top < el.offsetHeight);
+    };
+    place();
+    const ro = new ResizeObserver(place);
+    ro.observe(el);
+    return () => ro.disconnect();
   }, [tried]);
 
   return (

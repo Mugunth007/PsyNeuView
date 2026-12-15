@@ -288,6 +288,7 @@ test.describe("the model title area (#599)", { tag: "@ci" }, () => {
 
   test("a lost answer is asked for again, so the card doesn't stay on Checking… (#767)", async ({ page }) => {
     test.setTimeout(240_000);
+    await page.clock.install();
     const lost = { "edit-mode": 0, "pnl-source": 0 };
     for (const rule of Object.keys(lost) as (keyof typeof lost)[]) {
       await page.route(`**/api/model/${rule}*`, (route) => (lost[rule]++ < 2 ? route.abort() : route.continue()));
@@ -299,7 +300,7 @@ test.describe("the model title area (#599)", { tag: "@ci" }, () => {
     expect(lost["pnl-source"]).toBeGreaterThan(2);
     // Answered: it stops asking.
     const asked = { ...lost };
-    await page.waitForTimeout(5000);
+    await page.clock.fastForward(120_000);
     expect(lost).toEqual(asked);
   });
 
