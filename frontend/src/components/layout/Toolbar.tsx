@@ -20,7 +20,8 @@ import { useModelStore } from "@/stores/modelStore";
 import { useGraphSettings } from "@/stores/graphSettingsStore";
 import { useTourStore } from "@/stores/tourStore";
 import { useCatalogOpener } from "@/stores/catalogOpenerStore";
-import { getWalkthrough, menuGroups, orientationWalkthroughs } from "@/utils/tourStep";
+import { getWalkthrough, menuGroups, orientationWalkthroughs, type Walkthrough } from "@/utils/tourStep";
+import { useHistoryStore } from "@/stores/historyStore";
 import { useTutorialsMenuStore, visibleMenuGroups } from "@/stores/tutorialsMenuStore";
 import { loadFoldedSections, saveFoldedSections, toggleFolded, unfoldActive } from "@/utils/tutorialsMenuFold";
 import { readOfferChoice, shouldRemindFromMenu, writeOfferChoice } from "@/utils/orientationOffer";
@@ -55,10 +56,12 @@ import { DeveloperBadge } from "@/components/common/DeveloperBadge";
 import { DeveloperModeIndicator } from "./DeveloperModeIndicator";
 import { AppMenu, HelpMenu, OPEN_TUTORIALS_MENU } from "./HelpMenu";
 import { MAC_MENU_COMMANDS, onMacMenuCommand } from "@/utils/macMenuCommands";
+import { setMacMenuPart } from "@/utils/macMenuState";
+import { useMacMenuCommand, useMacMenuKeys, useMacMenuSurroundings, useMacUndoCommands } from "@/hooks/useMacMenu";
 import { restartPsyNeuView } from "@/utils/restartPsyNeuView";
 import { restartModelEngine } from "@/utils/modelEngine";
 import { onOpenSettings, type SettingsSectionId } from "@/components/common/settings/sections";
-import { onOpenAboutRequest, onOpenSettingsRequest } from "@/utils/macAppSettings";
+import { hasSettingsBridge, onOpenAboutRequest, onOpenSettingsRequest } from "@/utils/macAppSettings";
 import {
   DEFAULT_SECTION_ORDER,
   SECTION_ORDER_CHANGED,
@@ -1093,6 +1096,9 @@ export function Toolbar() {
   const startNewModel = async () => {
     setDropdownOpen(false);
     if (!(await guardOpen({ kind: "newModel" }))) return;
+    // It replaces the open model, so it asks like every other open does
+    // (MacApp#110); a walkthrough's own copy is its to replace.
+    if (!isTutorialCopy(useModelStore.getState().filePath) && !confirmDiscard()) return;
     // #704: suggest new_model_N, the first not used in the folder it is
     // saved to, pre-selected so Enter takes it; checked as you type.
     let taken: string[] = [];
@@ -1776,6 +1782,84 @@ export function Toolbar() {
   // Versions (#722) are off on the shared hosted PsyNeuView.
   const versionsAvailable = useCheckpointsStore((s) => s.available);
 
+  // The demo or reference model's own copy, changed: File offers to put it back.
+  const demoEdited = !!(currentDemo && pristineSource && source !== pristineSource);
+  const referenceResettable = !!(currentReference && referenceEdited);
+  const resetReference = () => {
+    const rm = referenceModels.find((r) => r.name === currentReference);
+    if (rm) {
+      void loadReference(rm, { restore: true });
+      return;
+    }
+    // A PsyNeuLink example's edited copy, too (#422).
+    const ex = pnlExamples.find((e) => e.name === currentReference);
+    if (ex) void loadPnlExample(ex, { restore: true });
+  };
+
+  // The Mac app's native File menu: the same rows, from the same state, run
+  // the same way (PsyNeuView-MacApp#110).
+  const macKeys = useMacMenuKeys();
+  const unsavedName = filePath && source !== savedSource ? filePath.split("/").pop() || filePath : null;
+  useMacMenuSurroundings(unsavedName);
+  useMacMenuCommand(MAC_MENU_COMMANDS.newModel, { enabled: true }, () => void startNewModel());
+  useMacMenuCommand(MAC_MENU_COMMANDS.openFromPath, { enabled: true }, () => void handleLoadCustom());
+  useMacMenuCommand(MAC_MENU_COMMANDS.openCatalogs, { enabled: true }, () => {
+    setDropdownOpen(true);
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-testid="file-menu-open"]')?.click()),
+    );
+  });
+  useMacMenuCommand(MAC_MENU_COMMANDS.openRecent, { enabled: recentPaths.length > 0 }, (path) => {
+    if (!path || !getRecentPaths().includes(path)) return;
+    setCurrentDemo(null);
+    setPristineSource(null);
+    void loadFromPath(path);
+  });
+  useEffect(() => {
+    setMacMenuPart({
+      recent: recentPaths.map((path) => ({
+        which: path,
+        title: path.split("/").pop() || path,
+        detail: path.split("/").slice(-3, -1).join("/"),
+      })),
+    });
+  }, [recentPaths]);
+  useMacMenuCommand(MAC_MENU_COMMANDS.importModel, { enabled: true }, handleImportModelClick);
+  useMacMenuCommand(MAC_MENU_COMMANDS.importMdf, { enabled: true }, handleImportMdfClick);
+  useMacMenuCommand(MAC_MENU_COMMANDS.importGithub, { enabled: true }, () => setGithubLoaderOpen(true));
+  useMacMenuCommand(MAC_MENU_COMMANDS.developerTests, developerMode ? { enabled: true } : null, () => setDevTestsOpen(true));
+  useMacMenuCommand(MAC_MENU_COMMANDS.save, { enabled: !!unsavedName, keys: macKeys("model.save") }, handleSave);
+  useMacMenuCommand(MAC_MENU_COMMANDS.saveCopy, { enabled: !!filePath }, openSaveAs);
+  useMacMenuCommand(MAC_MENU_COMMANDS.saveVersion, { enabled: !!filePath && versionsAvailable }, () =>
+    useCheckpointsStore.getState().setSaveVersionOpen(true),
+  );
+  useMacMenuCommand(MAC_MENU_COMMANDS.versions, { enabled: !!filePath && versionsAvailable }, () =>
+    useCheckpointsStore.getState().openVersions(),
+  );
+  useMacMenuCommand(
+    MAC_MENU_COMMANDS.resetModel,
+    demoEdited
+      ? { enabled: true, title: "Reset This Demo Model" }
+      : referenceResettable
+        ? { enabled: true, title: "Reset This Reference Model" }
+        : null,
+    () => (demoEdited ? void resetCurrentDemo() : resetReference()),
+  );
+  const lock = useLockModel();
+  useMacMenuCommand(
+    MAC_MENU_COMMANDS.lockModel,
+    !lock
+      ? { enabled: false }
+      : lock.permanent
+        ? { enabled: false, title: "Protected Permanently by Its File" }
+        : { enabled: true, title: lock.locked ? "Unlock This Model" : "Lock This Model (View Only)" },
+    () => lock && !lock.permanent && void lock.choose(),
+  );
+  const watchingPaused = useSyncStore((s) => s.paused);
+  useMacMenuCommand(MAC_MENU_COMMANDS.pauseWatching, { enabled: !!filePath, checked: !!filePath && watchingPaused }, () =>
+    useSyncStore.getState().setPaused(!useSyncStore.getState().paused),
+  );
+
   // Show Save button (#722): Automatic hides it while autosave is on.
   const saveButton = saveButtonState(
     useSaveButtonStore((s) => s.mode),
@@ -2421,7 +2505,7 @@ export function Toolbar() {
                 useCheckpointsStore.getState().openVersions();
               }}
             />
-            {currentDemo && pristineSource && source !== pristineSource && (
+            {demoEdited && (
               <MenuItem
                 label="Reset this demo model"
                 testId="demo-reset"
@@ -2433,21 +2517,14 @@ export function Toolbar() {
               />
             )}
             {/* #1236: a reference model's edited copy can be put back. */}
-            {currentReference && referenceEdited && (
+            {referenceResettable && (
               <MenuItem
                 label="Reset this reference model"
                 testId="reference-reset"
                 tip="Put this reference model back to the bundled version, discarding your edits to it"
                 onSelect={() => {
                   setDropdownOpen(false);
-                  const rm = referenceModels.find((r) => r.name === currentReference);
-                  if (rm) {
-                    void loadReference(rm, { restore: true });
-                    return;
-                  }
-                  // A PsyNeuLink example's edited copy, too (#422).
-                  const ex = pnlExamples.find((e) => e.name === currentReference);
-                  if (ex) void loadPnlExample(ex, { restore: true });
+                  resetReference();
                 }}
               />
             )}
@@ -3236,6 +3313,41 @@ function EditModeBadge() {
   );
 }
 
+/** Why there is nothing for Tidy inputs and outputs to do now, or null. */
+function tidyRefusal(autoLayout: boolean): string | null {
+  const canvas = canvasTidyHandle();
+  if (!canvas) return "Show the graph to tidy its inputs and outputs";
+  if (autoLayout)
+    return "The layout is automatic: Settings ▸ Appearance ▸ Keep inputs on the bottom and outputs on top looks after it";
+  if (ioRowViolations(canvas.nodes()).length === 0)
+    return "Every composition already has its inputs on the bottom row and its outputs on the top";
+  return null;
+}
+
+/** How long after a change the canvas has settled enough to look at its rows. */
+const TIDY_LOOK_MS = 400;
+
+/**
+ * Whether Tidy has anything to do, kept current for the Mac app's native View
+ * menu, which can't ask as it opens the way the page's row does. Looked at
+ * after each step of History and each layout, and only inside the Mac app.
+ */
+function useMacTidyState(): boolean {
+  const filePath = useModelStore((s) => s.filePath);
+  const autoLayout = useModelStore((s) => s.autoLayout);
+  // Nothing is followed in a browser, which has no native menu to keep.
+  const graphNodes = useModelStore((s) => (hasSettingsBridge() ? s.nodes : null));
+  const step = useHistoryStore((s) => (hasSettingsBridge() ? s.past[s.past.length - 1] : null));
+  const graphVisible = useLayoutStore((s) => s.graphVisible);
+  const [canTidy, setCanTidy] = useState(false);
+  useEffect(() => {
+    if (!hasSettingsBridge()) return;
+    const timer = setTimeout(() => setCanTidy(!!filePath && tidyRefusal(autoLayout) === null), TIDY_LOOK_MS);
+    return () => clearTimeout(timer);
+  }, [filePath, autoLayout, graphNodes, step, graphVisible]);
+  return canTidy;
+}
+
 /**
  * Tidy inputs and outputs, as a row of the View menu (#219; the Layout menu until #712).
  *
@@ -3250,15 +3362,7 @@ function TidyIoRowsMenuItem({ onDone }: { onDone: () => void }) {
   const filePath = useModelStore((s) => s.filePath);
   const autoLayout = useModelStore((s) => s.autoLayout);
   if (!filePath) return null;
-  const canvas = canvasTidyHandle();
-  const broken = canvas ? ioRowViolations(canvas.nodes()).length > 0 : false;
-  const why = !canvas
-    ? "Show the graph to tidy its inputs and outputs"
-    : autoLayout
-      ? "The layout is automatic: Settings ▸ Appearance ▸ Keep inputs on the bottom and outputs on top looks after it"
-      : !broken
-        ? "Every composition already has its inputs on the bottom row and its outputs on the top"
-        : null;
+  const why = tidyRefusal(autoLayout);
   return (
     <MenuItem
       label="Tidy inputs and outputs"
@@ -3267,10 +3371,39 @@ function TidyIoRowsMenuItem({ onDone }: { onDone: () => void }) {
       tip="Move each composition's inputs onto its bottom row and its outputs onto its top row. Undo puts them back."
       onSelect={() => {
         onDone();
-        canvas?.tidy();
+        canvasTidyHandle()?.tidy();
       }}
     />
   );
+}
+
+/**
+ * Whether the open model can be locked or unlocked, and doing it: for the File
+ * menu's row and the Mac app's native one. Null when neither offers it.
+ */
+function useLockModel() {
+  const filePath = useModelStore((s) => s.filePath);
+  const managed = usePnlSourceStore((s) => isManaged(s.status));
+  const inCheckout = usePnlSourceStore((s) => isOwnCheckout(s.status));
+  const mode = useEditLockStore((s) => s.mode);
+  const rule = useEditLockStore((s) => s.rule);
+  const unlockedHere = useEditLockStore((s) => s.unlockedHere);
+  const setMode = useEditLockStore((s) => s.setMode);
+  const addNotification = useNotificationStore((s) => s.addNotification);
+
+  if (!filePath || !mode || managed) return null;
+  const locked = mode === "viewOnly";
+  return {
+    rule,
+    unlockedHere,
+    inCheckout,
+    locked,
+    permanent: rule === "protectedPermanently",
+    choose: async () => {
+      const ok = await setMode(locked ? "editable" : "viewOnly");
+      if (!ok) addNotification("error", locked ? "Couldn't unlock this model." : "Couldn't lock this model.");
+    },
+  };
 }
 
 /**
@@ -3287,20 +3420,13 @@ function TidyIoRowsMenuItem({ onDone }: { onDone: () => void }) {
  * sits beside the model in the repo, so it travels with it if committed.
  */
 function LockModelMenuItem({ onDone }: { onDone: () => void }) {
-  const filePath = useModelStore((s) => s.filePath);
-  const managed = usePnlSourceStore((s) => isManaged(s.status));
-  const inCheckout = usePnlSourceStore((s) => isOwnCheckout(s.status));
-  const mode = useEditLockStore((s) => s.mode);
-  const rule = useEditLockStore((s) => s.rule);
-  const unlockedHere = useEditLockStore((s) => s.unlockedHere);
-  const setMode = useEditLockStore((s) => s.setMode);
-  const addNotification = useNotificationStore((s) => s.addNotification);
-
-  if (!filePath || !mode || managed) return null;
+  const lock = useLockModel();
+  if (!lock) return null;
+  const { rule, unlockedHere, inCheckout, locked } = lock;
 
   // #1346: "# PsyNeuView: protected permanently" in the file. No unlock is
   // offered anywhere, so the row says why instead of offering one.
-  if (rule === "protectedPermanently") {
+  if (lock.permanent) {
     return (
       <div
         data-testid="layout-menu-protected-permanently"
@@ -3311,18 +3437,14 @@ function LockModelMenuItem({ onDone }: { onDone: () => void }) {
     );
   }
 
-  const locked = mode === "viewOnly";
-  const choose = async () => {
-    onDone();
-    const ok = await setMode(locked ? "editable" : "viewOnly");
-    if (!ok) addNotification("error", locked ? "Couldn't unlock this model." : "Couldn't lock this model.");
-  };
-
   return (
     <MenuItem
         label={locked ? "Unlock this model" : "Lock this model (view only)"}
         testId="layout-menu-lock-model"
-        onSelect={() => void choose()}
+        onSelect={() => {
+          onDone();
+          void lock.choose();
+        }}
         tip={
           (locked
             ? rule === "protected"
@@ -3635,6 +3757,12 @@ const LAYOUT_PRESETS: { id: LayoutPreset; label: string; title: string }[] = [
   { id: "everything", label: "Everything", title: "Show all panels (code, graph, tabs, palette)" },
 ];
 
+/** A walkthrough's name in the Tutorials menu, with its place in its series. */
+function walkthroughRowTitle(w: Walkthrough): string {
+  const place = w.orientation ?? w.psyneulink;
+  return place !== undefined ? `${place}. ${w.title}` : w.title;
+}
+
 /**
  * Entry point to the guided walkthroughs (#1181).
  *
@@ -3702,6 +3830,25 @@ function WalkthroughMenu() {
     void chooseTutorialStart(id);
     setOpen(false);
   };
+
+  // The Mac app's native Tutorials menu lists the same walkthroughs, under the
+  // same headings (PsyNeuView-MacApp#110).
+  useMacMenuCommand(MAC_MENU_COMMANDS.startWalkthrough, { enabled: true }, (id) => {
+    if (id && getWalkthrough(id)) start(id);
+  });
+  useMacMenuCommand(MAC_MENU_COMMANDS.stopWalkthrough, { enabled: !!activeTourId }, () => stopTour());
+  useEffect(() => {
+    setMacMenuPart({
+      tutorials: visibleMenuGroups(menuGroups(), hideCourse).map((group) => ({
+        title: group.title,
+        entries: group.walkthroughs.map((w) => ({
+          which: w.id,
+          title: walkthroughRowTitle(w),
+          checked: w.id === activeTourId,
+        })),
+      })),
+    });
+  }, [hideCourse, activeTourId]);
 
   return (
     <div ref={ref} style={{ position: "relative", display: "inline-block" }}>
@@ -3840,8 +3987,7 @@ function WalkthroughMenu() {
                   }}
                 >
                   <span>
-                    {w.orientation !== undefined ? `${w.orientation}. ` : w.psyneulink !== undefined ? `${w.psyneulink}. ` : ""}
-                    {w.title}
+                    {walkthroughRowTitle(w)}
                   </span>
                   <span style={{ fontSize: "var(--pnv-fs-10)", color: "var(--pnv-text-faint)", whiteSpace: "nowrap" }}>
                     {w.course ? `${w.course} · ` : ""}
@@ -3929,6 +4075,21 @@ function EditMenu() {
     menu.setOpen(false);
     action();
   };
+  const addComponent = () => {
+    // The Components panel sits beside the graph.
+    if (!graphVisible) setPanelVisibleOrExplain("graph", true);
+    usePaletteStore.getState().setOpen(true);
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() =>
+        document.querySelector<HTMLInputElement>('input[aria-label="Search components"]')?.focus(),
+      ),
+    );
+  };
+  // The Mac app's native Edit menu (PsyNeuView-MacApp#110). Cut, Copy, Paste
+  // and Select All are its own.
+  useMacUndoCommands(undo);
+  useMacMenuCommand(MAC_MENU_COMMANDS.history, { enabled: true }, () => setHistoryOpen(true));
+  useMacMenuCommand(MAC_MENU_COMMANDS.addComponent, { enabled: true }, addComponent);
   return (
     <div ref={menu.ref} style={{ position: "relative", display: "inline-block" }}>
       <button
@@ -3976,16 +4137,7 @@ function EditMenu() {
               label="Add component…"
               testId="edit-menu-add-component"
               tip="Open the Components panel, ready to search for a component to add"
-              onSelect={pick(() => {
-                // The Components panel sits beside the graph.
-                if (!graphVisible) setPanelVisibleOrExplain("graph", true);
-                usePaletteStore.getState().setOpen(true);
-                requestAnimationFrame(() =>
-                  requestAnimationFrame(() =>
-                    document.querySelector<HTMLInputElement>('input[aria-label="Search components"]')?.focus(),
-                  ),
-                );
-              })}
+              onSelect={pick(addComponent)}
             />
           </SubmenuScope>
         </div>
@@ -4037,6 +4189,30 @@ function LayoutMenu() {
     // #608 decision 14: the tick means open; the strip, its folded state, is always there.
     { id: "palette", label: "Components panel (open)", visible: paletteOpen, locked: false, shortcut: keyFor("layout.togglePalette"), onToggle: () => usePaletteStore.getState().toggleOpen() },
   ];
+  const toggleDiagnostics = () => setDiagnosticsOpen(!diagnosticsOpen);
+
+  // The Mac app's native View menu (PsyNeuView-MacApp#110): the same rows. A
+  // panel that can't be hidden stays choosable, and choosing it says why (#213).
+  const macKeys = useMacMenuKeys();
+  const macPanel = (i: number) => ({ enabled: true, checked: panels[i].visible });
+  useMacMenuCommand(MAC_MENU_COMMANDS.toggleGraph, { ...macPanel(0), keys: macKeys("layout.toggleGraph") }, panels[0].onToggle);
+  useMacMenuCommand(MAC_MENU_COMMANDS.toggleCode, { ...macPanel(1), keys: macKeys("layout.toggleCode") }, panels[1].onToggle);
+  useMacMenuCommand(MAC_MENU_COMMANDS.toggleBottom, { ...macPanel(2), keys: macKeys("layout.toggleBottom") }, panels[2].onToggle);
+  useMacMenuCommand(MAC_MENU_COMMANDS.togglePalette, { ...macPanel(3), keys: macKeys("layout.togglePalette") }, panels[3].onToggle);
+  useMacMenuCommand(MAC_MENU_COMMANDS.applyLayout, { enabled: true }, (which) => {
+    const preset = LAYOUT_PRESETS.find((p) => p.id === which);
+    if (preset) applyPreset(preset.id);
+  });
+  useMacMenuCommand(MAC_MENU_COMMANDS.resetPanels, { enabled: true }, () => resetPanelLayout());
+  useMacMenuCommand(MAC_MENU_COMMANDS.fitGraph, { enabled: graphVisible, keys: macKeys("view.fitGraph") }, () => runCommand("graph.fit"));
+  useMacMenuCommand(MAC_MENU_COMMANDS.actualSize, { enabled: graphVisible, keys: macKeys("view.actualSize") }, () => runCommand("graph.actualSize"));
+  const canTidy = useMacTidyState();
+  useMacMenuCommand(MAC_MENU_COMMANDS.tidyIoRows, { enabled: canTidy }, () => canvasTidyHandle()?.tidy());
+  useMacMenuCommand(
+    MAC_MENU_COMMANDS.diagnostics,
+    { enabled: hasDiagnostics, checked: hasDiagnostics && diagnosticsOpen },
+    toggleDiagnostics,
+  );
 
   return (
     <div ref={menu.ref} style={{ position: "relative", display: "inline-block" }}>
@@ -4136,7 +4312,7 @@ function LayoutMenu() {
             disabledReason={hasDiagnostics ? null : "Open a model to see its diagnostics"}
             tip="Open or close the model's diagnostics, in the bar under the toolbar"
             onSelect={() => {
-              setDiagnosticsOpen(!diagnosticsOpen);
+              toggleDiagnostics();
               close();
             }}
           />
