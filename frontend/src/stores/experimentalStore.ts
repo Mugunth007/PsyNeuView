@@ -9,6 +9,7 @@
  */
 import { create } from "zustand";
 import { setAssistantShortcutsShown } from "@/shortcuts/registry";
+import { latestChange } from "@/utils/latestChange";
 import { assistantFetch, pageSecretRefusal } from "@/utils/pageSecret";
 
 export interface AssistantFeature {
@@ -43,6 +44,8 @@ interface ExperimentalState {
 }
 
 let inFlight: Promise<AssistantFeature | null> | null = null;
+// A reply that set off before the switch was used must not undo it (#774).
+const latest = latestChange();
 
 function apply(feature: AssistantFeature | null) {
   setAssistantShortcutsShown(Boolean(feature?.active));
@@ -57,20 +60,24 @@ export const useExperimentalStore = create<ExperimentalState>((set, get) => ({
 
   load: () => {
     if (inFlight) return inFlight;
+    const current = latest.read();
     inFlight = (async () => {
       try {
         const resp = await fetch("/api/settings/experimental");
+        if (!current()) return get().assistant;
         if (!resp.ok) {
           set({ assistant: null });
           apply(null);
           return null;
         }
         const body = (await resp.json()) as { assistant?: AssistantFeature; warning?: string };
+        if (!current()) return get().assistant;
         const assistant = body.assistant ?? null;
         set({ assistant, warning: body.warning ?? "" });
         apply(assistant);
         return assistant;
       } catch {
+        if (!current()) return get().assistant;
         set({ assistant: null });
         apply(null);
         return null;
@@ -103,6 +110,7 @@ async function save(
   on: boolean,
   confirm: boolean,
 ): Promise<void> {
+  const change = latest.change();
   set({ saving: true, error: null });
   try {
     const resp = await assistantFetch("/api/settings/experimental", {
@@ -123,6 +131,7 @@ async function save(
   } catch (e) {
     set({ error: String(e) });
   } finally {
+    change.done();
     set({ saving: false });
   }
 }

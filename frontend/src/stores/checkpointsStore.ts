@@ -15,6 +15,7 @@
 
 import { create } from "zustand";
 import { recordSettingChanged } from "@/utils/activityLog";
+import { latestChange } from "@/utils/latestChange";
 
 export interface CheckpointSettings {
   enabled: boolean;
@@ -145,6 +146,9 @@ async function readJson(resp: Response) {
   return resp.json();
 }
 
+// Opening Settings loads again while the switch works: an old reply must not undo a click (#774).
+const latest = latestChange();
+
 export const useCheckpointsStore = create<CheckpointState>((set, get) => ({
   enabled: false,
   asked: false,
@@ -164,9 +168,12 @@ export const useCheckpointsStore = create<CheckpointState>((set, get) => ({
   revision: 0,
 
   load: async () => {
+    const current = latest.read();
     try {
       const data = await readJson(await fetch("/api/settings/checkpoints"));
-      set({ ...pick(data), available: data.available !== false, folder: data.folder ?? "", loaded: true });
+      // Whether versions are kept here at all, and where, no change here alters.
+      set({ available: data.available !== false, folder: data.folder ?? "" });
+      if (current()) set({ ...pick(data), loaded: true });
     } catch {
       // Unknown means off: the default, and the safe side.
     }
@@ -174,6 +181,7 @@ export const useCheckpointsStore = create<CheckpointState>((set, get) => ({
 
   update: async (patch) => {
     const before = pick(get());
+    const change = latest.change();
     set(patch); // optimistic; put back if the backend refuses
     try {
       const data = await readJson(
@@ -183,13 +191,19 @@ export const useCheckpointsStore = create<CheckpointState>((set, get) => ({
           body: JSON.stringify(patch),
         }),
       );
-      set({ ...pick(data), folder: data.folder ?? get().folder, loaded: true });
+      if (change.isLatest()) set({ ...pick(data), folder: data.folder ?? get().folder, loaded: true });
       for (const [k, v] of Object.entries(patch)) {
         if (k !== "asked") recordSettingChanged(`checkpoints-${k}`, v as boolean | number);
       }
     } catch (e) {
-      set(before);
+      change.done();
+      if (change.isLatest()) {
+        set(before);
+        void get().load(); // a reply set aside meanwhile may have known better
+      }
       throw e;
+    } finally {
+      change.done();
     }
   },
 

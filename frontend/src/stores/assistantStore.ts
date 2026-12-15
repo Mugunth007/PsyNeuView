@@ -14,6 +14,7 @@ import { create } from "zustand";
 import { record } from "@/utils/activityLog";
 import { applyAppEdit } from "@/utils/assistantApply";
 import { contextFor, setProposalState, sha256Hex, withProposal } from "@/utils/assistantProposals";
+import { latestChange } from "@/utils/latestChange";
 import { assistantFetch, pageSecretRefusal } from "@/utils/pageSecret";
 import { useExperimentalStore } from "./experimentalStore";
 import { modelLoadOptions } from "@/utils/showGraphLoadRequest";
@@ -183,6 +184,11 @@ function raisedFrom(body: Record<string, unknown>): string[] {
   return ["a permission"];
 }
 
+// Opening Settings loads again while its controls work: an old reply must not
+// undo a save, or say a key just set isn't (#774).
+const latestSettings = latestChange();
+const latestKey = latestChange();
+
 export const useAssistantStore = create<AssistantState>((set, get) => ({
   available: null,
   settings: DEFAULT_ASSISTANT_SETTINGS,
@@ -217,6 +223,7 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
       set({ available: false, loadError: null });
       return;
     }
+    const settingsCurrent = latestSettings.read();
     try {
       const resp = await assistantFetch("/api/assistant/settings");
       if (resp.status === 403) {
@@ -240,16 +247,26 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
         set({ available: false, loadError: null });
         return;
       }
-      set({ available: true, settings: fromBackend(body), loadError: null });
+      if (!useExperimentalStore.getState().assistant?.active) {
+        // Turned off while this was being asked: it stays gone.
+        set({ available: false, loadError: null });
+        return;
+      }
+      set({ available: true, ...(settingsCurrent() ? { settings: fromBackend(body) } : {}), loadError: null });
       void get().loadSandbox();
+      const keyCurrent = latestKey.read();
       const key = await assistantFetch("/api/assistant/key");
-      if (key.ok) set({ keySet: Boolean(((await readJson(key)) as { set?: boolean }).set) });
+      if (key.ok) {
+        const keySet = Boolean(((await readJson(key)) as { set?: boolean }).set);
+        if (keyCurrent()) set({ keySet });
+      }
     } catch (e) {
       set({ available: false, loadError: String(e) });
     }
   },
 
   save: async (next, confirmRaise = false) => {
+    const change = latestSettings.change();
     set({ saving: true });
     try {
       const body = settingsBody(next);
@@ -285,6 +302,7 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
       set({ loadError: String(e) });
       return false;
     } finally {
+      change.done();
       set({ saving: false });
     }
   },
@@ -298,11 +316,12 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
   cancelRaise: () => set({ pendingRaise: null }),
 
   setKey: async (key) => {
+    const change = latestKey.change();
     const resp = await assistantFetch("/api/assistant/key", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ key }),
-    });
+    }).finally(change.done);
     if (resp.ok) {
       set({ keySet: true });
       record("assistant", "API key set");
@@ -363,7 +382,8 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
   },
 
   clearKey: async () => {
-    const resp = await assistantFetch("/api/assistant/key", { method: "DELETE" });
+    const change = latestKey.change();
+    const resp = await assistantFetch("/api/assistant/key", { method: "DELETE" }).finally(change.done);
     if (resp.ok) {
       set({ keySet: false });
       record("assistant", "API key removed");
