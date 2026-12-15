@@ -10,7 +10,8 @@
  *  - the state the app draws: enabled, ticked, the keys as bound in Settings,
  *    the recent models and the walkthroughs; nothing of the page's behind a
  *    modal dialog;
- *  - New Model never drops unsaved edits without asking;
+ *  - the diary's rows: Start or Stop, whichever applies, and Diary…;
+ *  - New Model never drops unsaved edits without asking, from either menu;
  *  - an app from before this is asked once and left alone.
  *
  * The app's bridge is stubbed, as in mac-react-parity.spec.ts; `send` runs the
@@ -101,7 +102,7 @@ test.describe("the Mac app's native menus (PsyNeuView-MacApp#110)", { tag: "@ci"
   test("with no model open: what can't run is greyed out, the rest can", async ({ page }) => {
     await stubMacApp(page);
     await start(page);
-    for (const c of ["new-model", "open-from-path", "open-catalogs", "import-model", "import-mdf", "import-github", "add-component", "history", "apply-layout", "reset-panels"]) {
+    for (const c of ["new-model", "open-from-path", "open-catalogs", "diary-start", "diary", "import-model", "import-mdf", "import-github", "add-component", "history", "apply-layout", "reset-panels"]) {
       await shows(page, c, { enabled: true });
     }
     for (const c of ["save", "save-copy", "save-version", "versions", "lock-model", "pause-watching", "undo", "redo", "diagnostics", "tidy-io-rows", "open-recent", "stop-walkthrough"]) {
@@ -110,6 +111,7 @@ test.describe("the Mac app's native menus (PsyNeuView-MacApp#110)", { tag: "@ci"
     // Not offered at all: nothing to reset, not in developer mode.
     expect(await item(page, "reset-model")).toBeNull();
     expect(await item(page, "developer-tests")).toBeNull();
+    expect(await item(page, "diary-stop")).toBeNull();
     const s = await state(page);
     expect(s.recent).toEqual([]);
     expect(s.unsaved).toBeNull();
@@ -211,10 +213,55 @@ test.describe("the Mac app's native menus (PsyNeuView-MacApp#110)", { tag: "@ci"
       asked.push(d.message());
       void d.dismiss();
     });
+    const kept = async () => {
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(page.getByTestId("unsaved-dot")).toBeVisible();
+      expect(await code(page)).toContain("# not saved yet");
+    };
     await send(page, "new-model");
     await expect.poll(() => asked).toEqual([expect.stringContaining("unsaved changes")]);
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    expect(await code(page)).toContain("# not saved yet");
+    await kept();
+    // The page's own row asks the same.
+    await page.getByTestId("open-menu").click();
+    await page.getByTestId("open-menu-new-model").click();
+    await expect.poll(() => asked.length).toBe(2);
+    expect(asked[1]).toBe(asked[0]);
+    await kept();
+  });
+
+  test("the diary: Start until a session records, then Stop, and Diary… opens it", async ({ page }) => {
+    await page.request.post("/api/diary/stop");
+    await stubMacApp(page);
+    await start(page);
+    try {
+      await shows(page, "diary-start", { enabled: true });
+      await send(page, "diary-start");
+      const dialog = page.getByTestId("start-diary-dialog");
+      await expect(dialog).toBeVisible();
+      await expect(page.getByTestId("diary-pill"), "nothing records before Start").toHaveCount(0);
+      await page.getByTestId("start-diary-start").click();
+      await expect(page.getByTestId("diary-pill")).toBeVisible();
+      await shows(page, "diary-stop", { enabled: true });
+      expect(await item(page, "diary-start")).toBeNull();
+      // Start chosen from a menu drawn a moment ago does nothing.
+      await send(page, "diary-start");
+      await expect(dialog).toHaveCount(0);
+
+      await send(page, "diary");
+      await expect(page.getByTestId("diary-panel")).toBeVisible();
+      await shows(page, "diary-stop", { enabled: false });
+      await page.getByTestId("diary-panel-close").click();
+
+      await shows(page, "diary-stop", { enabled: true });
+      await send(page, "diary-stop");
+      await expect(page.getByTestId("diary-pill")).toHaveCount(0);
+      await expect(page.getByTestId("diary-panel-state")).toHaveText("Stopped");
+      await page.getByTestId("diary-panel-close").click();
+      await shows(page, "diary-start", { enabled: true });
+      expect(await item(page, "diary-stop")).toBeNull();
+    } finally {
+      await page.request.post("/api/diary/stop");
+    }
   });
 
   test("Undo and Redo: the model's outside a text field, the field's own inside one", async ({ page }) => {

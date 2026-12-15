@@ -5,7 +5,8 @@
  * update, and nothing happened. Now the notice says how far along the
  * download is, the click is remembered, it can be cancelled, and every
  * failure says so with Try again. Before any restart, unsaved changes are
- * asked about.
+ * asked about, a diary note that isn't added stops it, and an export whose
+ * save panel is open is finished first (#616, PsyNeuView-MacApp#135).
  *
  * The app's pnvSettings bridge is stubbed and answers as the app does
  * (Services/UpdateFlow.swift); `progress(page, …)` plays the download. The
@@ -243,26 +244,39 @@ test.describe("An app update downloading (PsyNeuView-MacApp#130)", { tag: "@ci" 
   });
 });
 
+/** A model open with a line typed and not saved. Returns its file. */
+async function openWithUnsavedEdit(page: Page): Promise<string> {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), "pnv-update-")), "update_model.py");
+  writeFileSync(file, readFileSync(fixturePath("two_mech_projection"), "utf8"));
+  // With the app's file bridge its own panel picks the file; without, the page asks.
+  const panel = await page.evaluate((f) => {
+    (window as any).__picks = f;
+    return !!(window as any).webkit.messageHandlers.pnvFile;
+  }, file);
+  await page.getByTestId("open-menu").click();
+  await page.getByTestId("open-menu-open-from-path").click();
+  if (!panel) {
+    const prompt = page.locator('input[placeholder*="/path/to/model.py"]');
+    await prompt.fill(file);
+    await prompt.press("Enter");
+  }
+  await page.getByRole("button", { name: /^Skip$/ }).click({ timeout: 5000 }).catch(() => {});
+  await expect(page.locator(".react-flow__node").first()).toBeVisible({ timeout: 60_000 });
+  expect(await page.evaluate(() => (window as any).__pnvHasUnsavedWork())).toBe(false);
+  await page.locator(".cm-content").click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.insertText("\n# an unsaved note\n");
+  await expect(page.getByTestId("unsaved-dot")).toBeVisible();
+  expect(await page.evaluate(() => (window as any).__pnvHasUnsavedWork())).toBe(true);
+  return file;
+}
+
 mutatingTest.describe("An app update and unsaved changes (PsyNeuView-MacApp#130)", { tag: "@ci" }, () => {
   mutatingTest("the remembered restart asks first; Cancel keeps the work and the update", async ({ page }) => {
     mutatingTest.setTimeout(180_000);
     await stubMacApp(page);
     await openApp(page);
-    const file = path.join(mkdtempSync(path.join(tmpdir(), "pnv-update-")), "update_model.py");
-    writeFileSync(file, readFileSync(fixturePath("two_mech_projection"), "utf8"));
-    await page.getByTestId("open-menu").click();
-    await page.getByTestId("open-menu-open-from-path").click();
-    const prompt = page.locator('input[placeholder*="/path/to/model.py"]');
-    await prompt.fill(file);
-    await prompt.press("Enter");
-    await page.getByRole("button", { name: /^Skip$/ }).click({ timeout: 5000 }).catch(() => {});
-    await expect(page.locator(".react-flow__node").first()).toBeVisible({ timeout: 60_000 });
-    expect(await page.evaluate(() => (window as any).__pnvHasUnsavedWork())).toBe(false);
-    await page.locator(".cm-content").click();
-    await page.keyboard.press("ControlOrMeta+End");
-    await page.keyboard.insertText("\n# an unsaved note\n");
-    await expect(page.getByTestId("unsaved-dot")).toBeVisible();
-    expect(await page.evaluate(() => (window as any).__pnvHasUnsavedWork())).toBe(true);
+    await openWithUnsavedEdit(page);
 
     await progress(page, downloading());
     await page.getByTestId("app-update-restartWhenReady").click();
@@ -279,5 +293,110 @@ mutatingTest.describe("An app update and unsaved changes (PsyNeuView-MacApp#130)
     await page.getByTestId("app-update-restart").click();
     await dialog.getByTestId("restart-psyneuview-dont-save").click();
     await expect.poll(() => ops(page)).toContain("installAndRelaunch");
+  });
+
+  mutatingTest("with a diary recording: the Save is in the diary, and recording carries on after the restart", async ({ page }) => {
+    mutatingTest.setTimeout(180_000);
+    const { id } = (await (await page.request.post("/api/diary/start", { data: { title: "Update" } })).json()).active;
+    const kinds = async () =>
+      (await (await page.request.get(`/api/diary/session?id=${id}`)).json()).records.map((r: { kind: string }) => r.kind);
+    try {
+      await stubMacApp(page);
+      await openApp(page);
+      const file = await openWithUnsavedEdit(page);
+      // A slow trip to the diary: the restart has to wait for the Save's entry.
+      let arrived = false;
+      await page.route("**/api/diary/entries", async (route) => {
+        const save = route.request().postDataJSON().kind === "save";
+        if (save) await new Promise((r) => setTimeout(r, 700));
+        await route.continue();
+        if (save) arrived = true;
+      });
+      await page.exposeFunction("__diaryArrived", () => arrived);
+      await page.evaluate(() => {
+        const bridge = (window as any).webkit.messageHandlers.pnvSettings;
+        const post = bridge.postMessage;
+        bridge.postMessage = async (body: any) => {
+          if (body.op === "installAndRelaunch") (window as any).__arrivedFirst = await (window as any).__diaryArrived();
+          return post(body);
+        };
+      });
+
+      // A note typed and not added stops the restart, and says so.
+      await page.getByTestId("diary-pill").getByRole("button").first().click();
+      await page.getByTestId("diary-note-text").fill("half a thought");
+      await ready(page);
+      await page.evaluate(() => {
+        (window as any).__pnvMenuRequests = { "pnv:restart-to-update": true };
+        window.dispatchEvent(new CustomEvent("pnv:restart-to-update"));
+      });
+      await expect(page.getByTestId("notification-stack")).toContainText("Your diary note isn't added yet.");
+      await expect(page.getByTestId("restart-psyneuview")).toHaveCount(0);
+      expect(await ops(page)).not.toContain("installAndRelaunch");
+      await page.getByTestId("diary-note-add").click();
+      await expect(page.getByTestId("diary-note-text")).toHaveValue("");
+      await page.getByTestId("diary-panel-close").click();
+
+      await page.getByTestId("app-update-restart").click();
+      await page.getByTestId("restart-psyneuview-save").click();
+      await expect.poll(() => ops(page)).toContain("installAndRelaunch");
+      expect(await page.evaluate(() => (window as any).__arrivedFirst), "the diary has the Save before the app restarts").toBe(true);
+      expect(readFileSync(file, "utf8")).toContain("# an unsaved note");
+      expect(await kinds()).toEqual(expect.arrayContaining(["open", "note", "save"]));
+
+      // The new version's page: still the same session, still recording.
+      await page.reload();
+      await expect(page.getByTestId("diary-pill")).toBeVisible({ timeout: 30_000 });
+      expect((await (await page.request.get("/api/diary")).json()).active).toMatchObject({ id, paused: false });
+    } finally {
+      await page.request.post("/api/diary/stop");
+    }
+  });
+
+  mutatingTest("an export still asking where to save is finished first, and leaves everything as it was", async ({ page }) => {
+    mutatingTest.setTimeout(180_000);
+    await page.request.post("/api/diary/start", { data: { title: "Exporting" } });
+    try {
+      await stubMacApp(page);
+      // The app's save panel, open until the test answers it.
+      await page.addInitScript(() => {
+        const w = window as any;
+        HTMLAnchorElement.prototype.click = function () {
+          w.__exported = this.download;
+        };
+        const answer = new Promise((resolve) => (w.__savePanel = resolve));
+        w.webkit.messageHandlers.pnvFile = { postMessage: async (body: any) =>
+          body.op === "export" ? { ready: true } : body.op === "exportResult" ? answer : { path: w.__picks } };
+      });
+      await openApp(page);
+      const file = await openWithUnsavedEdit(page);
+      const before = await page.locator(".cm-content").innerText();
+      await page.getByTestId("diary-pill").getByRole("button").first().click();
+      await page.getByTestId("diary-panel-export").click();
+      await expect.poll(() => page.evaluate(() => (window as any).__exported)).toMatch(/^diary-.*\.md$/);
+      await ready(page);
+      await page.evaluate(() => {
+        (window as any).__pnvMenuRequests = { "pnv:restart-to-update": true };
+        window.dispatchEvent(new CustomEvent("pnv:restart-to-update"));
+      });
+      await page.waitForTimeout(500);
+      await expect(page.getByTestId("restart-psyneuview"), "the question waits for the panel").toHaveCount(0);
+      expect(await ops(page)).not.toContain("installAndRelaunch");
+
+      await page.evaluate(() => (window as any).__savePanel({ saved: true, name: "diary.md", folder: "~/Documents", path: "/d/diary.md" }));
+      await expect(page.getByTestId("notification-stack")).toContainText("Saved diary.md in ~/Documents.");
+      // Then the question about the model; nothing the export touched changed.
+      await page.getByTestId("restart-psyneuview-cancel").click();
+      await page.getByTestId("diary-panel-close").click();
+      await expect(page.getByTestId("unsaved-dot")).toBeVisible();
+      await expect(page.getByTestId("model-name")).toContainText("update_model");
+      expect(await page.locator(".cm-content").innerText()).toBe(before);
+      expect(readFileSync(file, "utf8")).not.toContain("# an unsaved note");
+      await expect(page.getByTestId("diary-pill")).toBeVisible();
+      expect((await (await page.request.get("/api/diary")).json()).active).toMatchObject({ title: "Exporting", paused: false });
+      expect(await ops(page)).not.toContain("installAndRelaunch");
+    } finally {
+      await page.request.post("/api/diary/stop");
+    }
   });
 });
