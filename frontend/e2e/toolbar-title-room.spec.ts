@@ -16,6 +16,10 @@
 import { mkdirSync } from "fs";
 import type { Page } from "@playwright/test";
 import { mutatingTest as test, expect } from "./test-base";
+import { showModelTags } from "./modelTags";
+
+// The tags are off by default (#599): this spec is about them.
+test.beforeEach(async ({ page }) => showModelTags(page));
 
 const MODELS = [
   { file: "Botvinick_conflict_monitoring_model.py", title: "Conflict Monitoring — Stroop (Botvinick et al. 2001)" },

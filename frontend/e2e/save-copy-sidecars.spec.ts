@@ -16,6 +16,10 @@ import { copyFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync } fr
 import { tmpdir } from "os";
 import path from "path";
 import { fixturePath } from "./fixtures";
+import { showModelTags } from "./modelTags";
+
+// The tags are off by default (#599): this spec is about them.
+test.beforeEach(async ({ page }) => showModelTags(page));
 
 const STEM = "two_mech_projection";
 const POSITIONS = { sender_mech: { x: 40, y: 60 }, receiver_mech: { x: 420, y: 60 } };

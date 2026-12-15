@@ -17,6 +17,10 @@ import type { Page } from "@playwright/test";
 import { readOnlyTest as test, expect } from "./test-base";
 import path from "path";
 import { checkoutTree, declareInstall, openModelFromPath } from "./pnl-install";
+import { showModelTags } from "./modelTags";
+
+// The tags are off by default (#599): this spec is about them.
+test.beforeEach(async ({ page }) => showModelTags(page));
 
 const badge = (page: Page) => page.getByTestId("pnl-source-badge");
 const note = (page: Page) => page.getByTestId("pnl-read-only-note");

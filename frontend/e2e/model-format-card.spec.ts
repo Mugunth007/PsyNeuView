@@ -14,6 +14,10 @@
 import { mkdirSync } from "fs";
 import type { Page } from "@playwright/test";
 import { mutatingTest as test, expect } from "./test-base";
+import { showModelTags } from "./modelTags";
+
+// The tags are off by default (#599): this spec is about them.
+test.beforeEach(async ({ page }) => showModelTags(page));
 
 const SCRIPT = "Conflict Monitoring — Stroop (Botvinick et al. 2001)";
 const STANDARD = "Stroop — Basic";
@@ -38,7 +42,7 @@ test.describe("the file's format, in plain words (#523)", { tag: "@ci" }, () => 
     await expect(tag).toHaveAccessibleName("Python script · not standard format");
     await tag.click();
     await expect(page.getByTestId("format-note")).toContainText("not in PsyNeuView's standard format");
-    await expect(page.getByTestId("format-note").getByTestId("model-card-convert")).toBeVisible();
+    await expect(page.getByTestId("format-note-convert")).toBeVisible();
     await page.getByTestId("format-note").getByRole("button", { name: "Close" }).click();
     await expect(page.getByTestId("format-note")).toHaveCount(0);
 

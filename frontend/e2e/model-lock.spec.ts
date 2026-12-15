@@ -29,6 +29,11 @@ import { mutatingTest, readOnlyTest, expect, canvasNode, closePalette, fitGraph 
 import { existsSync, readFileSync } from "fs";
 import path from "path";
 import { checkoutTree, declareInstall, openModelFromPath } from "./pnl-install";
+import { showModelTags } from "./modelTags";
+
+// The tags are off by default (#599): this spec is about them.
+mutatingTest.beforeEach(async ({ page }) => showModelTags(page));
+readOnlyTest.beforeEach(async ({ page }) => showModelTags(page));
 
 const LABEL = "Stroop — Basic";
 
