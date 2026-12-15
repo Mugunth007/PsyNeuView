@@ -7,7 +7,7 @@
  *  - **Layout ▸ Lock this model (view only)** locks it: a "view only" tag
  *    appears in the toolbar, the graph and the inspector refuse edits (the
  *    backend refuses, not just the UI), the code editor is read only with a
- *    banner saying why and a save from it is refused too (#1320), and the
+ *    box saying why when you try to type (#767), and a save from it is refused too (#1320), and the
  *    lock is written to the model's layout file so it travels with the model.
  *    Layout-only changes (moving nodes) stay allowed.
  *  - Clicking the "view only" tag unlocks it, and edits work again.
@@ -30,6 +30,7 @@ import { existsSync, readFileSync } from "fs";
 import path from "path";
 import { checkoutTree, declareInstall, openModelFromPath } from "./pnl-install";
 import { showModelTags } from "./modelTags";
+import { readOnlyBox, tryToType } from "./readOnlyBox";
 
 // The tags are off by default (#599): this spec is about them.
 mutatingTest.beforeEach(async ({ page }) => showModelTags(page));
@@ -42,7 +43,6 @@ const lockMenuItem = (page: Page) => page.getByTestId("layout-menu-lock-model");
 // Lock this model is in the File menu (#712; the Layout menu before).
 const fileButton = (page: Page) => page.getByTestId("open-menu");
 const editor = (page: Page) => page.locator(".cm-content");
-const viewOnlyBanner = (page: Page) => page.getByTestId("view-only-banner");
 
 async function shot(page: Page, name: string) {
   const dir = process.env.SHOTS_DIR;
@@ -136,13 +136,13 @@ mutatingTest("no tag when unlocked; lock from the Layout menu, unlock from the t
   expect((await refused.json()).reason).toBe("model_view_only");
   expect(readFileSync(workingCopy, "utf8")).toBe(before);
 
-  // The code editor is read only too (#1320), says why at the top of the
-  // file, and a save from it is refused by the backend with the same answer.
+  // The code editor is read only too (#1320), says why when you try to type
+  // (#767), and a save from it is refused by the backend with the same answer.
   await expect(editor(page)).toHaveAttribute("aria-readonly", "true");
-  await expect(viewOnlyBanner(page)).toBeVisible();
-  await expect(viewOnlyBanner(page)).toContainText("This model is view only");
-  await expect(viewOnlyBanner(page)).toContainText("File ▸ Unlock this model");
-  await shot(page, "01-locked-editor-readonly-banner");
+  await tryToType(page);
+  await expect(readOnlyBox(page)).toContainText("It is locked");
+  await expect(readOnlyBox(page).getByRole("button", { name: "Unlock this model" })).toBeVisible();
+  await shot(page, "01-locked-editor-readonly-box");
   const saveRefused = await page.request.post("/api/model/save-source", {
     data: { file_path: workingCopy, source: `${before}\n# typed while locked\n`, base_source: before },
   });
@@ -166,8 +166,8 @@ mutatingTest("no tag when unlocked; lock from the Layout menu, unlock from the t
   await expect(lockTag(page)).toHaveCount(0);
   expect(JSON.parse(readFileSync(layoutFile!, "utf8")).editLock).toBeUndefined();
 
-  // Unlocked: the editor is editable again and the banner is gone (#1320).
-  await expect(viewOnlyBanner(page)).toHaveCount(0);
+  // Unlocked: the editor is editable again and the box is gone (#1320).
+  await expect(readOnlyBox(page)).toHaveCount(0);
   await expect(editor(page)).not.toHaveAttribute("aria-readonly", "true");
   await shot(page, "02-unlocked-editable");
 
@@ -199,7 +199,7 @@ readOnlyTest("the lock items are hidden for a protected PsyNeuLink file (#1309)"
 
     // The location rule speaks; the lock stays out of it.
     await expect(page.getByTestId("pnl-source-badge")).toHaveText("PsyNeuLink from GitHub · read only");
-    await expect(page.getByTestId("pnl-protected-banner")).toBeVisible();
+    await tryToType(page);
     await expect(lockTag(page)).toHaveCount(0);
     await docsShot(page, "managed-read-only", 190);
     await fileButton(page).click();
@@ -218,8 +218,8 @@ readOnlyTest("the lock items are hidden for a protected PsyNeuLink file (#1309)"
     await expect(page.getByTestId("pnl-source-badge")).toHaveText("PsyNeuLink from GitHub · read only");
     await expect(lockTag(page)).toHaveCount(0);
     // ...and the editor's reason is the protected-file one, not the lock's.
-    await expect(page.getByTestId("pnl-protected-banner")).toBeVisible();
-    await expect(viewOnlyBanner(page)).toHaveCount(0);
+    await tryToType(page);
+    await expect(readOnlyBox(page)).toHaveAttribute("data-reason", "managed");
   } finally {
     // The lock written above lives in the layout file for this source and
     // path, which is kept outside the install and shared by every copy of
@@ -242,7 +242,7 @@ readOnlyTest("your own checkout: the editing badge, and protecting it (#1305, fo
     await docsShot(page, "own-checkout-editing");
     await badge.click();
     await expect(badge).toHaveText("your PsyNeuLink checkout · protected");
-    await expect(page.getByTestId("pnl-protected-banner")).toBeVisible();
+    await tryToType(page);
     await docsShot(page, "own-checkout-protected", 190);
     await badge.click();
     await expect(badge).toHaveText("your PsyNeuLink checkout · editing");

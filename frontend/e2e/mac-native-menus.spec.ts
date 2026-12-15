@@ -393,6 +393,36 @@ test.describe("the Mac app's native menus (PsyNeuView-MacApp#110)", { tag: "@ci"
     await shows(page, "tidy-io-rows", { enabled: false });
   });
 
+  test("Tidy Inputs and Outputs follows every drag, not only the first (#767)", async ({ page }) => {
+    const model = scratchModel();
+    await stubMacApp(page, { picks: model });
+    await start(page, model);
+    await page.getByRole("button", { name: /^Layout: Auto$/ }).click();
+    await expect(page.getByRole("button", { name: /^Layout: Custom$/ })).toBeVisible();
+    const middle = async (name: string) => {
+      const b = (await canvasNode(page, name).boundingBox())!;
+      return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    };
+    const drag = async (dx: number, toY: number) => {
+      const from = await middle("sender_mech");
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(from.x + dx / 2, (from.y + toY) / 2, { steps: 6 });
+      await page.mouse.move(from.x + dx, toY, { steps: 8 });
+      await page.mouse.up();
+    };
+    const low = (await middle("sender_mech")).y;
+    const high = (await middle("receiver_mech")).y - 60;
+    // Above the output and back again, twice: none of these is a step of its
+    // own in History, which is what the item used to go by.
+    for (let i = 0; i < 2; i++) {
+      await drag(150, high);
+      await shows(page, "tidy-io-rows", { enabled: true });
+      await drag(-150, low);
+      await shows(page, "tidy-io-rows", { enabled: false });
+    }
+  });
+
   test("Reset This Demo Model: offered once the demo is changed, and puts it back", async ({ page }) => {
     await stubMacApp(page);
     await start(page);

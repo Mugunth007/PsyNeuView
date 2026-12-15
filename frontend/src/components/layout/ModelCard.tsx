@@ -20,11 +20,9 @@ import { DialogHeader } from "@/components/common/dialog/DialogHeader";
 import { useDismiss } from "@/components/common/dialog/useDismiss";
 import { openSettings } from "@/components/common/settings/sections";
 import { Z_MENU } from "@/constants/zLayers";
-import { useModelAccess } from "@/hooks/useModelAccess";
-import { useEditLockStore } from "@/stores/editLockStore";
+import { useAllowEditing, useModelAccess } from "@/hooks/useModelAccess";
 import { useModelStore } from "@/stores/modelStore";
 import { useNotificationStore } from "@/stores/notificationStore";
-import { usePnlSourceStore } from "@/stores/pnlSourceStore";
 import type { ModelAccess } from "@/utils/modelAccess";
 import { FORMAT_EXPLANATION, FORMAT_NAME, convertNote, modelFormat } from "@/utils/modelFormat";
 import { SOURCE_DESCRIPTION, abbreviateHome, type ModelIdentity } from "@/utils/modelTitle";
@@ -118,21 +116,8 @@ export function editWords(
 
 function EditRow({ identity, bundle, done }: { identity: ModelIdentity; bundle: boolean; done: () => void }) {
   const access = useModelAccess();
-  const setMode = useEditLockStore((s) => s.setMode);
-  const setProtected = usePnlSourceStore((s) => s.setProtected);
-  const addNotification = useNotificationStore((s) => s.addNotification);
+  const { unlock, allowCheckoutEdits } = useAllowEditing();
   const { answer, reason } = editWords(access, { workingCopy: identity.workingCopy, bundle });
-
-  const unlock = async () => {
-    if (!(await setMode("editable"))) addNotification("error", "Couldn't unlock this model.");
-    done();
-  };
-  const allowCheckout = async (allow: boolean) => {
-    if (!(await setProtected(!allow))) {
-      addNotification("error", "Couldn't change whether your PsyNeuLink checkout can be edited.");
-    }
-    done();
-  };
 
   const canUnlock = access.reason === "lock" || access.reason === "protected";
   const needsCopy = access.reason === "managed" || access.reason === "permanent";
@@ -143,7 +128,7 @@ function EditRow({ identity, bundle, done }: { identity: ModelIdentity; bundle: 
       {(canUnlock || needsCopy || (access.inCheckout && access.known)) && (
         <Actions>
           {canUnlock && (
-            <Button kind="secondary" size="slim" data-testid="model-card-unlock" onClick={() => void unlock()}>
+            <Button kind="secondary" size="slim" data-testid="model-card-unlock" onClick={() => void unlock().then(done)}>
               Unlock this model
             </Button>
           )}
@@ -153,7 +138,7 @@ function EditRow({ identity, bundle, done }: { identity: ModelIdentity; bundle: 
               kind="secondary"
               size="slim"
               data-testid="model-card-checkout-edits"
-              onClick={() => void allowCheckout(access.reason === "checkout")}
+              onClick={() => void allowCheckoutEdits(access.reason === "checkout").then(done)}
               data-tip="For every file in the checkout. PsyNeuView remembers it per checkout."
             >
               {access.reason === "checkout" ? "Allow edits to this checkout" : "Turn off edits to this checkout"}

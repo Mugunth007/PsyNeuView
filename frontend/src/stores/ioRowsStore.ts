@@ -98,11 +98,27 @@ let canvasTidy: CanvasTidy | null = null;
 
 export function registerCanvasTidy(handle: CanvasTidy): () => void {
   canvasTidy = handle;
+  canvasNodesChanged();
   return () => {
-    if (canvasTidy === handle) canvasTidy = null;
+    if (canvasTidy !== handle) return;
+    canvasTidy = null;
+    canvasNodesChanged();
   };
 }
 
 export function canvasTidyHandle(): CanvasTidy | null {
   return canvasTidy;
+}
+
+const nodeListeners = new Set<() => void>();
+
+/** The canvas says its nodes changed: dragged, nudged by a key, laid out, or gone. */
+export function canvasNodesChanged(): void {
+  for (const listener of nodeListeners) listener();
+}
+
+/** Called at each of those, many times in a drag. Returns the unsubscribe. */
+export function onCanvasNodesChanged(listener: () => void): () => void {
+  nodeListeners.add(listener);
+  return () => void nodeListeners.delete(listener);
 }

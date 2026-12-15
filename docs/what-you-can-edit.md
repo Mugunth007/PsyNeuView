@@ -135,7 +135,7 @@ of the file, and Save is refused for any file in that checkout. The same card
 then offers **Allow edits to this checkout**. PsyNeuView remembers this per
 checkout. With the tags shown, a click on the checkout's tag does the same.
 
-![The same model after protecting the checkout: the tag reads "protected" and the editor explains at the top of the file](assets/what-you-can-edit/own-checkout-protected.png)
+![The same model after protecting the checkout: the tag reads "protected" and the editor says why](assets/what-you-can-edit/own-checkout-protected.png)
 
 This is all or nothing for the checkout. To keep **one model** from
 changing while the rest of the checkout stays editable, lock that model
@@ -150,7 +150,7 @@ order:
 
 Either way the line under the model's name says **read only**, and the model
 card says which rule applies and has the button that undoes it. When both do,
-the card names the checkout's first, and it and the editor's banner say the
+the card names the checkout's first, and it and the editor's box say the
 model is locked too, since allowing edits to the checkout leaves that model
 locked until you unlock it as well.
 
@@ -163,14 +163,15 @@ Their files are **read only**:
 - the line under the model's name says **read only**; click the name for why,
   with a **Save a copy as…** button, so the reason and the way out are there
   even with the code editor closed;
-- the editor is read only and says why at the top of the file, with a button
-  to Settings ▸ Developer;
+- the editor is read only. Try to type, paste, cut or delete, and
+  [a box over the code says why](#when-you-try-to-type-in-a-read-only-file),
+  with **Save a copy as…** and a link to Settings ▸ Developer;
 - typing changes nothing, so Save stays greyed out — and if a write is
   attempted some other way, PsyNeuView refuses it;
 - opening such a file never rewrites it either (PsyNeuView skips the import
   tidy-up it does on your own files).
 
-![A Library model from a managed PsyNeuLink: the tag reads "PsyNeuLink from GitHub · read only", the editor is read only with the reason at the top, and Save is greyed out](assets/what-you-can-edit/managed-read-only.png)
+![A Library model from a managed PsyNeuLink: the tag reads "PsyNeuLink from GitHub · read only", the editor is read only and says why, and Save is greyed out](assets/what-you-can-edit/managed-read-only.png)
 
 **Why.** PsyNeuView promises that a managed PsyNeuLink is identical to its
 source — the branch or the release it came from. An edit would quietly break
@@ -244,10 +245,9 @@ colleague's file you opened to read. For that, a model can be **locked**.
 - **What it does:** while locked, nothing in PsyNeuView changes the model.
   The graph and the inspector can't — no adding, deleting or connecting
   nodes, no parameter or function edits, no renames, no port or condition
-  changes — and neither can the **code editor**: it goes read only and says
-  why at the top of the file (*"This model is view only. Click the 'view
-  only' tag or use File ▸ Unlock this model to edit it."*), with an
-  **Unlock this model** button beside it. PsyNeuView refuses a write from any
+  changes — and neither can the **code editor**: it goes read only, and
+  [says why if you try to type](#when-you-try-to-type-in-a-read-only-file),
+  with an **Unlock this model** button. PsyNeuView refuses a write from any
   of them and says so; it is not just a hidden button.
 - **What it leaves alone:** moving nodes around, zooming and choosing a
   layout variant are still fine, since those are layout, not the model, and
@@ -308,7 +308,7 @@ There are two levels:
 - **`# PsyNeuView: protected`** — the model opens **read only**, as a locked
   one does: the graph, the inspector and the code editor can't change it, and
   PsyNeuView refuses a write from any of them. The line under the model's
-  name says **read only**, and the editor says why at the top of the file. The
+  name says **read only**, and the editor says why if you try to type. The
   usual unlock works — click the model's name and choose **Unlock this
   model**, or **File ▸ Unlock this model**, or the editor's **Unlock this
   model** — and PsyNeuView **remembers the unlock for
@@ -318,7 +318,7 @@ There are two levels:
   the unlock, and the file's own rule is back.
 - **`# PsyNeuView: protected permanently`** — read only, and PsyNeuView
   **offers no unlock** anywhere. The line under the model's name says
-  **read only**, the model card and the editor's banner say why and offer **Save a
+  **read only**, the model card and the editor's box say why and offer **Save a
   copy as…**, and the File menu says *Protected permanently by a line in its
   file* where the lock would be. The only way to change it is to **remove the
   line outside PsyNeuView** — in another editor, or with git. When the
@@ -356,6 +356,25 @@ does any comment.
 PsyNeuLink's own repository is a separate conversation with PsyNeuLink's
 maintainers; PsyNeuView doesn't add them.
 
+### When you try to type in a read-only file
+
+Whatever the reason, the line under the model's name says **read only** all
+the time. The code editor stays out of the way until you try to change the
+text: typing, pasting, cutting or deleting brings up a box over the code that
+says why the model is read only, with the button that helps:
+
+| Why it is read only | The button |
+|---|---|
+| it is locked, or its file says `# PsyNeuView: protected` | **Unlock this model** |
+| edits to your PsyNeuLink checkout are turned off | **Allow edits to this checkout** |
+| its file says `# PsyNeuView: protected permanently` | **Save a copy as…** |
+| PsyNeuView manages the PsyNeuLink it is part of | **Save a copy as…** |
+
+The box lies over the code, so no line moves, and it keeps off the line you
+were on. Its × or Escape closes it; the next try brings it back. Screen
+readers read it out, and Tab goes from the code to its buttons. Moving around,
+selecting, copying and finding text never bring it up.
+
 ### The order of the rules
 
 Several rules can make a model read only. PsyNeuView checks them in this
@@ -372,7 +391,7 @@ toolbar and the editor show the first that applies:
 
 So in your own editable checkout a file can be protected by its line while
 its neighbors stay editable, and in a checkout with edits turned off the
-checkout's rule comes first: the model card, and the editor's banner, say when the model's file
+checkout's rule comes first: the model card, and the editor's box, say when the model's file
 protects it too, so allowing edits to the checkout and still finding the
 model read only isn't a surprise. Unlocking clears both rules of step 3 at
 once.

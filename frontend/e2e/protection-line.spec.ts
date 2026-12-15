@@ -4,14 +4,14 @@
  * The promise:
  *
  *  - `# PsyNeuView: protected` near the top: the model opens read only, like
- *    a locked model — a "view only · protected" tag, the editor's banner, a
+ *    a locked model — a "view only · protected" tag, the editor's box, a
  *    refused save. Clicking the tag unlocks it; the unlock is remembered for
  *    that file on this computer, so reopening it finds it editable, and the
  *    line stays in the file.
  *  - `# PsyNeuView: protected permanently`: read only with no unlock anywhere
- *    — a plain "protected permanently" label, no Unlock in the banner, a
+ *    — a plain "protected permanently" label, no Unlock in the box, a
  *    Layout menu row that says why instead of offering one. A save is
- *    refused. The banner's way out is Save a copy as…, and the copy starts
+ *    refused. The box's way out is Save a copy as…, and the copy starts
  *    unprotected (the line stays with the original).
  *  - Removing the line outside PsyNeuView makes the model editable as soon
  *    as the change on disk arrives.
@@ -28,12 +28,12 @@ import path from "path";
 import { fixturePath } from "./fixtures";
 import { openModelFromPath } from "./pnl-install";
 import { showModelTags } from "./modelTags";
+import { readOnlyBox, tryToType } from "./readOnlyBox";
 
 // The tags are off by default (#599): this spec is about them.
 test.beforeEach(async ({ page }) => showModelTags(page));
 
 const tag = (page: Page) => page.getByTestId("edit-mode-badge");
-const banner = (page: Page) => page.getByTestId("view-only-banner");
 const editor = (page: Page) => page.locator(".cm-content");
 // Lock this model is in the File menu (#712; the Layout menu before).
 const fileButton = (page: Page) => page.getByTestId("open-menu");
@@ -80,11 +80,11 @@ test("a protected file opens read only, unlocks from the tag, and stays unlocked
   // Read only, and the tag says which rule.
   await expect(tag(page)).toHaveText("view only · protected");
   await expect(tag(page)).toHaveAttribute("data-tip", /# PsyNeuView: protected.*Click to unlock/);
-  await expect(banner(page)).toHaveAttribute("data-rule", "protected");
-  await expect(banner(page)).toContainText("# PsyNeuView: protected");
-  await expect(page.getByTestId("view-only-banner-unlock")).toBeVisible();
-  await expect(editor(page)).toHaveAttribute("aria-readonly", "true");
-  await shot(page, "01-protected-tag-and-banner");
+  await tryToType(page);
+  await expect(readOnlyBox(page)).toHaveAttribute("data-reason", "protected");
+  await expect(readOnlyBox(page)).toContainText("# PsyNeuView: protected");
+  await expect(page.getByTestId("read-only-box-unlock")).toBeVisible();
+  await shot(page, "01-protected-tag-and-box");
   const refused = await save(page, model);
   expect(refused.status()).toBe(409);
   expect((await refused.json()).reason).toBe("model_protected");
@@ -93,7 +93,7 @@ test("a protected file opens read only, unlocks from the tag, and stays unlocked
   // The usual unlock: click the tag.
   await tag(page).click();
   await expect(tag(page)).toHaveCount(0);
-  await expect(banner(page)).toHaveCount(0);
+  await expect(readOnlyBox(page)).toHaveCount(0);
   await expect(editor(page)).not.toHaveAttribute("aria-readonly", "true");
   await shot(page, "02-protected-after-unlocking");
   expect(readFileSync(model, "utf8")).toBe(original); // the line stays
@@ -119,16 +119,16 @@ test("a permanently protected file offers no unlock, refuses a save, and becomes
   const original = readFileSync(model, "utf8");
   await open(page, model);
 
-  // A label, not a button; no unlock in the banner.
+  // A label, not a button; no unlock in the box.
   await expect(tag(page)).toHaveText("protected permanently");
   expect(await tag(page).evaluate((el) => el.tagName)).toBe("SPAN");
   await expect(tag(page)).toHaveAttribute("data-tip", /no unlock here.*Save a copy as/);
-  await expect(banner(page)).toHaveAttribute("data-rule", "protectedPermanently");
-  await expect(banner(page)).toContainText("offers no unlock");
-  await expect(page.getByTestId("view-only-banner-unlock")).toHaveCount(0);
-  await expect(page.getByTestId("view-only-banner-save-copy")).toBeVisible();
-  await expect(editor(page)).toHaveAttribute("aria-readonly", "true");
-  await shot(page, "03-permanent-tag-and-banner");
+  await tryToType(page);
+  await expect(readOnlyBox(page)).toHaveAttribute("data-reason", "permanent");
+  await expect(readOnlyBox(page)).toContainText("can't be unlocked here");
+  await expect(page.getByTestId("read-only-box-unlock")).toHaveCount(0);
+  await expect(page.getByTestId("read-only-box-save-copy")).toBeVisible();
+  await shot(page, "03-permanent-tag-and-box");
 
   // The Layout menu says why instead of offering an unlock.
   await fileButton(page).click();
@@ -148,7 +148,7 @@ test("a permanently protected file offers no unlock, refuses a save, and becomes
   // Removing the line outside PsyNeuView is the way to change it.
   writeFileSync(model, original.replace("# PsyNeuView: protected permanently\n", ""));
   await expect(tag(page)).toHaveCount(0, { timeout: 20_000 });
-  await expect(banner(page)).toHaveCount(0);
+  await expect(readOnlyBox(page)).toHaveCount(0);
   await expect(editor(page)).not.toHaveAttribute("aria-readonly", "true");
   const saved = await save(page, model);
   expect(saved.status(), await saved.text()).toBe(200);
@@ -161,8 +161,9 @@ test("Save a copy as… from a permanently protected file: the copy starts unpro
   await open(page, model);
   await expect(tag(page)).toHaveText("protected permanently");
 
-  // The banner's button opens the dialog, which says what the copy gets.
-  await page.getByTestId("view-only-banner-save-copy").click();
+  // The box's button opens the dialog, which says what the copy gets.
+  await tryToType(page);
+  await page.getByTestId("read-only-box-save-copy").click();
   const dialog = page.getByTestId("save-copy-dialog");
   await expect(dialog).toBeVisible();
   await expect(page.getByTestId("save-copy-unprotected-note")).toContainText("The copy starts unprotected");
@@ -179,7 +180,7 @@ test("Save a copy as… from a permanently protected file: the copy starts unpro
   // The copy is the open file, without the line, and editable.
   expect(readFileSync(copy, "utf8")).not.toMatch(/PsyNeuView:\s*protected/i);
   await expect(tag(page)).toHaveCount(0, { timeout: 15_000 });
-  await expect(banner(page)).toHaveCount(0);
+  await expect(readOnlyBox(page)).toHaveCount(0);
   await expect(editor(page)).not.toHaveAttribute("aria-readonly", "true");
   // The original keeps its line.
   expect(readFileSync(model, "utf8")).toBe(original);
