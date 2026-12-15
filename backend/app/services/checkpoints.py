@@ -28,7 +28,8 @@ assistant's changes, a reset to the original, and the rest.
 **How many are kept** (Time Machine's rules, all settings): everything from
 the last hour, one per hour for a day, one per day for 30 days, and at most
 100 MB per model, the oldest going first. Named versions are never pruned,
-and neither is the newest checkpoint, so a model always keeps its last one.
+nor one a diary session links to (#616), and neither is the newest
+checkpoint, so a model always keeps its last one.
 Pruning runs after a checkpoint is added, on a background thread, one model
 at a time.
 
@@ -81,6 +82,7 @@ REASONS = (
     "convert",  # before the star-import conversion, or its undo
     "write",  # any other write that replaced the file
     "closing",  # the page was closed with unsaved changes
+    "diary",  # a save recorded in a diary session (#616); kept like a named one
 )
 
 #: Sidecars bigger than this are not kept with a checkpoint (trained weights
@@ -337,7 +339,12 @@ def create(
         entries: list[dict] = index["checkpoints"]
         digest = hashlib.sha256(data).hexdigest()
         if name is None and entries and entries[-1]["hash"] == digest:
-            return Created(entry=entries[-1], added=False)
+            newest = entries[-1]
+            if reason == "diary" and not newest.get("diary"):
+                # A diary links to it now (#616): pruning must keep it.
+                newest["diary"] = True
+                _write_index(d, index)
+            return Created(entry=newest, added=False)
         digest, stored = _store_blob(d, data)
         extra_hashes: dict[str, str] = {}
         for fname, content in extras.items():
@@ -356,6 +363,8 @@ def create(
         }
         if detail:
             entry["detail"] = detail[:200]
+        if reason == "diary":
+            entry["diary"] = True
         if extra_hashes:
             entry["extras"] = extra_hashes
         entries.append(entry)
@@ -401,6 +410,7 @@ def before_replace(path: str | Path, new_text: str, *, reason: str = "write", de
 
 def _public(entry: dict) -> dict:
     out = {k: entry.get(k) for k in ("id", "at", "reason", "name", "built", "size", "detail")}
+    out["diary"] = bool(entry.get("diary"))
     out["extras"] = sorted((entry.get("extras") or {}).keys())
     if "change" in entry:
         out["change"] = entry["change"]
@@ -640,6 +650,12 @@ def _local_day(t: float) -> tuple[int, int, int]:
     return (lt.tm_year, lt.tm_mon, lt.tm_mday)
 
 
+def _pinned(e: dict) -> bool:
+    """Never removed automatically: a named version, or one a diary session
+    links to (#616), whose export shows its code."""
+    return bool(e.get("name") or e.get("diary"))
+
+
 def plan_prune(entries: list[dict], now: float, rules: dict) -> list[dict]:
     """Which unnamed checkpoints to keep, by Time Machine's rules (the size
     cap is applied after). ``entries`` oldest first; returns the kept ones,
@@ -656,7 +672,7 @@ def plan_prune(entries: list[dict], now: float, rules: dict) -> list[dict]:
     # Newest first, so each hour or day keeps its newest checkpoint.
     for e in reversed(entries):
         age = now - e["at"]
-        if e.get("name") or e is newest or age < keep_all:
+        if _pinned(e) or e is newest or age < keep_all:
             kept_ids.add(e["id"])
         elif age < keep_all + hourly:
             bucket = int(e["at"] // 3600)
@@ -730,7 +746,7 @@ def _cap(d: Path, entries: list[dict], max_bytes: int) -> list[dict]:
 
     kept = list(entries)
     while total(kept) > max_bytes:
-        victim = next((e for e in kept[:-1] if not e.get("name")), None)
+        victim = next((e for e in kept[:-1] if not _pinned(e)), None)
         if victim is None:
             break
         kept.remove(victim)

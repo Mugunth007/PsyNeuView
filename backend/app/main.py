@@ -23,6 +23,7 @@ from app.api.assistant_mcp_routes import client_router as assistant_mcp_client_r
 from app.api.assistant_mcp_routes import page_router as assistant_mcp_page_router
 from app.api.assistant_routes import router as assistant_router
 from app.api.checkpoint_routes import router as checkpoint_router
+from app.api.notebook_routes import router as notebook_router
 from app.api.routes import router
 from app.api.ws import handle_websocket
 from app.frontend_files import FrontendFiles
@@ -299,6 +300,8 @@ async def _fresh_builds_header(request, call_next):
 app.include_router(router, prefix="/api")
 # Checkpoints (#722): File ▸ Versions…, Save a version…, recovery on open.
 app.include_router(checkpoint_router, prefix="/api")
+# The diary (#616): File ▸ Start diary session…, the Recording pill, export.
+app.include_router(notebook_router, prefix="/api")
 
 
 async def _assistant_is_live() -> None:

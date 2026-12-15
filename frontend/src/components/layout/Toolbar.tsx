@@ -114,6 +114,8 @@ import { applyTutorialViewModes } from "@/utils/tutorialView";
 import { SAVE_COPY_EVENT, requestSaveCopy } from "@/utils/saveRequest";
 import { OPEN_PATH_EVENT } from "@/utils/openRequest";
 import { HOSTED_NOTE, useCheckpointsStore } from "@/stores/checkpointsStore";
+import { DIARY_HOSTED_NOTE, useDiaryStore } from "@/stores/diaryStore";
+import { DiaryRecordingPill } from "./DiaryRecordingPill";
 import { saveButtonState, useSaveButtonStore } from "@/stores/saveButtonStore";
 import { useAutosaveStore } from "@/stores/autosaveStore";
 import { stripProtectionLine } from "@/utils/protectionLine";
@@ -1775,6 +1777,9 @@ export function Toolbar() {
 
   // Versions (#722) are off on the shared hosted PsyNeuView.
   const versionsAvailable = useCheckpointsStore((s) => s.available);
+  // The diary (#616), off there too.
+  const diaryAvailable = useDiaryStore((s) => s.available);
+  const diaryActive = useDiaryStore((s) => s.active);
 
   // Show Save button (#722): Automatic hides it while autosave is on.
   const saveButton = saveButtonState(
@@ -1843,6 +1848,12 @@ export function Toolbar() {
 
       {/* Developer mode, visible whenever it is on (#1291). */}
       <DeveloperModeIndicator />
+
+      {/* The diary's Recording pill (#616), beside the app's name like the
+          Developer badge: a mode that is on, always in sight, never under a
+          notice (they stack at the top right). It comes only with Start and
+          goes only with Stop; Pause and Resume keep its width. */}
+      <DiaryRecordingPill />
 
       <div ref={dropdownRef} style={{ position: "relative" }}>
         <button
@@ -2419,6 +2430,43 @@ export function Toolbar() {
               onSelect={() => {
                 setDropdownOpen(false);
                 useCheckpointsStore.getState().openVersions();
+              }}
+            />
+            {/* The diary (#616): off until a session is started. */}
+            {diaryActive ? (
+              <MenuItem
+                label="Stop diary session"
+                testId="file-menu-diary-stop"
+                tip={`Stop recording "${diaryActive.title}". It stays on this computer, to export`}
+                onSelect={() => {
+                  setDropdownOpen(false);
+                  void useDiaryStore
+                    .getState()
+                    .stop()
+                    .then(() => useDiaryStore.getState().openPanel())
+                    .catch((e) => addNotification("error", `Couldn't stop the diary: ${e instanceof Error ? e.message : e}`));
+                }}
+              />
+            ) : (
+              <MenuItem
+                label="Start diary session…"
+                testId="file-menu-diary-start"
+                disabledReason={!diaryAvailable ? DIARY_HOSTED_NOTE : null}
+                tip="Record the models you open, your saves with their code, runs, errors and notes, on this computer only"
+                onSelect={() => {
+                  setDropdownOpen(false);
+                  useDiaryStore.getState().setStartOpen(true);
+                }}
+              />
+            )}
+            <MenuItem
+              label="Diary…"
+              testId="file-menu-diary"
+              disabledReason={!diaryAvailable ? DIARY_HOSTED_NOTE : null}
+              tip="The diary being recorded, with its note box, and earlier sessions to export"
+              onSelect={() => {
+                setDropdownOpen(false);
+                useDiaryStore.getState().openPanel();
               }}
             />
             {currentDemo && pristineSource && source !== pristineSource && (

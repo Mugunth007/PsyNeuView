@@ -547,6 +547,15 @@ html.pnv-reduce-motion .pnv-tour-ring-pulse-strong { animation: none; }
 .pnv-place-hint-pulse { animation: pnv-place-hint-pulse 0.7s ease-out 2; }
 html.pnv-reduce-motion .pnv-place-hint-pulse { animation: none; }
 
+/* #616: the Recording pill's dot fades gently while a diary records. Only
+   its opacity changes, so nothing moves; still under Reduce motion. */
+@keyframes pnv-recording-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+.pnv-recording-dot { animation: pnv-recording-dot 2s ease-in-out infinite; }
+html.pnv-reduce-motion .pnv-recording-dot { animation: none; }
+
 
 /* The spinning wheel of patience (#38, BusyIndicator): twelve spokes that
    step round like the Mac's. Settings can choose another style (#169): a

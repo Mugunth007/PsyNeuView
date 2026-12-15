@@ -340,7 +340,11 @@ settings:
       versions folder" and "Delete all versions of this model…" (actions, not
       settings). On the shared hosted PsyNeuView versions are off, the
       question is never asked, and a note takes the rows' place. Store:
-      backend/app/services/checkpoints.py.
+      backend/app/services/checkpoints.py. A diary session (#616) keeps the
+      code of each save as a version whether or not this is on (the session
+      is the user's consent), and those are never pruned; the diary itself
+      has no setting: File ▸ Start diary session… is the opt-in, and the
+      Recording pill shows until File ▸ Stop diary session.
 
   - id: checkpoints-minutes
     label: General ▸ Model files ▸ Versions ▸ While editing, every N minutes

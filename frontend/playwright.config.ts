@@ -162,6 +162,8 @@ const harnessEnv: Record<string, string> = {
   // #722: checkpoints (automatic versions) of the run's models, never in
   // ~/.psyneuview/checkpoints.
   PSYNEUVIEW_CHECKPOINTS_DIR: path.join(sessionTmp, "checkpoints"),
+  // #616: the diary, never in ~/.psyneuview/notebook.
+  PSYNEUVIEW_NOTEBOOK_DIR: path.join(sessionTmp, "notebook"),
   // The AI assistant (#179): its review state, previous versions, log and
   // key live in the session's temp folder, never in ~/.psyneuview or the
   // Keychain.

@@ -72,6 +72,7 @@ const REMAINING_RAW_BUTTONS: Record<string, { count: number; what: string }> = {
   "components/layout/HelpMenu.tsx": { count: 2, what: "the two toolbar menu triggers there, PsyNeuView ▾ (#729) and Help ▾ (#292); their rows are menuBar.tsx's MenuItem" },
   "components/inspector/TrialSetBar.tsx": { count: 2, what: "Set ▾, the trial-set menu's trigger, and that menu's rows (#673)" },
   "components/layout/DeveloperModeIndicator.tsx": { count: 3, what: "the Developer badge that opens its menu, and that menu's two rows" },
+  "components/layout/DiaryRecordingPill.tsx": { count: 2, what: "the diary's Recording pill: its two halves, Recording (opens the diary) and Pause, a status in the toolbar's red, not a Button kind (#616)" },
   "components/graph/GraphToolbar.tsx": {
     count: 2,
     what: "Layout: Auto/Custom, Reset Custom Layout (the palette ◧ toggle went, #608 decision 2)",

@@ -74,6 +74,9 @@ test.describe("the toolbar's menu bar (#712)", { tag: "@ci" }, () => {
       // Checkpoints (#722).
       "Save a version…",
       "Versions…",
+      // The diary (#616).
+      "Start diary session…",
+      "Diary…",
       "Lock this model (view only)",
       "Pause watching for changes",
     ]);

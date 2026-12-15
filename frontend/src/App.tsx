@@ -42,6 +42,10 @@ import { ServerLogDialog } from "./components/common/ServerLogDialog";
 import { SaveVersionDialog } from "./components/common/SaveVersionDialog";
 import { VersionsPanel } from "./components/common/VersionsPanel";
 import { VersionsPrompts } from "./components/common/VersionsPrompts";
+import { DiaryPanel } from "./components/common/DiaryPanel";
+import { StartDiaryDialog } from "./components/common/StartDiaryDialog";
+import { useDiaryStore } from "./stores/diaryStore";
+import { installDiaryRecorder } from "./utils/diaryRecorder";
 import { AddLearningDialog } from "./components/graph/AddLearningDialog";
 import { AddPortDialog } from "./components/graph/AddPortDialog";
 import { ControllerDialog } from "./components/common/ControllerDialog";
@@ -114,6 +118,12 @@ export default function App() {
   // snapshot of the page's state and the activity log, for Report a Problem
   // in the Mac app and Settings ▸ About ▸ Download diagnostics in a browser.
   useEffect(() => installDiagnostics(), []);
+  // The diary (#616): whether a session is being recorded (it survives a
+  // reload, and the pill must show), and the recorder that sends its entries.
+  useEffect(() => {
+    void useDiaryStore.getState().load();
+    return installDiaryRecorder();
+  }, []);
   useEffect(() => noteUiFact({ activeBottomTab: bottomTab }), [bottomTab]);
 
   // #724: the out-of-date summary needs to know which tab is showing (a view
@@ -425,6 +435,9 @@ export default function App() {
         <VersionsPanel />
         <SaveVersionDialog />
         <VersionsPrompts />
+        {/* The diary (#616): File ▸ Start diary session…, File ▸ Diary… */}
+        <StartDiaryDialog />
+        <DiaryPanel />
         <AddLearningDialog />
         <AddPortDialog />
         <ControllerDialog />
