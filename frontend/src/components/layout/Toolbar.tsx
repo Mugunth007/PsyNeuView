@@ -55,6 +55,7 @@ import { DeveloperBadge } from "@/components/common/DeveloperBadge";
 import { DeveloperModeIndicator } from "./DeveloperModeIndicator";
 import { AppMenu, HelpMenu, OPEN_TUTORIALS_MENU } from "./HelpMenu";
 import { MAC_MENU_COMMANDS, onMacMenuCommand } from "@/utils/macMenuCommands";
+import { restartToUpdate } from "@/utils/restartToUpdate";
 import { restartPsyNeuView } from "@/utils/restartPsyNeuView";
 import { restartModelEngine } from "@/utils/modelEngine";
 import { onOpenSettings, type SettingsSectionId } from "@/components/common/settings/sections";
@@ -328,6 +329,8 @@ export function Toolbar() {
   useEffect(() => {
     const offs = [
       onMacMenuCommand(MAC_MENU_COMMANDS.restartPsyNeuView, () => void restartPsyNeuView()),
+      // The update is ready and the person chose to restart (PsyNeuView-MacApp#130).
+      onMacMenuCommand(MAC_MENU_COMMANDS.restartToUpdate, () => void restartToUpdate()),
       onMacMenuCommand(MAC_MENU_COMMANDS.restartEngine, () => void restartModelEngine()),
       onMacMenuCommand(MAC_MENU_COMMANDS.openTutorials, () => window.dispatchEvent(new CustomEvent(OPEN_TUTORIALS_MENU))),
     ];

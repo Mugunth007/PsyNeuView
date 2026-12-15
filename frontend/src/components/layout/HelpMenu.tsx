@@ -8,6 +8,9 @@
  * PsyNeuView ▾, in order:
  *   About PsyNeuView        Settings ▸ About, with the versions on a second line
  *   Check for Updates…      the Mac app only: its Check for App Updates…
+ *   Restart to update to X   the Mac app only, while there is an update: install
+ *                           it, restart when it has downloaded, cancel that, or
+ *                           try again, whichever fits (PsyNeuView-MacApp#130)
  *   Settings…               ⌘, (in the Mac app; the ⚙ beside it stays as a one-click way in)
  *   ─────
  *   Restart PsyNeuView      the Mac app only: the server and this page, asking
@@ -35,6 +38,9 @@ import { MENU_PANEL_STYLE, MenuItem, MenuSeparator, useMenuBarMenu } from "./men
 import { toggleColours } from "@/components/common/toolbarStyles";
 import { openSettings } from "@/components/common/settings/sections";
 import { checkForAppUpdatesNow } from "@/stores/appUpdateCheckStore";
+import { useAppUpdateProgressStore } from "@/stores/appUpdateProgressStore";
+import { updateMenuItem } from "@/utils/appUpdateNotice";
+import { runUpdateStep } from "@/utils/restartToUpdate";
 import { displayBinding } from "@/shortcuts/binding";
 import { openShortcutsReference } from "@/shortcuts/reference";
 import { useResolvedShortcuts } from "@/shortcuts/useAppShortcuts";
@@ -84,6 +90,7 @@ export function AppMenu() {
   );
   const inMacApp = hasSettingsBridge();
   const { settings: mac } = useMacAppSettings();
+  const updateItem = updateMenuItem(useAppUpdateProgressStore((s) => s.progress), mac?.appUpdate);
   const info = useServerInfo(open);
   const versions = versionsLine({
     app: mac?.app?.version,
@@ -147,6 +154,14 @@ export function AppMenu() {
               label="Check for Updates…"
               tip="Look for a new version of the PsyNeuView app now"
               onSelect={choose("Check for Updates…", () => void checkForAppUpdatesNow())}
+            />
+          )}
+          {updateItem && (
+            <MenuItem
+              testId="app-menu-update"
+              label={updateItem.label}
+              tip="The same as the update notice; asks first about unsaved changes before restarting"
+              onSelect={choose(updateItem.label, () => runUpdateStep(updateItem.step, mac?.appUpdate?.version, !!mac?.autoInstallUpdates))}
             />
           )}
           <MenuItem
