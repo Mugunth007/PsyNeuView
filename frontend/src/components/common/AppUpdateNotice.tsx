@@ -312,7 +312,7 @@ function ProgressNotice({
       style={{ ...(inBar ? inBarStyle : noticeStyle), ...(failed ? errorTint : null) }}
     >
       {!failed && <CheckingRing />}
-      <span data-testid="app-update-text" data-tip={progressTip(progress, autoInstall)} style={{ ...textStyle, fontVariantNumeric: "tabular-nums" }}>
+      <span data-testid="app-update-text" data-tip={progressTip(progress, autoInstall)} style={{ ...textStyle, maxWidth: 620, fontVariantNumeric: "tabular-nums" }}>
         {progressText(progress)}
       </span>
       {/* Said once for each step, not at every percent. */}

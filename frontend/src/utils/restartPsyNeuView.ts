@@ -46,6 +46,15 @@ export function hasUnsavedEdits(): boolean {
 /** What the restart is for: the server and this page, or an app update. */
 export type RestartPurpose = "restart" | "update";
 
+/** A layout or labels file edited in the editor and not saved yet. */
+export function hasUnsavedSidecar(): boolean {
+  const m = useModelStore.getState();
+  return m.sidecarContent !== null && m.sidecarContent !== m.sidecarSavedContent;
+}
+
+/** Anything a restart to update would lose. The server restart keeps its own, narrower question. */
+const unsavedFor = (purpose: RestartPurpose) => hasUnsavedEdits() || (purpose === "update" && hasUnsavedSidecar());
+
 interface PromptState {
   open: boolean;
   purpose: RestartPurpose;
@@ -62,7 +71,8 @@ export const useRestartPromptStore = create<PromptState>((set) => ({
   purpose: "restart",
   busy: false,
   error: null,
-  show: (purpose = "restart") => set({ open: true, purpose, busy: false, error: null }),
+  // A Save under way finishes what it was asked for: its question isn't replaced.
+  show: (purpose = "restart") => set((s) => (s.open && s.busy ? s : { open: true, purpose, busy: false, error: null })),
   hide: () => set({ open: false, busy: false, error: null }),
   set: (patch) => set(patch),
 }));
@@ -112,7 +122,7 @@ export async function answerRestartPrompt(answer: "save" | "dont-save" | "cancel
   if (answer === "save") {
     prompt.set({ busy: true, error: null });
     const heard = await requestSave();
-    if (!heard || hasUnsavedEdits()) {
+    if (!heard || unsavedFor(prompt.purpose)) {
       // Not saved (refused, or changed on disk and the user is deciding): stay.
       prompt.set({ busy: false, error: "Your changes weren't saved, so PsyNeuView didn't restart." });
       return;

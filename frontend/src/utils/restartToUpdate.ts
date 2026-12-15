@@ -12,14 +12,35 @@ import { useAppUpdateProgressStore } from "@/stores/appUpdateProgressStore";
 import { useNotificationStore } from "@/stores/notificationStore";
 import { cancelUpdateRestart, dismissUpdateFailure, installAndRelaunch, installMacAppUpdate, retryUpdate } from "./macAppSettings";
 import type { UpdateStep } from "./appUpdateNotice";
-import { hasUnsavedEdits, useRestartPromptStore } from "./restartPsyNeuView";
+import { useModelStore } from "@/stores/modelStore";
+import { hasUnsavedEdits, hasUnsavedSidecar, useRestartPromptStore } from "./restartPsyNeuView";
 
 const say = (what: string) => (e: unknown) =>
   useNotificationStore.getState().addNotification("error", `${what}: ${(e as Error)?.message ?? e}`);
 
+/** How long a layout or labels file may take to save itself (it does so 0.8 s after the last key). */
+const SIDECAR_SAVE_MS = 3000;
+
+/** Wait for a layout or labels file being edited to save itself. */
+function sidecarSaved(): Promise<void> {
+  if (!hasUnsavedSidecar()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const finish = () => {
+      stop();
+      clearTimeout(timer);
+      resolve();
+    };
+    const stop = useModelStore.subscribe(() => {
+      if (!hasUnsavedSidecar()) finish();
+    });
+    const timer = setTimeout(finish, SIDECAR_SAVE_MS);
+  });
+}
+
 /** Restart to update: at once with nothing unsaved, otherwise ask first. */
 export async function restartToUpdate(): Promise<void> {
-  if (hasUnsavedEdits()) {
+  await sidecarSaved();
+  if (hasUnsavedEdits() || hasUnsavedSidecar()) {
     useRestartPromptStore.getState().show("update");
     return;
   }
@@ -36,7 +57,10 @@ export async function installUpdate(version: string | undefined, autoInstall: bo
   // With automatic install on, the older app is downloading what it found;
   // with it off, its own window opens.
   if (!store.progress && autoInstall && version) store.setOlderAppAsked(version);
-  await installMacAppUpdate().catch(say("Couldn't start the update"));
+  await installMacAppUpdate().catch((e) => {
+    store.setOlderAppAsked(null);
+    say("Couldn't start the update")(e);
+  });
 }
 
 /** Do what a button or menu item offers. */
@@ -64,7 +88,7 @@ export function runUpdateStep(step: UpdateStep, version: string | undefined, aut
 /** Tell the Mac app, for its other windows, whether a restart would lose edits. */
 export function reportUnsavedWork(): () => void {
   const w = window as Window & { __pnvHasUnsavedWork?: () => boolean };
-  w.__pnvHasUnsavedWork = hasUnsavedEdits;
+  w.__pnvHasUnsavedWork = () => hasUnsavedEdits() || hasUnsavedSidecar();
   return () => {
     delete w.__pnvHasUnsavedWork;
   };
