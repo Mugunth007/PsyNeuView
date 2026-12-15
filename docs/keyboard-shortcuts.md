@@ -110,8 +110,8 @@ and `MAC_APP_MENU_KEYS` in `frontend/src/shortcuts/reference.ts` follow it.
 | Development ▸ Start Server | ⌃⌘S |
 | Development ▸ Switch Branch…, View Logs | ⌘B, ⌘L |
 | Window ▸ Minimize | ⌘M |
-| PsyNeuView ▸ Restart Model Engine; everything in Tutorials | none |
-| Help ▸ Tutorials and Walkthroughs, Keyboard Shortcuts, View Logs, Report a Problem… | none |
+| PsyNeuView ▸ Restart Model Engine; everything in Tutorials (in PsyNeuView, in Help, and its own menu when shown) | none |
+| Help ▸ Keyboard Shortcuts, View Logs, Report a Problem… | none |
 
 **⌘0 is the graph's.** The window's View ▸ Reset Window Zoom is ⌥⌘0, so inside the
 Mac app ⌘0 shows the graph at 100% (#289). (A browser keeps ⌘0 for its own

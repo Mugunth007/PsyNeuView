@@ -176,8 +176,8 @@ in both toolbars and their menus, while each control keeps the size it had:
   (`--pnv-primary-tint`, `--pnv-primary`), off is white with a grey edge
   (`--pnv-surface`, `--pnv-border`). The graph toolbar's Layout: Auto and
   Advanced Graph View Options ▾ while its panel is open, and
-  the main toolbar's File ▾, Edit ▾, View ▾ and Tutorials ▾ while their menu
-  is open (Tutorials ▾ also while a walkthrough runs). The graph's view options themselves are checkboxes in
+  the main toolbar's File ▾, Edit ▾ and View ▾ while their menu
+  is open, and Tutorials ▾ when it is shown (#772; lit while a walkthrough runs too). The graph's view options themselves are checkboxes in
   that panel (#123), not toggles.
 - `menuRowColours(current)`: the current row of a menu (a visible panel,
   the running walkthrough) is tinted, blue and
@@ -188,7 +188,7 @@ The toolbar's plain buttons (⚙, Save) are toolbar-sized, smaller than `seconda
 kind for the same reason: a kind would change the toolbar's height.
 Every button on the main toolbar stands level, at one height (#109): the
 icon buttons (⚙, the ↩ ↪ pair) stretch to it with their glyphs unchanged,
-and File ▾, Edit ▾, View ▾ and Tutorials ▾ are menu triggers drawn alike
+and File ▾, Edit ▾, View ▾, and Tutorials ▾ when shown, are menu triggers drawn alike
 (`toggleColours`).
 `style-sizes.spec.ts` checks it.
 

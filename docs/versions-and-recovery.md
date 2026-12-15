@@ -117,13 +117,11 @@ are off there and the question is never asked. **File ▸ Versions…** and
 **Save a version…** are grayed out and say why, and Settings says
 "Versions aren't kept on the shared hosted PsyNeuView."
 
-## The Save button with autosave on
+## The Save button
 
-With autosave on, the model is saved for you, so the toolbar's **Save**
-button hides. **Settings ▸ Appearance ▸ Toolbar ▸ Show Save button**:
-**Automatic** (the default) hides it while autosave is on, and the controls
-after it close up; this changes only when you change autosave or this
-setting, never while you work. **Always** shows it; **Never** removes it. **File ▸ Save**, **⌘S** and the orange unsaved dot beside the
-model name are always there.
+The toolbar has a **Save** button only with **Settings ▸ Appearance ▸ Toolbar ▸
+Show Save button** on; it is off by default. **File ▸ Save**, **⌘S** and the
+orange unsaved dot beside the model name are always there, and pointing at the
+dot says how to save.
 
 Tracking: [#722](https://github.com/jonhanke-nam/PsyNeuView/issues/722).

@@ -1,6 +1,7 @@
 # Writing a guided walkthrough
 
-How to add a walkthrough to the **Tutorials ▾** menu: the step list, the verbs a
+How to add a walkthrough to the tutorials list (Help ▾ ▸ **Tutorials**, the
+same list in PsyNeuView ▾, and in Tutorials ▾ when Settings shows it, #772): the step list, the verbs a
 step can use, how it's tested, and what earlier walkthroughs taught the hard
 way. For what the walkthroughs *are*, from a learner's side, see
 [Guided walkthroughs: the Cognitive Neuroscience Course](tutorials/16-course-walkthroughs.md).
@@ -80,7 +81,7 @@ steps:
   Tutorials** in lesson order, between Getting started and the course (#9;
   the lesson list is in [the PsyNeuLink Tutorials page](tutorials/17-psyneulink-tutorials.md));
   the rest under **Getting started**. A walkthrough belongs to one section. The
-  course's section is left out of the menu by default: Settings ▸ Tutorials
+  course's section is left out of the list by default: Settings ▸ Tutorials
   and Voice ▸ Tutorials ▸ **Hide the Cognitive Neuroscience Course** (on by
   default, #136) brings it back when unticked; `?tour=<id>` opens a course
   walkthrough either way.
@@ -99,6 +100,10 @@ steps:
   from where it last was to the anchor (700 ms), and only then does the bar
   show the instruction. The ring is drawn at once either way. Replay sends it
   again.
+- **Never point at a control that is hidden by default.** The toolbar's
+  Tutorials ▾ and Save buttons are (#772): point at `help-menu-button`, or at
+  `file-menu-save` with `within: open-menu`. A unit test in `tourStep.test.ts`
+  checks it.
 - `within: <testid>` is for a step whose anchor is an item in a menu: it
   names the button that opens the menu (`within: open-menu` for an item in
   the File menu, whose button keeps that test id). If the menu
@@ -354,8 +359,9 @@ The first time PsyNeuView opens in a browser it offers **PsyNeuView First
 Steps** (the parts with `orientation:`), a moment after the page is up
 and never over a `?tour=` link. The answer is remembered per browser
 (`psyneuview.orientation.offer`: `started`, `later` or `never`); "Maybe later"
-leaves a reminder in the Tutorials menu until a part is started or the
-reminder is dismissed. The e2e fixture (`test-base.ts`) answers the offer for
+leaves a reminder in the tutorials list, and a dot on Help ▾ (on Tutorials ▾
+while that button is shown), until a part is started or the reminder is
+dismissed. The e2e fixture (`test-base.ts`) answers the offer for
 every spec; a spec about it removes the key in its own `addInitScript`.
 
 ## Testing it

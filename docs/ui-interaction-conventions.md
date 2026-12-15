@@ -226,7 +226,7 @@ splitter is the control: a 1px line with a small rounded tab holding the arrow.
   `<summary>`) with `aria-expanded`. Hover tints it `--pnv-selection-hover`;
   focus gets the 2px primary ring.
 - Used on: Inspector and Run panel sections, Run State, Settings sections and
-  lists, the Components tree, File ▸ Open and the Tutorials menu, Validation, Model
+  lists, the Components tree, File ▸ Open and the tutorials list, Validation, Model
   Diagnostics, Developer tests and History steps.
 
 **The arrow points the way the content will move.** An open pane's arrow points

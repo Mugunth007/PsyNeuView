@@ -43,12 +43,14 @@ A walkthrough is written for one model, so PsyNeuView keeps the two together:
 
 ## Starting a walkthrough
 
-Open **Tutorials ▾** in the toolbar and pick one. A walkthrough can also be
+Open **Help ▾ ▸ Tutorials** and pick one (PsyNeuView ▾ ▸ Tutorials is the same
+list, and Settings ▸ Appearance ▸ Toolbar ▸ **Show Tutorials menu** gives it a
+menu of its own in the toolbar). A walkthrough can also be
 linked directly with `?tour=<id>`, e.g. `?tour=ddm`.
 
-The menu's sections fold: click a heading (▼/▶) to show or hide its
+The list's sections fold: click a heading (▼/▶) to show or hide its
 walkthroughs. The first time, PsyNeuView First Steps is open and the rest are
-folded; after that the menu remembers your choice, and the section of a running
+folded; after that the list remembers your choice, and the section of a running
 walkthrough opens by itself. The course's section is hidden by default: to
 take the course, untick Settings ▸ Tutorials and Voice ▸ Tutorials ▸ **Hide
 the Cognitive Neuroscience Course**. A `?tour=` link to a course walkthrough
@@ -394,7 +396,7 @@ notebooks:
 
 ## What you can expect
 
-- [x] **Tutorials ▾** lists every walkthrough; `?tour=<id>` opens one directly.
+- [x] **Help ▾ ▸ Tutorials** lists every walkthrough; `?tour=<id>` opens one directly.
 - [x] Each step completes only when you have done it, judged on the app's state
       (the selection, a finished run, a finished training), never on a click.
 - [x] Every walkthrough is also an **e2e test**: the same step list drives

@@ -8,11 +8,11 @@ How to persist your work and share it in other formats.
 
 ## 1. Save your changes
 
-The toolbar **Save** button is enabled whenever there are unsaved changes.
-Click it (or press **⌘S / Ctrl+S**) to write the model back to its file. Once
-saved, the button greys out until you make another change. (With autosave
-on, the button hides, since the model is saved for you; **File ▸ Save** and
-⌘S are still there.)
+An orange dot beside the model's name means there are unsaved changes. Press
+**⌘S / Ctrl+S**, or choose **File ▸ Save**, to write the model back to its
+file: the dot goes, and File ▸ Save greys out until you make another change.
+For a **Save** button in the toolbar as well, turn on Settings ▸ Appearance ▸
+Toolbar ▸ **Show Save button**; the picture has it on.
 
 ![Unsaved changes — the Save button is active](assets/saving/01-unsaved-changes.png)
 

@@ -6,9 +6,9 @@ what it runs on, and what happens when you edit, save and run a model. Each
 takes two to four minutes, so they fit between other things, and they can be
 taken in any order.
 
-They are in the **Tutorials ▾** menu, under **PsyNeuView First Steps**,
+They are in **Help ▾ ▸ Tutorials**, under **PsyNeuView First Steps**,
 and offered once when PsyNeuView first opens in a browser ("Maybe later"
-leaves a reminder in the menu). The modelling course has its own set:
+leaves a reminder there, and a dot on Help). The modelling course has its own set:
 [Guided walkthroughs: the Cognitive Neuroscience Course](tutorials/16-course-walkthroughs.md).
 
 ## How a walkthrough works

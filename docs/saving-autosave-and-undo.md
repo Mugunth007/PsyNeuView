@@ -6,7 +6,7 @@ to put an earlier save back on disk. Which files you can save at all is on
 
 ## What Save writes
 
-**Save** (the toolbar button, or ⌘S) writes the code in the editor to the
+**Save** (File ▸ Save, or ⌘S) writes the code in the editor to the
 model's `.py` file, then reloads the model from it. It is greyed out until
 there is something unsaved; the orange dot beside the model name means there
 is.
@@ -56,9 +56,9 @@ Click the model's name to see what autosave is doing: *Autosaved 12 s ago*.
 When it isn't saving, the toolbar says so beside the name: *Autosave waiting:
 code has an error*, *Autosave paused: file changed on disk*. More on [What you can edit](what-you-can-edit.md#autosave).
 
-With autosave on, the toolbar's **Save** button hides; **File ▸ Save**, ⌘S
-and the orange dot stay. **Settings ▸
-Appearance ▸ Toolbar ▸ Show Save button** can show it always, or never.
+The toolbar has no **Save** button unless **Settings ▸ Appearance ▸ Toolbar ▸
+Show Save button** is on. **File ▸ Save**, ⌘S and the orange dot are there
+either way, with autosave on or off.
 
 ## Versions
 

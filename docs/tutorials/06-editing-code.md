@@ -17,8 +17,8 @@ view of this code — they describe the same model.
 ## 2. Edit the source and save
 
 Edit the Python however you like — change a parameter, rename a node, add or
-remove mechanisms and projections — then press **Save** (**⌘S** / **Ctrl+S**, or
-the toolbar **Save** button). PsyNeuView re-parses the source and **rebuilds the
+remove mechanisms and projections — then **save** (**⌘S** / **Ctrl+S**, or
+**File ▸ Save**). PsyNeuView re-parses the source and **rebuilds the
 canvas** to match.
 
 Here the source was replaced with a small two-node model (`alpha → beta`); on

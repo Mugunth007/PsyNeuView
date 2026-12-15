@@ -10,7 +10,7 @@ model, see its graph, run it, step through execution, and edit it live.
   five-minute, no-setup overview of what the tool does and why. Then, in the
   app, take [PsyNeuView First Steps](psyneuview-first-steps.md): eight
   short walkthroughs of the window, your files, what it runs on, and running a
-  model (Tutorials ▾ menu).
+  model (Help ▾ ▸ Tutorials).
 - **Ready to try it?** Begin with the [Tutorials](tutorials/README.md) —
   start with [Loading a model](tutorials/01-loading-a-model.md).
 - **Building or running models?** The tutorials walk each workflow end-to-end;

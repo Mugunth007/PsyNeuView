@@ -140,7 +140,7 @@ grows, and anything you have arranged will stay where you put it.
 **Typing here doesn't write your file.** As you edit in the app's code editor
 the canvas keeps up with you, but your `.py` is not touched — the graph is built
 from a private copy of what you've typed. Your file changes when you **Save**
-(⌘S, or the Save button), and not before. So PsyNeuView never writes the file
+(⌘S, or File ▸ Save), and not before. So PsyNeuView never writes the file
 PyCharm has open unless you asked it to.
 
 **Inspector and canvas edits do write, immediately.** Changing a parameter or

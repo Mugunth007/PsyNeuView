@@ -2,8 +2,8 @@
 
 Step-by-step walkthroughs that run **inside the app** and follow PsyNeuLink's
 own introductory material: its *Tutorial* notebook and its *Basics and
-Primer*. They are the **PsyNeuLink Tutorials** section of the **Tutorials ▾**
-menu, between PsyNeuView First Steps / Getting started and the Cognitive
+Primer*. They are the **PsyNeuLink Tutorials** section of
+**Help ▾ ▸ Tutorials**, between PsyNeuView First Steps / Getting started and the Cognitive
 Neuroscience Course. As with the course walkthroughs, a step moves on only
 once you have done it.
 
@@ -562,7 +562,7 @@ here) and the User's Guide.
 
 ## What you can expect
 
-- [x] **Tutorials ▾** has a **PsyNeuLink Tutorials** section, folded on first
+- [x] **Help ▾ ▸ Tutorials** has a **PsyNeuLink Tutorials** section, folded on first
       run like the course, between Getting started and the course.
 - [x] Lesson 1 is a walkthrough built the same way as the course's: its step
       list drives `frontend/e2e/tutorials/pnl-mechanism.tutorial.spec.ts`,
