@@ -8,6 +8,9 @@ turn is reported stopped straight away, and a reply the agent's service
 sends back afterwards is dropped whole, so nothing in it (text, tool calls,
 proposals) is shown, run or added to the conversation.
 
+During a course session (#741) no turn starts, one under way ends, and every
+tool call is refused: checked here too, so no route or client can miss it.
+
 The prompt is kept plain. File contents and tool results are handed to the
 agent as data, marked untrusted, but that marking is never relied on: the
 tools check their own permissions on every call whatever the agent was told.
@@ -21,6 +24,7 @@ import time
 import uuid
 from typing import Any
 
+from app.services import notebook
 from app.services.assistant import agents
 from app.services.assistant import log as assistant_log
 from app.services.assistant import settings as assistant_settings
@@ -119,6 +123,9 @@ class Session:
     # ── turns ────────────────────────────────────────────────────────
 
     def start_turn(self, text: str, context: dict, *, agent: agents.Agent, settings: dict) -> str:
+        blocked = notebook.assistant_block()
+        if blocked:
+            raise RuntimeError(blocked)
         with self._lock:
             if self._running:
                 raise RuntimeError("a turn is already running; stop it first")
@@ -164,6 +171,13 @@ class Session:
                 if self._stop.is_set():
                     reason = "stopped"
                     break
+                # A course session started, here or in another PsyNeuView on
+                # this computer (#741): nothing more goes to the agent.
+                blocked = notebook.assistant_block()
+                if blocked:
+                    reason = "stopped"
+                    self.emit("refused", tool="", reason=blocked)
+                    break
                 if time.monotonic() > deadline:
                     reason = "limit"
                     self.emit("refused", tool="", reason="the session's time limit is reached")
@@ -175,7 +189,7 @@ class Session:
                 reply = agent.reply(system=SYSTEM_PROMPT, history=list(self._history), tools=assistant_tools.TOOL_DEFINITIONS)
                 # Spent whether or not it is used, so it counts to the limit.
                 self.tokens_used += max(0, int(getattr(reply, "tokens", 0) or 0))
-                if self._stop.is_set() or not self._current(turn_id):
+                if self._stop.is_set() or not self._current(turn_id) or notebook.assistant_block():
                     reason = "stopped"
                     break
                 self._history.append({"role": "assistant", "text": reply.text, "raw_message": reply.raw_message})
@@ -229,6 +243,11 @@ class Session:
         settings = assistant_settings.get_settings()
         args = args if isinstance(args, dict) else {}
         self.emit("tool_call", tool=name, args=args, via=via)
+        blocked = notebook.assistant_block()
+        if blocked:
+            self.emit("refused", tool=name, reason=blocked)
+            assistant_log.record(session_id=self.id, tool=name, args=args, allowed=False, summary="a course session is active", approved_by="", keep_log=settings["keep_log"])
+            return False, f"Refused: {blocked}"
         if name not in assistant_tools.TOOL_ALLOWLIST:
             reason = "no such tool"
             self.emit("refused", tool=name, reason=reason)
@@ -309,6 +328,14 @@ def create_session(*, pinned: bool = False) -> Session:
             del _sessions[oldest.id]
         _sessions[session.id] = session
     return session
+
+
+def stop_all() -> None:
+    """End every running turn (a course session is starting, #741)."""
+    with _registry_lock:
+        sessions = list(_sessions.values())
+    for session in sessions:
+        session.stop()
 
 
 def get_session(session_id: str) -> Session:

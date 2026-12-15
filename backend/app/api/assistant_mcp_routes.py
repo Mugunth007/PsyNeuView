@@ -13,7 +13,8 @@ context (the open model and selection, which the page shares as it changes).
 - it carries no ``Origin``: a browser always sends one, the MCP command never
   does, so no web page can use this group;
 - ``Authorization: Bearer <token>`` matches the connection token, else 401;
-- and the assistant is available, on, and the agent is ``claude_mcp``, else 403.
+- and the assistant is available, on, and the agent is ``claude_mcp``, else 403;
+- and no course session is active (#741), else 403.
 
 The client group has three routes: hello, the tool list, and a tool call. No
 route in it reads or changes settings, reads the API key, accepts or rejects
@@ -28,7 +29,7 @@ import logging
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 
 from app.api.assistant_routes import available, enabled
-from app.services import deployment_mode
+from app.services import deployment_mode, notebook
 from app.services.assistant import keys, mcp_link
 from app.services.assistant import settings as assistant_settings
 from app.services.assistant import tools as assistant_tools
@@ -85,7 +86,8 @@ async def get_status(request: Request):
     available()
     current = assistant_settings.get_settings()
     out = mcp_link.status(current)
-    active = current["enabled"] and current["agent"]["type"] == mcp_link.AGENT_TYPE
+    active = (current["enabled"] and current["agent"]["type"] == mcp_link.AGENT_TYPE
+              and notebook.assistant_block() is None)
     if active:
         # Corrects the port guessed at start, and takes the discovery file
         # over from a backend that has stopped.
@@ -133,6 +135,9 @@ async def mcp_client(request: Request) -> dict:
         raise _refuse(403, "off", "the AI assistant is off in PsyNeuView (Settings ▸ AI assistant)")
     if current["agent"]["type"] != mcp_link.AGENT_TYPE:
         raise _refuse(403, "not_chosen", "in PsyNeuView, Settings ▸ AI assistant ▸ Which agent isn't set to Claude over MCP")
+    blocked = notebook.assistant_block()
+    if blocked:
+        raise _refuse(403, "course", blocked)
     return current
 
 

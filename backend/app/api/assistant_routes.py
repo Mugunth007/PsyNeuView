@@ -4,7 +4,9 @@ Every route here accepts requests only from the app's own page, through the
 ``same_site`` dependency shared with the review routes. With the setting
 off, every route but settings and key answers that the assistant is off, and
 nothing is sent anywhere. Outside the deployment modes with the ``assistant``
-capability the same answer comes with ``reason: "unavailable"``.
+capability the same answer comes with ``reason: "unavailable"``, and while a
+course session is active (#741) with ``reason: "course"``, whatever the
+setting says.
 """
 
 from __future__ import annotations
@@ -16,7 +18,7 @@ from typing import Any
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 
-from app.services import deployment_mode
+from app.services import deployment_mode, notebook
 from app.services.assistant import agents, files, keys
 from app.services.assistant import log as assistant_log
 from app.services.assistant import session as sessions
@@ -36,7 +38,15 @@ def enabled() -> dict:
     current = assistant_settings.get_settings()
     if not current["enabled"]:
         raise HTTPException(status_code=403, detail={"reason": "off", "message": "the AI assistant is off (Settings: AI assistant)"})
+    not_in_a_course_session()
     return current
+
+
+def not_in_a_course_session() -> None:
+    """403 while a course session is active (#741), recording or paused."""
+    blocked = notebook.assistant_block()
+    if blocked:
+        raise HTTPException(status_code=403, detail={"reason": "course", "message": blocked})
 
 
 router = APIRouter(prefix="/assistant", dependencies=[Depends(same_site)])
@@ -129,6 +139,10 @@ def test_connection():
         return agents.ConnectionResult(
             ok=False, agent=agent_settings.get("type", "none"), model=agent_settings.get("model", ""), ms=None,
             message=OFF_NOTHING_SENT).as_dict() | {"reason": "off"}
+    if blocked := notebook.assistant_block():
+        return agents.ConnectionResult(
+            ok=False, agent=agent_settings.get("type", "none"), model=agent_settings.get("model", ""), ms=None,
+            message=blocked).as_dict() | {"reason": "course"}
     if agent_settings.get("type", "none") == "none":
         return agents.test_connection(agent_settings, key=None).as_dict()
     result = agents.test_connection(agent_settings, key=keys.get_key())
@@ -150,6 +164,10 @@ def get_models():
         return agents.ModelList(
             ok=False, agent=agent_settings.get("type", "none"), models=[], default="",
             message=OFF_NOTHING_SENT).as_dict() | {"reason": "off"}
+    if blocked := notebook.assistant_block():
+        return agents.ModelList(
+            ok=False, agent=agent_settings.get("type", "none"), models=[], default="",
+            message=blocked).as_dict() | {"reason": "course"}
     if agent_settings.get("type", "none") == "none":
         return agents.list_models(agent_settings, key=None).as_dict()
     result = agents.list_models(agent_settings, key=keys.get_key())
