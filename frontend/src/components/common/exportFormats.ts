@@ -109,7 +109,7 @@ export type SaveDestination = "download" | "server";
  * you pick" versus "your downloads folder". In `container` / `hosted` they are
  * different computers, and saying so is the whole point of this dialog.
  */
-export function describeDestinations(deploymentMode?: string) {
+export function describeDestinations(deploymentMode?: string, savePanel = false) {
   const remote = deploymentMode === "container" || deploymentMode === "hosted";
   return {
     remote,
@@ -121,7 +121,10 @@ export function describeDestinations(deploymentMode?: string) {
     },
     download: {
       label: "Download to my computer",
-      hint: remote
+      // The Mac app asks with its save panel (PsyNeuView-MacApp#135).
+      hint: savePanel
+        ? "Asks where to save the file."
+        : remote
         ? "Sends the file to your browser's downloads."
         : "Sends the file to your downloads folder.",
     },
