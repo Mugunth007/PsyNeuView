@@ -38,11 +38,13 @@ steps:
 
   - id: save
     anchor:
-      testid: toolbar-save
+      testid: file-menu-save
+    within: open-menu
     pointer: true
     instruct: >-
-      Save writes your changes back to that file, then reloads the model. It is
-      grayed out until there is something unsaved: the orange dot by the name.
+      In the File menu, Save (or {key:model.save}) writes your changes back to
+      that file, then reloads the model. It is grayed out until there is
+      something unsaved: the orange dot by the model's name.
     say: >-
       Save writes to the file you opened. Greyed out means nothing has
       changed.

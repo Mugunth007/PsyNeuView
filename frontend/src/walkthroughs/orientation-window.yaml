@@ -24,9 +24,9 @@ steps:
       testid: app-toolbar
     pointer: true
     instruct: >-
-      This is the toolbar: Settings (the gear), the File, Edit, View and
-      Tutorials menus, undo and redo, Save, and the name of the open model.
-      Press Next to go on.
+      This is the toolbar: the PsyNeuView menu, Settings (the gear), the File,
+      Edit and View menus, undo and redo, the name of the open model, and the
+      Help menu at the far end. Press Next to go on.
     say: >-
       Welcome to PsyNeuView. Along the top is the toolbar. Everything you open,
       save or change starts here.
@@ -174,13 +174,15 @@ steps:
     act:
       next: true
 
+  # The step's id is older than where it points (#772): renaming it would send
+  # anyone part-way through back to the start.
   - id: the-tutorials-menu
     anchor:
-      testid: walkthrough-menu
+      testid: help-menu-button
     pointer: true
     instruct: >-
-      These walkthroughs live in the Tutorials menu, under PsyNeuView First
-      Steps. The next part is about opening a model. Press Next to finish.
+      These walkthroughs live in the Help menu: Help ▸ Tutorials, under
+      PsyNeuView First Steps. The next part is about opening a model. Press Next to finish.
     say: >-
       That is the window. Next: opening a model.
     done:

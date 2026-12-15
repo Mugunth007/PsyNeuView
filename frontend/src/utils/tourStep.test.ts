@@ -795,6 +795,24 @@ steps:
     expect(missing).toEqual([]);
   });
 
+  /**
+   * #772: the toolbar's Tutorials and Save buttons are hidden unless Settings
+   * shows them, so no step may point at one, or tell the learner to press it.
+   */
+  it("no shipped walkthrough points at a button that is hidden by default", () => {
+    const hidden = ["walkthrough-menu", "toolbar-save"];
+    const words = /Tutorials (▾|menu)|Save button|(press|click) Save\b/i;
+    const bad = Object.values(WALKTHROUGHS).flatMap((w) =>
+      w.steps
+        .filter((s) => {
+          const ids = [s.anchor.testid, ...[s.within ?? []].flat(), s.done.visible, s.done.hidden, s.act?.click];
+          return ids.some((id) => id && hidden.includes(id)) || words.test(`${s.instruct} ${s.say ?? ""}`);
+        })
+        .map((s) => `${w.id}: ${s.id}`),
+    );
+    expect(bad).toEqual([]);
+  });
+
   it("EGO's is the nested view, with EM folded to the node its steps select", () => {
     expect(getWalkthrough("ego")).toMatchObject({ view: "nested", compositions: { EM: "folded" } });
   });

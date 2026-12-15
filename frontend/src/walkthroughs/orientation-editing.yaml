@@ -143,14 +143,15 @@ steps:
 
   - id: when-the-file-is-written
     anchor:
-      testid: toolbar-save
+      testid: model-name
     pointer: true
     instruct: >-
       Two kinds of edit, two rules. A change typed in the code is only
-      previewed: the canvas follows, the orange dot shows, and nothing is
-      written until you press Save. A change made in the Inspector or on the
-      canvas, and an undo or redo, is written to the file straight away, so
-      Save stays grayed out. The next part is about where that file lives.
+      previewed: the canvas follows, an orange dot shows here by the model's
+      name, and nothing is written until you save, with File ▸ Save or
+      {key:model.save}. A change made in the Inspector or on the canvas, and an
+      undo or redo, is written to the file straight away, so there is no dot.
+      The next part is about where that file lives.
     say: >-
       Typed code is previewed until you save. Inspector and canvas changes are written at once.
       Next: where files live.
