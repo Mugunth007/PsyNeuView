@@ -78,6 +78,16 @@ PsyNeuView matches it, and CI holds it to that:
   (`shape-mismatches.md`: model, view, node, expected shape and ratio, actual).
   The backend side, that show_graph's shapes reach the page, is
   `backend/tests/test_show_graph_shapes.py`.
+- **The show_graph tab's options:** `backend/tests/test_show_graph_options.py`
+  (pytest) has one test for each cause found of an option failing, and
+  `frontend/e2e/show-graph-options.spec.ts` (`@ci`) presses them in the page
+  (#773). Two sweeps go over every model; run both **before each release**:
+  `backend/.venv/bin/python backend/scripts/show_graph_sweep.py --out
+  sweep.json` asks for every option alone, in pairs and all together, for every
+  composition, and for each again afterwards (half an hour or so; `--quick`
+  leaves out the pairs, and the Python it is run with decides the PsyNeuLink),
+  and `frontend/e2e/show-graph-options-sweep.spec.ts` presses them in the real
+  tab, quickly too.
 - **Layout:** `frontend/e2e/show-graph-agreement.spec.ts` compares the Like
   show_graph layout with show_graph's picture (rows, order, edge courses, and a
   shape score per view); its `@ci` test holds representative models.
