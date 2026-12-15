@@ -731,7 +731,7 @@ interface ModelState {
    * Returns whether the edit built. When it did not, the graph on screen is
    * held, with the stale banner (#1030, #1367).
    */
-  applyPreviewModel: (modelData: any, previewPath: string, builtSource?: string) => boolean;
+  applyPreviewModel: (modelData: any, previewPath: string, builtSource?: string, step?: string) => boolean;
   /**
    * Write any unsaved editor buffer to disk (#1029).
    *
@@ -977,7 +977,7 @@ export const useModelStore = create<ModelState>((set, get) => ({
     }
   },
 
-  applyPreviewModel: (modelData, previewPath, builtSource) => {
+  applyPreviewModel: (modelData, previewPath, builtSource, step) => {
     // A statement the edit broke was skipped and the rest built (#615): the
     // graph would quietly lose what was just typed. Hold the graph and say so,
     // as for a syntax error (#1367). Only for an edit: a file opened or saved
@@ -1004,6 +1004,7 @@ export const useModelStore = create<ModelState>((set, get) => ({
     // Adopt the graph, keep the buffer dirty: these edits are not on disk.
     get().loadModelFromServer(modelData, undefined, undefined, undefined, undefined, {
       markSaved: false,
+      step,
     });
     set({ previewPath });
     // The load records the buffer *now* as the last good source; the text that

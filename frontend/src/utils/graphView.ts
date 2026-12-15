@@ -93,10 +93,26 @@ export function sameView(a: GraphView, b: GraphView): boolean {
 // `step` names the History step the rebuild records, "Entered EM" for a
 // frame button (#204); without it the step is called "Model updated".
 export async function rebuildGraph(step?: string): Promise<string | null> {
-  const { filePath, setSource, loadModelFromServer } = useModelStore.getState();
+  const { filePath, source, savedSource, setSource, loadModelFromServer } = useModelStore.getState();
   if (!filePath) return null;
   const gs = useGraphSettings.getState();
   try {
+    // Unsaved edits (#773): the graph is built from the code in the editor.
+    // Loading the file would put its older text back over them.
+    if (source !== savedSource) {
+      const resp = await fetch("/api/model/preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ file_path: filePath, source, flat: gs.flat, pytorch: gs.pytorch }),
+      });
+      if (!resp.ok) return await errorDetail(resp);
+      const data = await resp.json();
+      const now = useModelStore.getState();
+      // Edited again, saved, or another model since: that has its own build coming.
+      if (now.filePath !== filePath || now.source !== source || now.savedSource !== savedSource) return null;
+      now.applyPreviewModel(data.model, data.preview_path, source, step);
+      return null;
+    }
     const resp = await fetch("/api/model/load", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
