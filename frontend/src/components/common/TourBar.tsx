@@ -30,6 +30,7 @@
  * stay usable while one is open.
  */
 
+import { Z_TOUR_BAR } from "@/constants/zLayers";
 import { useEffect, useRef, useState } from "react";
 import { useFitGraph } from "@/hooks/useFitGraph";
 
@@ -449,7 +450,7 @@ export function TourBar() {
         // Above Settings and the other dialogs (zIndex 10000): a walkthrough
         // about Settings needs its bar while Settings is open.
         position: "relative",
-        zIndex: 10001,
+        zIndex: Z_TOUR_BAR,
       }}
     >
       {/* The title may wrap (#84): kept on one line, a long one pushed the
