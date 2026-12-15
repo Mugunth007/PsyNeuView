@@ -52,9 +52,9 @@ It does not save:
   can't be edited here;
 - for a model opened from a `.pnlproject` bundle.
 
-The line beside the model name says what autosave is doing: *Autosaved 12 s
-ago*, *Autosave waiting: code has an error*, *Autosave paused: file changed
-on disk*. More on [What you can edit](what-you-can-edit.md#autosave).
+Click the model's name to see what autosave is doing: *Autosaved 12 s ago*.
+When it isn't saving, the toolbar says so beside the name: *Autosave waiting:
+code has an error*, *Autosave paused: file changed on disk*. More on [What you can edit](what-you-can-edit.md#autosave).
 
 With autosave on, the toolbar's **Save** button hides; **File ▸ Save**, ⌘S
 and the orange dot stay. **Settings ▸
