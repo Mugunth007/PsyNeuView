@@ -10,8 +10,8 @@
  *    repo. You can protect a checkout from edits with the toolbar badge, and
  *    allow them again.
  *  - From a **managed** PsyNeuLink (a GitHub copy such as "Latest
- *    development", a PyPI release) the editor is read only, says why at the
- *    top of the file, and the backend refuses the write.
+ *    development", a PyPI release) the editor is read only, says why when
+ *    you try to type (#767), and the backend refuses the write.
  *
  * Which PsyNeuLink is active is read from the installed distribution's
  * metadata, so the spec declares a temporary checkout tree through the
@@ -30,6 +30,7 @@ import { readFileSync } from "fs";
 import path from "path";
 import { checkoutTree, declareInstall, openModelFromPath as openModel } from "./pnl-install";
 import { showModelTags } from "./modelTags";
+import { readOnlyBox, tryToType } from "./readOnlyBox";
 
 // The tags are off by default (#599): this spec is about them.
 test.beforeEach(async ({ page }) => showModelTags(page));
@@ -46,7 +47,6 @@ async function shot(page: Page, name: string) {
 
 const badge = (page: Page) => page.getByTestId("pnl-source-badge");
 const editModeBadge = (page: Page) => page.getByTestId("edit-mode-badge");
-const banner = (page: Page) => page.getByTestId("pnl-protected-banner");
 const editor = (page: Page) => page.locator(".cm-content");
 
 async function saveViaApi(page: Page, model: string) {
@@ -64,9 +64,9 @@ test("your own checkout is editable by default; protecting it is a choice (#1305
     await declareInstall(page, "local", root);
     await openModel(page, model);
 
-    // Editable, and the toolbar says so. No banner: nothing to explain.
+    // Editable, and the toolbar says so. No box: nothing to explain.
     await expect(badge(page)).toHaveText("your PsyNeuLink checkout · editing");
-    await expect(banner(page)).toHaveCount(0);
+    await expect(readOnlyBox(page)).toHaveCount(0);
     await expect(editor(page)).not.toHaveAttribute("aria-readonly", "true");
     // The per-model lock (#1116) applies as usual, and an unlocked model
     // shows no tag for it (#1309): nothing to say.
@@ -83,14 +83,13 @@ test("your own checkout is editable by default; protecting it is a choice (#1305
       .poll(() => readFileSync(model, "utf8").includes(EDIT_MARKER), { timeout: 30_000 })
       .toBe(true);
 
-    // Protect it: the badge flips, the editor explains at the top and goes
-    // read only, and the backend refuses a write.
+    // Protect it: the badge flips, the editor goes read only and
+    // says why when you type, and the backend refuses a write.
     await badge(page).click();
     await expect(badge(page)).toHaveText("your PsyNeuLink checkout · protected");
     await expect(editModeBadge(page)).toHaveCount(0);
-    await expect(banner(page)).toBeVisible();
-    await expect(banner(page)).toContainText("protected from edits");
-    await expect(editor(page)).toHaveAttribute("aria-readonly", "true");
+    await tryToType(page);
+    await expect(readOnlyBox(page)).toContainText("you turned off edits to that checkout");
     await shot(page, "03-own-checkout-protected");
     const beforeRefusedSave = readFileSync(model, "utf8");
     const refused = await saveViaApi(page, model);
@@ -101,7 +100,7 @@ test("your own checkout is editable by default; protecting it is a choice (#1305
     // Allow edits again.
     await badge(page).click();
     await expect(badge(page)).toHaveText("your PsyNeuLink checkout · editing");
-    await expect(banner(page)).toHaveCount(0);
+    await expect(readOnlyBox(page)).toHaveCount(0);
     await expect(editor(page)).not.toHaveAttribute("aria-readonly", "true");
   } finally {
     await declareInstall(page, null);
@@ -123,12 +122,10 @@ test("a managed PsyNeuLink (GitHub) is read only, with the reason and the way ou
     // No "editable" beside "read only": the per-model badge stays out of it.
     await expect(editModeBadge(page)).toHaveCount(0);
 
-    // The editor says why at the top of the file, and is read only.
-    await expect(banner(page)).toBeVisible();
-    await expect(banner(page)).toContainText("PsyNeuLink from GitHub");
-    await expect(banner(page)).toContainText("Settings ▸ Developer");
-    await expect(editor(page)).toHaveAttribute("aria-readonly", "true");
-    await shot(page, "02-managed-readonly-banner");
+    // The editor is read only, and says why when you try to type.
+    await tryToType(page);
+    await expect(readOnlyBox(page)).toContainText("the PsyNeuLink that PsyNeuView installed from GitHub");
+    await shot(page, "02-managed-readonly-box");
 
     // Typing changes nothing, saving is refused, the file is unchanged.
     await editor(page).click();
@@ -149,7 +146,7 @@ test("a managed PsyNeuLink (GitHub) is read only, with the reason and the way ou
     expect(protect.status()).toBe(400);
 
     // The way out is one click away: Settings, at Developer.
-    await banner(page).getByRole("button", { name: "Open Settings ▸ Developer" }).click();
+    await readOnlyBox(page).getByRole("button", { name: "Open Settings ▸ Developer" }).click();
     await expect(page.getByTestId("settings-panel")).toBeVisible();
     await expect(page.getByTestId("settings-content-developer")).toBeVisible();
   } finally {

@@ -115,7 +115,7 @@ steps:
     instruct: >-
       The PsyNeuLink Library and Examples are PsyNeuLink's own files. When
       PsyNeuView installed that PsyNeuLink, they are read only, and the editor
-      says why at the top. Reference and Demo models are included with
+      says why if you try to type. Reference and Demo models are included with
       PsyNeuView and open as working copies, so the originals are never
       changed. Your own PsyNeuLink checkout is editable: that is the
       developer track, part 8.
@@ -156,7 +156,7 @@ steps:
     instruct: >-
       Choose Lock this model (view only). While locked, nothing can change the
       model by accident: not the graph, the Inspector or the code editor, which
-      says so at the top of the file. You can still arrange the layout, and
+      says so if you try to type. You can still arrange the layout, and
       Save a copy as… gives you an unlocked copy. The lock is kept in the
       model's layout file, so it travels with the model.
     say: >-

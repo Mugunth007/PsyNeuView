@@ -51,15 +51,15 @@ import { historyMoveCount } from "@/hooks/useUndoRedo";
 import { useNotificationStore } from "@/stores/notificationStore";
 import { useStatusStore } from "@/stores/statusStore";
 import { parseYamlMapping, findEntryAtLine, findLineFor } from "@/utils/yamlMapping";
+import { ReadOnlyBox, readOnlyTries, type EditTry } from "./ReadOnlyBox";
 import { SidecarVariantPicker } from "./SidecarVariantPicker";
 import { SidecarPlacementPicker } from "./SidecarPlacementPicker";
-import { isOwnCheckout, isProtected, usePnlSourceStore } from "@/stores/pnlSourceStore";
+import { usePnlSourceStore } from "@/stores/pnlSourceStore";
 import { useEditLockStore } from "@/stores/editLockStore";
-import { openSettings } from "@/components/common/settings/sections";
+import { useModelAccess } from "@/hooks/useModelAccess";
 import { useDismiss } from "@/components/common/dialog/useDismiss";
-import { Button } from "@/components/common/Button";
 import { useAutosaveStore } from "@/stores/autosaveStore";
-import { SAVE_EVENT, requestSaveCopy, type SaveRequestDetail, type SaveRequestOptions } from "@/utils/saveRequest";
+import { SAVE_EVENT, type SaveRequestDetail, type SaveRequestOptions } from "@/utils/saveRequest";
 import { Z_MENU } from "@/constants/zLayers";
 import { useEditorTypingStore } from "@/stores/editorTypingStore";
 import { useSettledValue } from "@/hooks/useSettledValue";
@@ -280,12 +280,13 @@ export function CodeEditor() {
   const savedSource = useModelStore((s) => s.savedSource);
   const setSource = useModelStore((s) => s.setSource);
   const filePath = useModelStore((s) => s.filePath);
-  // A PsyNeuLink file that can't be edited opens read only (#1225).
-  const pnlProtected = usePnlSourceStore((s) => isProtected(s.status));
-  // So does a model locked view only (#1320): the lock covers the code
-  // editor, not just the graph and the inspector. The backend refuses the
-  // save either way; read only here means the refusal is never met.
-  const viewOnly = useEditLockStore((s) => s.mode === "viewOnly");
+  // A PsyNeuLink file that can't be edited opens read only (#1225). So does a
+  // model locked view only (#1320): the lock covers the code editor, not just
+  // the graph and the inspector. The backend refuses the save either way; read
+  // only here means the refusal is never met. Why is said when someone tries
+  // to change the text (#767, ReadOnlyBox).
+  const access = useModelAccess();
+  const [editTry, setEditTry] = useState<EditTry | null>(null);
   const loadModelFromServer = useModelStore((s) => s.loadModelFromServer);
   const applyPreviewModel = useModelStore((s) => s.applyPreviewModel);
   const cursorTargetLine = useModelStore((s) => s.cursorTargetLine);
@@ -320,6 +321,8 @@ export function CodeEditor() {
   const selectedKind = selectedEntry?.kind ?? "source";
   const selectedVariant = selectedEntry?.variant;
   const isSourceView = selectedKind === "source";
+  // Another file, another reason, or none any more: not what was tried.
+  useEffect(() => setEditTry(null), [filePath, access.reason, isSourceView]);
   // #504 Phase A: the editor self-identifies with the model's .py basename
   // (full path on hover) instead of a generic "Code Editor" label.
   const sourceName = filePath ? filePath.split("/").pop() || "Code Editor" : "Code Editor";
@@ -593,7 +596,7 @@ export function CodeEditor() {
           // Not a conflict either: the model is locked (#1320). The editor
           // is read only while it is, so this is reached only when the lock
           // was set after typing began, or by another client; say so and
-          // re-read the lock so the banner and the tag catch up.
+          // re-read the lock so the editor and the title catch up.
           if (!silent) addNotification("error", err.detail);
           void useEditLockStore.getState().refresh(filePath);
           setSyncStatusWithClear("error");
@@ -870,9 +873,10 @@ export function CodeEditor() {
     color: "var(--pnv-text-secondary)",
   };
 
+  const editTries = useMemo(() => readOnlyTries(setEditTry), []);
   const extensions = useMemo(
-    () => [python(), foldGutterWithTips, EditorView.lineWrapping, cursorNodeHighlight(), cursorTracker(), pnlCompletion, pnlLinter, blockFileDrop, highlightField, activeParamField, errorLineField, fontThemeExt],
-    [cursorNodeHighlight, cursorTracker, pnlCompletion, pnlLinter, blockFileDrop, fontThemeExt]
+    () => [editTries, python(), foldGutterWithTips, EditorView.lineWrapping, cursorNodeHighlight(), cursorTracker(), pnlCompletion, pnlLinter, blockFileDrop, highlightField, activeParamField, errorLineField, fontThemeExt],
+    [editTries, cursorNodeHighlight, cursorTracker, pnlCompletion, pnlLinter, blockFileDrop, fontThemeExt]
   );
 
   // ─── On node/edge selection change: highlight code block, scroll ──
@@ -1214,8 +1218,6 @@ export function CodeEditor() {
           </div>
         )}
       </div>
-      {isSourceView && <PnlProtectedBanner />}
-      {isSourceView && !pnlProtected && <ViewOnlyBanner />}
       {/* #636: the error banner lies over the foot of the editor, so the
           editor never moves when an error comes or goes while you type. */}
       <div className="pnv-editor-body" style={{ flex: 1, overflow: "auto", position: "relative" }}>
@@ -1227,7 +1229,7 @@ export function CodeEditor() {
             height="100%"
             basicSetup={BASIC_SETUP}
             extensions={extensions}
-            readOnly={pnlProtected || viewOnly}
+            readOnly={access.readOnly}
             onChange={(value, viewUpdate) => {
               setSource(value);
               // Only auto-refresh on user-initiated edits (typing), not programmatic updates
@@ -1264,6 +1266,16 @@ export function CodeEditor() {
             fontPx={editorFontPx}
             onContentChange={(v) => setSidecarContent(v)}
             onSaved={(v) => setSidecarSavedContent(v)}
+          />
+        )}
+        {isSourceView && (
+          <ReadOnlyBox
+            access={access}
+            tried={editTry}
+            onClose={() => {
+              setEditTry(null);
+              editorRef.current?.view?.focus();
+            }}
           />
         )}
       </div>
@@ -1600,138 +1612,6 @@ function SnippetDropdown({ editorRef, compact = false }: { editorRef: React.RefO
             </button>
           ))}
         </div>
-      )}
-    </div>
-  );
-}
-
-/**
- * Why the open file can't be edited, at the top of the file (#1305).
- *
- * A protected PsyNeuLink file used to look merely read-only: the only
- * explanation was a small toolbar badge. The editor itself now says why, with
- * the way out: for a PsyNeuLink that PsyNeuView manages, your own checkout,
- * chosen in Settings ▸ Developer; for your own checkout you protected, the
- * toolbar badge allows edits again.
- *
- * A model locked inside a checkout you then protected (#1346) is read only for
- * the checkout first; the banner says the lock is there too, so allowing edits
- * to the checkout and still finding the model read only isn't a surprise.
- */
-function PnlProtectedBanner() {
-  const status = usePnlSourceStore((s) => s.status);
-  const locked = useEditLockStore((s) => s.mode === "viewOnly");
-  const rule = useEditLockStore((s) => s.rule);
-  if (!isProtected(status) || !status?.message) return null;
-  // What stays read only after allowing edits to the checkout (#1346).
-  const modelNote =
-    rule === "protectedPermanently"
-      ? " This model's file also says \"# PsyNeuView: protected permanently\", so it stays read only after allowing edits; only removing that line outside PsyNeuView changes it."
-      : rule === "protected"
-        ? " This model's file also says \"# PsyNeuView: protected\": after allowing edits, unlock it too with File ▸ Unlock this model."
-        : " This model is also locked (view only): after allowing edits, unlock it too with File ▸ Unlock this model.";
-
-  const managed = status.kind !== "local";
-  return (
-    <div
-      data-testid="pnl-protected-banner"
-      role="note"
-      style={{
-        padding: "6px 12px",
-        background: "var(--pnv-warning-tint)",
-        borderBottom: "2px solid var(--pnv-warning-tag-border)",
-        fontSize: "var(--pnv-fs-12)",
-        color: "var(--pnv-warning-tag-text)",
-        display: "flex",
-        gap: 8,
-        alignItems: "baseline",
-        flexWrap: "wrap",
-      }}
-    >
-      <span>
-        {status.message}
-        {!managed && locked && modelNote}
-      </span>
-      {managed && (
-        <Button kind="link" onClick={() => openSettings("developer")} style={{ whiteSpace: "nowrap" }}>
-          Open Settings ▸ Developer
-        </Button>
-      )}
-    </div>
-  );
-}
-
-/**
- * The model is locked view only, so the code can't be edited either (#1320).
- *
- * Same shape as the protected-file banner, since it answers the same
- * question ("why can't I type?"), and names both ways out: the "view only"
- * tag in the toolbar and File ▸ Unlock this model. The button here is a
- * third, for whoever is already looking at the code. Not shown for a
- * protected PsyNeuLink file: that banner already covers it, and the lock
- * items are hidden there too.
- */
-function ViewOnlyBanner() {
-  const viewOnly = useEditLockStore((s) => s.mode === "viewOnly");
-  // Which rule (#1346): the protection line in the file, or the lock.
-  const rule = useEditLockStore((s) => s.rule);
-  // Inside your own editable checkout the lock covers this model only (#1346).
-  const inCheckout = usePnlSourceStore((s) => isOwnCheckout(s.status));
-  const setMode = useEditLockStore((s) => s.setMode);
-  const addNotification = useNotificationStore((s) => s.addNotification);
-  if (!viewOnly) return null;
-
-  const unlock = async () => {
-    if (!(await setMode("editable"))) addNotification("error", "Couldn't unlock this model.");
-  };
-
-  // "# PsyNeuView: protected permanently": no unlock here, so the way out the
-  // banner offers is a copy, and it says how the file itself can change.
-  const permanent = rule === "protectedPermanently";
-
-  return (
-    <div
-      data-testid="view-only-banner"
-      data-rule={rule ?? "lock"}
-      role="note"
-      style={{
-        padding: "6px 12px",
-        background: "var(--pnv-warning-tint)",
-        borderBottom: "2px solid var(--pnv-warning-tag-border)",
-        fontSize: "var(--pnv-fs-12)",
-        color: "var(--pnv-warning-tag-text)",
-        display: "flex",
-        gap: 8,
-        alignItems: "baseline",
-        flexWrap: "wrap",
-      }}
-    >
-      <span>
-        {permanent ? (
-          <>
-            This model&rsquo;s file says &ldquo;# PsyNeuView: protected permanently&rdquo;, so PsyNeuView won&rsquo;t
-            change it and offers no unlock. To work on it, save a copy (the copy starts unprotected). To make this
-            file editable, remove that line in another editor or with git.
-          </>
-        ) : rule === "protected" ? (
-          <>
-            This model&rsquo;s file says &ldquo;# PsyNeuView: protected&rdquo;, so it opens view only. Click the
-            model&rsquo;s name in the toolbar or use File ▸ Unlock this model to edit it; the unlock is remembered on this
-            computer and the line stays in the file.
-          </>
-        ) : (
-          <>This model is view only. Click the model&rsquo;s name in the toolbar or use File ▸ Unlock this model to edit it.</>
-        )}
-        {inCheckout && !permanent && " The other files in your PsyNeuLink checkout stay editable."}
-      </span>
-      {permanent ? (
-        <Button kind="link" data-testid="view-only-banner-save-copy" onClick={requestSaveCopy} style={{ whiteSpace: "nowrap" }}>
-          Save a copy as…
-        </Button>
-      ) : (
-        <Button kind="link" data-testid="view-only-banner-unlock" onClick={() => void unlock()} style={{ whiteSpace: "nowrap" }}>
-          Unlock this model
-        </Button>
       )}
     </div>
   );

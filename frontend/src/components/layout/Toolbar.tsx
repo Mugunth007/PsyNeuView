@@ -21,7 +21,6 @@ import { useGraphSettings } from "@/stores/graphSettingsStore";
 import { useTourStore } from "@/stores/tourStore";
 import { useCatalogOpener } from "@/stores/catalogOpenerStore";
 import { getWalkthrough } from "@/utils/tourStep";
-import { useHistoryStore } from "@/stores/historyStore";
 import { useNotificationStore } from "@/stores/notificationStore";
 import { PresenceIndicator } from "@/components/common/PresenceIndicator";
 import { AppUpdateNotice } from "@/components/common/AppUpdateNotice";
@@ -129,7 +128,7 @@ import { useModelTagsStore } from "@/stores/modelTagsStore";
 import { appendModelView, modelViewOptions, showGraphLoadRequest } from "@/utils/showGraphLoadRequest";
 import { beginModelOpen, isNewestModelOpen, reportFailedOpen } from "@/utils/modelOpenSequence";
 import { ioRowViolations } from "@/utils/ioRows";
-import { canvasTidyHandle } from "@/stores/ioRowsStore";
+import { canvasTidyHandle, onCanvasNodesChanged } from "@/stores/ioRowsStore";
 
 /** Opening the File menu (the Open menu until #712), in the activity log and as the cause of its requests (#176). */
 const OPEN_MENU_OPENED = "File menu opened";
@@ -2420,7 +2419,7 @@ export function Toolbar() {
                   <MenuItem
                     key={path}
                     testId="file-menu-recent-item"
-                    tip={path}
+                    tip={abbreviateHome(path)}
                     onSelect={() => {
                       setCurrentDemo(null);
                       setPristineSource(null);
@@ -3424,21 +3423,29 @@ const TIDY_LOOK_MS = 400;
 /**
  * Whether Tidy has anything to do, kept current for the Mac app's native View
  * menu, which can't ask as it opens the way the page's row does. Looked at
- * after each step of History and each layout, and only inside the Mac app.
+ * once the canvas has settled after any change to what it shows. (Not after
+ * each step of History, as it was: one drag after another is often no step of
+ * its own there, and the item stayed grey, #767.)
  */
 function useMacTidyState(): boolean {
   const filePath = useModelStore((s) => s.filePath);
   const autoLayout = useModelStore((s) => s.autoLayout);
-  // Nothing is followed in a browser, which has no native menu to keep.
-  const graphNodes = useModelStore((s) => (hasSettingsBridge() ? s.nodes : null));
-  const step = useHistoryStore((s) => (hasSettingsBridge() ? s.past[s.past.length - 1] : null));
-  const graphVisible = useLayoutStore((s) => s.graphVisible);
   const [canTidy, setCanTidy] = useState(false);
   useEffect(() => {
+    // Nothing is followed in a browser, which has no native menu to keep.
     if (!hasSettingsBridge()) return;
-    const timer = setTimeout(() => setCanTidy(!!filePath && tidyRefusal(autoLayout) === null), TIDY_LOOK_MS);
-    return () => clearTimeout(timer);
-  }, [filePath, autoLayout, graphNodes, step, graphVisible]);
+    let timer: ReturnType<typeof setTimeout>;
+    const look = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => setCanTidy(!!filePath && tidyRefusal(autoLayout) === null), TIDY_LOOK_MS);
+    };
+    look();
+    const stop = onCanvasNodesChanged(look);
+    return () => {
+      clearTimeout(timer);
+      stop();
+    };
+  }, [filePath, autoLayout]);
   return canTidy;
 }
 

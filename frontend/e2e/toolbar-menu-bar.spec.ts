@@ -165,6 +165,18 @@ test.describe("the toolbar's menu bar (#712)", { tag: "@ci" }, () => {
     await expect(help).toBeHidden();
   });
 
+  test("a recent model's tooltip says ~ for the home folder (#767)", async ({ page }) => {
+    await page.addInitScript(() =>
+      localStorage.setItem("psyneuview_recent_paths", JSON.stringify(["/Users/someone/PsyNeuView Projects/stroop/old_model.py"])),
+    );
+    await page.goto("/");
+    await page.getByTestId("open-menu").click();
+    await page.getByTestId("file-menu-recent").hover();
+    const row = page.getByTestId("file-menu-recent-item");
+    await expect(row).toContainText("old_model.py");
+    await expect(row).toHaveAttribute("data-tip", "~/PsyNeuView Projects/stroop/old_model.py");
+  });
+
   test("hovering moves between open menus, and Escape closes the innermost", async ({ page }) => {
     await page.goto("/");
     // Nothing open: hovering a menu's button opens nothing.

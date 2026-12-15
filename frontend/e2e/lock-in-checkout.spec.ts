@@ -7,13 +7,13 @@
  *    own checkout, editable or protected (it stays hidden for a PsyNeuLink
  *    that PsyNeuView manages: model-lock.spec.ts).
  *  - In an **editable** checkout, locking one model makes that model read
- *    only — the "view only" tag, the editor's banner, a refused save — while
+ *    only — the "view only" tag, the editor's box, a refused save — while
  *    the checkout's other models stay editable. Unlocking restores it.
  *  - The lock is written to the model's layout file inside the checkout,
  *    beside the model, so it travels with the repo if committed.
  *  - In a **protected** checkout the toolbar shows the stricter rule: the
  *    checkout tag reads "protected" and the "view only" tag steps aside; the
- *    tooltip and the editor's banner say the model is locked too. Allowing
+ *    tooltip and the editor's box say the model is locked too. Allowing
  *    edits again leaves the lock in force.
  *
  * The checkout is a temporary tree declared through the test-only
@@ -28,6 +28,7 @@ import { copyFileSync, existsSync, readFileSync } from "fs";
 import path from "path";
 import { checkoutTree, declareInstall, openModelFromPath } from "./pnl-install";
 import { showModelTags } from "./modelTags";
+import { readOnlyBox, tryToType } from "./readOnlyBox";
 
 // The tags are off by default (#599): this spec is about them.
 test.beforeEach(async ({ page }) => showModelTags(page));
@@ -38,8 +39,6 @@ const lockMenuItem = (page: Page) => page.getByTestId("layout-menu-lock-model");
 // Lock this model is in the File menu (#712; the Layout menu before).
 const fileButton = (page: Page) => page.getByTestId("open-menu");
 const editor = (page: Page) => page.locator(".cm-content");
-const viewOnlyBanner = (page: Page) => page.getByTestId("view-only-banner");
-const protectedBanner = (page: Page) => page.getByTestId("pnl-protected-banner");
 
 async function shot(page: Page, name: string) {
   const dir = process.env.SHOTS_DIR;
@@ -93,11 +92,10 @@ test("lock one model in your own checkout; the rest stays editable; protecting s
     await expect(lockTag(page)).toHaveAttribute("data-tip", /inside your PsyNeuLink checkout.*Click to unlock/);
     await expect(checkoutTag(page)).toHaveText("your PsyNeuLink checkout · editing");
     await expect(checkoutTag(page)).toHaveAttribute("data-tip", /This model is locked \(view only\)/);
-    await expect(editor(page)).toHaveAttribute("aria-readonly", "true");
-    await expect(viewOnlyBanner(page)).toContainText("This model is view only");
-    await expect(viewOnlyBanner(page)).toContainText("other files in your PsyNeuLink checkout stay editable");
-    await expect(protectedBanner(page)).toHaveCount(0);
-    await shot(page, "02-locked-checkout-model-tag-and-banner");
+    await tryToType(page);
+    await expect(readOnlyBox(page)).toHaveAttribute("data-reason", "lock");
+    await expect(readOnlyBox(page)).toContainText("The other files in your PsyNeuLink checkout can still be edited");
+    await shot(page, "02-locked-checkout-model-tag-and-box");
 
     // The lock is in the model's layout file, inside the checkout.
     const layoutFile = layoutFileFor(model);
@@ -116,7 +114,7 @@ test("lock one model in your own checkout; the rest stays editable; protecting s
     await open(page, other);
     await expect(checkoutTag(page)).toHaveText("your PsyNeuLink checkout · editing");
     await expect(lockTag(page)).toHaveCount(0);
-    await expect(viewOnlyBanner(page)).toHaveCount(0);
+    await expect(readOnlyBox(page)).toHaveCount(0);
     await expect(editor(page)).not.toHaveAttribute("aria-readonly", "true");
     await shot(page, "03-other-checkout-model-still-editable");
     const allowed = await save(page, other, "# edited in PsyNeuView (#1346)");
@@ -129,14 +127,13 @@ test("lock one model in your own checkout; the rest stays editable; protecting s
     await checkoutTag(page).click();
 
     // The stricter rule shows: the checkout tag says protected, the lock tag
-    // steps aside, and the tooltip and the banner say the lock is there too.
+    // steps aside, and the tooltip and the box say the lock is there too.
     await expect(checkoutTag(page)).toHaveText("your PsyNeuLink checkout · protected");
     await expect(checkoutTag(page)).toHaveAttribute("data-tip", /Click to allow edits\. This model is also locked/);
     await expect(lockTag(page)).toHaveCount(0);
-    await expect(protectedBanner(page)).toContainText("protected from edits");
-    await expect(protectedBanner(page)).toContainText("This model is also locked (view only)");
-    await expect(viewOnlyBanner(page)).toHaveCount(0);
-    await expect(editor(page)).toHaveAttribute("aria-readonly", "true");
+    await tryToType(page);
+    await expect(readOnlyBox(page)).toHaveAttribute("data-reason", "checkout");
+    await expect(readOnlyBox(page)).toContainText("you turned off edits to that checkout. This model is locked too");
     await shot(page, "04-protected-checkout-locked-model");
     const protectedSave = await save(page, model, "# typed while protected");
     expect(protectedSave.status()).toBe(409);
@@ -160,7 +157,7 @@ test("lock one model in your own checkout; the rest stays editable; protecting s
     // Unlock from the tag: editable again, and the save goes through.
     await lockTag(page).click();
     await expect(lockTag(page)).toHaveCount(0);
-    await expect(viewOnlyBanner(page)).toHaveCount(0);
+    await expect(readOnlyBox(page)).toHaveCount(0);
     await expect(editor(page)).not.toHaveAttribute("aria-readonly", "true");
     expect(JSON.parse(readFileSync(layoutFile!, "utf8")).editLock).toBeUndefined();
     const unlocked = await save(page, model, "# edited after unlocking (#1346)");
@@ -169,7 +166,8 @@ test("lock one model in your own checkout; the rest stays editable; protecting s
     // Protecting an unlocked checkout model: protected, no lock mentioned.
     await checkoutTag(page).click();
     await expect(checkoutTag(page)).toHaveText("your PsyNeuLink checkout · protected");
-    await expect(protectedBanner(page)).not.toContainText("also locked");
+    await tryToType(page);
+    await expect(readOnlyBox(page)).not.toContainText("locked too");
     await shot(page, "06-protected-checkout-unlocked-model");
     await checkoutTag(page).click();
     await expect(checkoutTag(page)).toHaveText("your PsyNeuLink checkout · editing");
