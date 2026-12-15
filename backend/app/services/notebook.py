@@ -26,6 +26,15 @@ once whichever of the two kept it.
 **Export** is Markdown (owner decision 3a): code in fenced blocks, run
 summaries as tables.
 
+**A course session** (#741) is a diary session with a course and an assignment
+name, and the assignment's choice of what is recorded (``COURSE_DEFAULT``;
+``COURSE_OPTIONAL`` only when the assignment asks). The choice is kept here,
+not only in the page: anything else the page sends is dropped. While one is
+active, recording or paused, the AI assistant is off
+(:func:`assistant_block`). Once stopped, the student reads the whole record,
+may add notes to it (:func:`add_review_note`; there is no way to change or
+remove an entry) and exports the hand-in zip (``app.services.course_handin``).
+
 Off on the shared hosted PsyNeuView, as Versions are: one server for
 several people.
 """
@@ -52,11 +61,19 @@ ACTIVE_NAME = "active.json"
 #: What the page may record. Session events (start, pause, resume, stop) are
 #: written by this module itself.
 ENTRY_KINDS = ("open", "save", "run", "error", "note")
+#: A course session (#741): recorded unless the assignment says otherwise, and
+#: recorded only when it asks. A diary never records edits.
+COURSE_DEFAULT = ("save", "run", "error", "note")
+COURSE_OPTIONAL = ("open", "edit")
+COURSE_KINDS = COURSE_DEFAULT + COURSE_OPTIONAL
 EVENT_KINDS = ("start", "pause", "resume", "stop")
 
 MAX_TITLE = 120
 MAX_THEME = 80
 MAX_NOTE = 10_000
+MAX_COURSE = 80
+MAX_ASSIGNMENT = 120
+MAX_EDIT = 300
 MAX_ERROR = 1_000
 #: A run summary is capped twice: the page sends a short one, and this keeps
 #: whatever arrives under this many bytes (large models make megabytes).
@@ -66,6 +83,16 @@ MAX_OUTPUTS = 12
 MAX_VALUES = 8
 
 HOSTED_NOTE = "The diary isn't available on the shared hosted PsyNeuView."
+
+ASSISTANT_OFF_NOTE = (
+    "The AI assistant is off during a course session, also while it is paused, until its outside security review is done."
+)
+#: The marker file exists but can't be read: whether a course session is
+#: active is unknown, so the assistant stays off (the safe side).
+ASSISTANT_UNKNOWN_NOTE = (
+    "The AI assistant is off because PsyNeuView can't tell whether a course session is being recorded: "
+    "its note of the current session can't be read. Starting a new diary session, then stopping it, puts this right."
+)
 
 _lock = threading.RLock()
 
@@ -155,6 +182,24 @@ def _append(session_id: str, record: dict) -> None:
         f.write(line)
 
 
+def assistant_block() -> Optional[str]:
+    """Why the AI assistant must stay off now, or ``None`` (#741): a course
+    session is active, recording or paused. Read from disk on every call, so
+    it holds across a restart and for every PsyNeuView on this computer."""
+    if not available():
+        return None
+    try:
+        data = json.loads((root_dir() / ACTIVE_NAME).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError):
+        return ASSISTANT_UNKNOWN_NOTE
+    if not isinstance(data, dict):
+        return ASSISTANT_UNKNOWN_NOTE
+    active = _read_active()
+    return ASSISTANT_OFF_NOTE if active and active.get("course") else None
+
+
 def status() -> dict:
     """Whether the diary can be used here, where it is kept, and the session
     being recorded (``null`` when none)."""
@@ -169,6 +214,8 @@ def status() -> dict:
                 "started_at": active.get("started_at"),
                 "paused": bool(active.get("paused")),
                 "entries": int(active.get("entries", 0)),
+                # Course, assignment and what is recorded (#741); null for a diary.
+                "course": active.get("course"),
             }
         return out
 
@@ -185,13 +232,43 @@ def _require_active() -> dict:
     return active
 
 
-def start(title: str, theme: Optional[str] = None) -> dict:
+def _course_header(course: Any) -> dict:
+    """The course, the assignment and what is recorded, checked (#741)."""
+    c = course if isinstance(course, dict) else {}
+    out: dict[str, Any] = {}
+    for key, label, limit in (("course", "course name", MAX_COURSE), ("assignment", "assignment name", MAX_ASSIGNMENT)):
+        text = " ".join(str(c.get(key) or "").split())
+        if not text:
+            raise DiaryError(f"A course session needs the {label}.", 400)
+        if len(text) > limit:
+            raise DiaryError(f"The {label} can be at most {limit} characters.", 400)
+        out[key] = text
+    record = c.get("record")
+    record = list(COURSE_DEFAULT) if record is None else record
+    if not isinstance(record, list):
+        raise DiaryError("What is recorded must be a list.", 400)
+    if "assistant" in record:
+        raise DiaryError(f"Assistant turns can't be recorded: {ASSISTANT_OFF_NOTE[0].lower()}{ASSISTANT_OFF_NOTE[1:]}", 400)
+    unknown = [k for k in record if k not in COURSE_KINDS]
+    if unknown:
+        raise DiaryError(f"Unknown diary entry: {unknown[0]}", 400)
+    # The student's own notes are always theirs to add.
+    out["record"] = [k for k in COURSE_KINDS if k in record or k == "note"]
+    return out
+
+
+def start(title: str, theme: Optional[str] = None, course: Optional[dict] = None) -> dict:
+    """Start a diary session, or with ``course`` (its course, assignment and
+    what to record) a course session, whose title is made from the two names."""
     _require_available()
+    course_header = _course_header(course) if course is not None else None
+    if course_header:
+        title, theme = f"{course_header['course']}: {course_header['assignment']}", None
     title = (title or "").strip()
     theme = (theme or "").strip() or None
     if not title:
         raise DiaryError("A diary session needs a title.", 400)
-    if len(title) > MAX_TITLE:
+    if not course_header and len(title) > MAX_TITLE:
         raise DiaryError(f"A title can be at most {MAX_TITLE} characters.", 400)
     if theme and len(theme) > MAX_THEME:
         raise DiaryError(f"A theme can be at most {MAX_THEME} characters.", 400)
@@ -203,9 +280,19 @@ def start(title: str, theme: Optional[str] = None) -> dict:
         _append(session_id, {
             "type": "session", "schema": SCHEMA, "id": session_id,
             "title": title, "theme": theme, "started_at": at,
+            **({"course": course_header} if course_header else {}),
         })
         _append(session_id, {"type": "event", "kind": "start", "at": at})
-        _write_active({"id": session_id, "title": title, "theme": theme, "started_at": at, "paused": False, "entries": 0})
+        _write_active({
+            "id": session_id, "title": title, "theme": theme, "started_at": at, "paused": False, "entries": 0,
+            **({"course": course_header} if course_header else {}),
+        })
+    if course_header:
+        # A turn already under way ends now. Every later one is refused where
+        # it starts, at each step and at each tool call (assistant_block).
+        from app.services.assistant import session as assistant_sessions
+
+        assistant_sessions.stop_all()
     return status()
 
 
@@ -323,11 +410,53 @@ def _link_save(file_path: str) -> dict:
     return out
 
 
+def _note_fields(payload: dict) -> dict:
+    """A note's text and its origin, checked."""
+    text = str(payload.get("text") or "").strip()
+    if not text:
+        raise DiaryError("A note can't be empty.", 400)
+    if len(text) > MAX_NOTE:
+        raise DiaryError(f"A note can be at most {MAX_NOTE:,} characters.", 400)
+    # #617: typed (the default) or spoken, and for a spoken note which
+    # speech engine (owner decision 3a: the text, marked "spoken").
+    source = payload.get("source") or ("spoken" if payload.get("spoken") else "typed")
+    if source not in ("typed", "spoken"):
+        raise DiaryError("A note's source is typed or spoken.", 400)
+    out: dict[str, Any] = {"text": text, "source": source}
+    if source == "spoken" and payload.get("engine"):
+        out["engine"] = _clip(payload.get("engine"), 60)
+    return out
+
+
+def add_review_note(session_id: str, payload: dict) -> dict:
+    """A note the student adds to a stopped course session while reading the
+    record before handing it in (#741). Appended, like everything else, and
+    marked as added then. There is no counterpart that removes anything."""
+    _require_available()
+    fields = _note_fields(payload)
+    with _lock:
+        session = read_session(session_id)
+        if not session.get("course"):
+            raise DiaryError("Only a course session takes notes after it has stopped.")
+        if session["recording"]:
+            raise DiaryError("This session is still active; add the note to the diary itself.")
+        entry = {"type": "entry", "kind": "note", "at": _now(), **fields, "review": True}
+        _append(session_id, entry)
+    return {"recorded": True, "entry": entry}
+
+
+def _records(active: dict, kind: str) -> bool:
+    """Whether the active session records this kind: a course session what
+    its assignment chose (#741), a diary everything but edits."""
+    course = active.get("course")
+    return kind in (course.get("record") or ()) if course else kind in ENTRY_KINDS
+
+
 def add_entry(kind: str, payload: dict) -> dict:
     """Record one entry in the session being recorded. Nothing is recorded
     while paused (``{"recorded": False, "reason": "paused"}``) or with no
     session (``"reason": "off"``): the page may send without asking first."""
-    if kind not in ENTRY_KINDS:
+    if kind not in ENTRY_KINDS and kind not in COURSE_KINDS:
         raise DiaryError(f"Unknown diary entry: {kind}", 400)
     _require_available()
     with _lock:
@@ -336,6 +465,9 @@ def add_entry(kind: str, payload: dict) -> dict:
             return {"recorded": False, "reason": "off"}
         if active.get("paused"):
             return {"recorded": False, "reason": "paused"}
+        if not _records(active, kind):
+            return {"recorded": False, "reason": "not_chosen"}
+        session_id = active["id"]
     entry: dict[str, Any] = {"type": "entry", "kind": kind, "at": _now()}
     file_path = payload.get("file_path")
     if file_path is not None and not isinstance(file_path, str):
@@ -367,27 +499,23 @@ def add_entry(kind: str, payload: dict) -> dict:
         if payload.get("during") in ("open", "run", "learn", "save", "edit"):
             entry["during"] = payload["during"]
     elif kind == "note":
-        text = str(payload.get("text") or "").strip()
+        entry.update(_note_fields(payload))
+        entry["file_path"] = file_path
+    elif kind == "edit":
+        # What changed, in the words of History ("Modified gain in hidden");
+        # never the code typed.
+        text = _clip(payload.get("text"), MAX_EDIT).strip()
         if not text:
-            raise DiaryError("A note can't be empty.", 400)
-        if len(text) > MAX_NOTE:
-            raise DiaryError(f"A note can be at most {MAX_NOTE:,} characters.", 400)
+            raise DiaryError("An edit needs its description.", 400)
         entry["text"] = text
         entry["file_path"] = file_path
-        # #617: typed (the default) or spoken, and for a spoken note which
-        # speech engine (owner decision 3a: the text, marked "spoken").
-        source = payload.get("source") or ("spoken" if payload.get("spoken") else "typed")
-        if source not in ("typed", "spoken"):
-            raise DiaryError("A note's source is typed or spoken.", 400)
-        entry["source"] = source
-        if source == "spoken" and payload.get("engine"):
-            entry["engine"] = _clip(payload.get("engine"), 60)
     entry = {k: v for k, v in entry.items() if v is not None}
     with _lock:
         active = _read_active()
-        # Stopped or paused while the code was being kept: not recorded.
-        if not active or active.get("paused"):
-            return {"recorded": False, "reason": "paused" if active else "off"}
+        # Stopped, paused or another session started while the code was being
+        # kept: not recorded.
+        if not active or active.get("paused") or active["id"] != session_id:
+            return {"recorded": False, "reason": "paused" if active and active["id"] == session_id else "off"}
         _append(active["id"], entry)
         active["entries"] = int(active.get("entries", 0)) + 1
         _write_active(active)
@@ -443,7 +571,7 @@ def list_sessions() -> list[dict]:
             continue
         out.append({
             "id": s["id"], "title": s.get("title"), "theme": s.get("theme"),
-            "started_at": s.get("started_at"), "recording": s["recording"],
+            "started_at": s.get("started_at"), "recording": s["recording"], "course": s.get("course"),
             "entries": sum(1 for r in s["records"] if r.get("type") == "entry"),
         })
     return out
@@ -505,10 +633,22 @@ def _run_md(summary: dict) -> list[str]:
     return out
 
 
-def export_markdown(session_id: str) -> dict:
-    """The session as Markdown: ``{"filename", "markdown"}``."""
+def saved_code(rec: dict) -> Optional[str]:
+    """The code a save entry links to, or ``None`` when it is gone (deleted in
+    File ▸ Versions…). Found by its content's hash when the model has moved
+    since, and its versions with it."""
     from app.services import checkpoints
 
+    if not rec.get("checkpoint"):
+        return None
+    try:
+        return checkpoints.get(rec.get("file_path"), rec["checkpoint"])["source"]
+    except (KeyError, OSError, ValueError, TypeError):
+        return checkpoints.source_by_hash(str(rec.get("hash") or ""))
+
+
+def export_markdown(session_id: str) -> dict:
+    """The session as Markdown: ``{"filename", "markdown"}``."""
     s = read_session(session_id)
     lines: list[str] = [f"# {s.get('title') or 'Diary'}", ""]
     started = s.get("started_at")
@@ -542,10 +682,7 @@ def export_markdown(session_id: str) -> dict:
                 if h and h in shown_hash:
                     lines += [f"The same code as the save at {shown_hash[h]}.", ""]
                     continue
-                try:
-                    code = checkpoints.get(rec.get("file_path"), rec["checkpoint"])["source"]
-                except (KeyError, OSError, ValueError):
-                    code = None
+                code = saved_code(rec)
             if code is not None:
                 if h:
                     shown_hash[h] = at
@@ -557,6 +694,8 @@ def export_markdown(session_id: str) -> dict:
         elif kind == "run":
             lines += [f"## {at} · Ran `{name}`" if name else f"## {at} · Ran the model", ""]
             lines += _run_md(rec.get("summary") or {}) + [""]
+        elif kind == "edit":
+            lines += [f"*{at} · Edit: {rec.get('text', '')}*", ""]
         elif kind == "error":
             where = f" (line {rec['line']})" if rec.get("line") else ""
             lines += [f"## {at} · Error{where}", ""]

@@ -485,6 +485,22 @@ def get(path: str | Path, checkpoint_id: str) -> dict:
     return {**_public(entry), "source": source}
 
 
+def source_by_hash(digest: str) -> Optional[str]:
+    """Kept code by its content's sha256, wherever it is in the store: for a
+    diary's save entry (#616) whose model was moved or renamed since, and its
+    versions with it. ``None`` when it is no longer kept."""
+    if not re.fullmatch(r"[0-9a-f]{64}", digest or ""):
+        return None
+    flush()
+    with _lock:
+        for blob in root_dir().glob(f"*/blobs/{digest}.gz"):
+            try:
+                return gzip.decompress(blob.read_bytes()).decode("utf-8")
+            except (OSError, EOFError, ValueError):
+                continue
+    return None
+
+
 def rename(path: str | Path, checkpoint_id: str, name: Optional[str]) -> dict:
     """Name a checkpoint (a named one is never pruned), or clear its name."""
     name = (name or "").strip() or None
