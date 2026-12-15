@@ -201,12 +201,13 @@ steps:
     pointer: true
     instruct: >-
       The Library opens PsyNeuLink's own files in place. From a managed
-      PsyNeuLink the toolbar tag reads "PsyNeuLink from GitHub · read only"
-      and the editor says why. From your own checkout it reads "your
-      PsyNeuLink checkout · editing": type, Save, and the change is in your
-      repository. Click that tag to protect the checkout; click again to allow
-      edits. PsyNeuView remembers this per checkout. To keep just one model
-      from changing, lock it instead: File ▸ Lock this model (view only).
+      PsyNeuLink the line under the model's name says read only, and the
+      editor says why. From your own checkout the toolbar says Editing
+      PsyNeuLink: type, Save, and the change is in your repository. Click
+      those words, or the model's name, to turn off edits to the checkout or
+      allow them again. PsyNeuView remembers this per checkout. To keep just
+      one model from changing, lock it instead: File ▸ Lock this model (view
+      only).
     say: >-
       Library files are read only from a managed PsyNeuLink, and
       editable from your own checkout.
