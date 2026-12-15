@@ -339,7 +339,11 @@ Graphviz's, PsyNeuLink's (`PNL_*`) and the runner's own `PSYNEUVIEW_*`.
 Any name that looks like a secret is dropped whatever its prefix: a part
 `TOKEN`, `KEY`, `SECRET`, `PASSWORD`, `CREDENTIALS`, `AUTH`, `SESSION` and
 the like, or a credential prefix (`AWS_`, `GITHUB_`, `GH_`, `AZURE_`,
-`GOOGLE_`, `ANTHROPIC_`, `OPENAI_`, `HF_`, `SSH_` and others). Tested by
+`GOOGLE_`, `ANTHROPIC_`, `OPENAI_`, `HF_`, `SSH_` and others). Git's
+settings in the environment (`GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>`,
+`GIT_CONFIG_VALUE_<n>`) are dropped together: with the count but not the keys,
+git refuses to run, and PsyNeuLink in a git checkout, which asks git for its
+version, then reports "0+unknown" (#599). Tested by
 planting secrets in the server's environment and reading `os.environ` from
 a model (`test_model_env.py`).
 
