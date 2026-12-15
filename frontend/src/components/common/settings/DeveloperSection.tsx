@@ -19,6 +19,7 @@ import { AssistantModelIdSetting } from "./AssistantSection";
 import { CheckoutUpdates } from "./CheckoutUpdates";
 import { ExperimentalAssistantSetting } from "./ExperimentalAssistantSetting";
 import { InstallControls } from "./InstallControls";
+import { DeveloperTools } from "./MacAppActions";
 import { PnlDetails } from "./PnlDetails";
 import { InstallLocations, ManagedCopiesAndCheckouts, useLocations, useMacAppInstall } from "./WhereThingsLive";
 import { Group, SettingLabel, errorStyle, mutedStyle } from "./shared";
@@ -77,6 +78,9 @@ export function DeveloperSection({
 
       {/* Update options for your own checkouts (#1304). */}
       {capabilities?.enabled && <CheckoutUpdates />}
+
+      {/* The Mac app's Development menu, and Re-run setup… (#729); in a browser, the two it can do. */}
+      <DeveloperTools mode={info?.deployment?.mode ?? null} />
 
       {/* Typing the AI assistant's model id, the escape from its list (#370). */}
       {assistantAvailable && (

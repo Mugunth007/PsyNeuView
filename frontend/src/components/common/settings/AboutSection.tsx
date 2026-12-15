@@ -13,17 +13,27 @@
  * folder it is *is* the answer), a checkout's branch, commit and how far
  * behind devel it is as last fetched, with Check now; and a warning when
  * this page and the server come from different versions.
+ *
+ * One home for About (#729): the Mac app's About PsyNeuView opens this, so it
+ * has everything the native About has — Copy versions (the app's own About
+ * text inside the app), the test-build marker, the other PsyNeuLink sources,
+ * where the app runs from and where its data is, and how long PsyNeuView
+ * usually takes to start on this Mac.
  */
 
 import { useT } from "@/i18n/language";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { downloadDiagnostics } from "@/utils/diagnostics";
+import { collectDiagnostics, downloadDiagnostics } from "@/utils/diagnostics";
+import { browserVersionReport } from "@/utils/versionsLine";
 import { lastCheckLine, macAppLine, psyneuviewVersionLine } from "@/utils/appUpdateNotice";
 import {
   getMacAppSettings,
+  getMacAppStartupSummary,
+  getMacAppVersionReport,
   hasSettingsBridge,
   onMacAppSettingsChanged,
   type MacAppSettings,
+  type VersionReport,
 } from "@/utils/macAppSettings";
 import { pnlSourceLabel, type PsyNeuLinkInfo } from "@/utils/pnlSources";
 import {
@@ -48,6 +58,7 @@ export function AboutSection({ info, loadError }: { info: SettingsInfo | null; l
   const page = pageBuild();
   const dev = isDevServer(page);
   const warning = running.info ? mismatch(running.info, page, dev) : null;
+  const report = useMacAppReport(mac);
   return (
     <Group id="about" title="About PsyNeuView">
       {warning && <MismatchNote text={warning.text} reload={warning.action === "reload"} id={warning.id} />}
@@ -63,6 +74,16 @@ export function AboutSection({ info, loadError }: { info: SettingsInfo | null; l
               <Row label="Mac app" value={macAppLine(mac?.app)!} />
             </div>
           )}
+          {report.details?.testBuild && (
+            <div data-testid="about-mac-test-build">
+              <Row label="Test build" value={`Yes: ${report.details.testBuild}, kept apart from the real app`} />
+            </div>
+          )}
+          {report.startup && (
+            <div data-testid="about-mac-startup">
+              <Row label="Startup" value={report.startup.replace(/^Startup: /, "")} />
+            </div>
+          )}
           {lastCheckLine(mac) && (
             <div data-testid="about-mac-last-check">
               <Row label="Last checked for updates" value={lastCheckLine(mac)!} />
@@ -74,9 +95,29 @@ export function AboutSection({ info, loadError }: { info: SettingsInfo | null; l
             <Row label="Page built from" value={pageBuildLine(page, dev)} />
           </div>
           <Row label="PsyNeuLink" value={formatPsyNeuLinkLine(info.psyneulink)} />
+          {!!report.details?.otherPsyNeuLinkSources.length && (
+            <div data-testid="about-mac-other-sources">
+              <Row label="Other PsyNeuLink sources" value={report.details.otherPsyNeuLinkSources.join(", ")} />
+            </div>
+          )}
           <Row label="ModECI MDF" value={info.modeci_mdf.version ?? "not installed"} />
           <Row label="GitHub sign-in" value={formatGithubAuth(info.github_auth)} />
           {info.os_sandbox && <Row label="Model sandbox" value={formatOsSandbox(info.os_sandbox)} />}
+          {report.details?.runningFrom && (
+            <div data-testid="about-mac-app-path">
+              <Row label="App runs from" value={report.details.runningFrom} mono />
+            </div>
+          )}
+          {report.details?.dataFolder && (
+            <div data-testid="about-mac-data-folder">
+              <Row
+                label="App data"
+                value={`${report.details.dataFolder}${report.details.settingsDomain ? `; settings under ${report.details.settingsDomain}` : ""}`}
+                mono
+              />
+            </div>
+          )}
+          <CopyVersions info={info} mac={mac} report={report.report} running={running.info} />
         </div>
       )}
       <div style={{ marginTop: 10, fontSize: "var(--pnv-fs-12)" }}>
@@ -97,6 +138,86 @@ export function AboutSection({ info, loadError }: { info: SettingsInfo | null; l
       {/* In the Mac app, Help ▸ Report a Problem… gathers the same thing (#1287). */}
       {!hasSettingsBridge() && <DownloadDiagnostics />}
     </Group>
+  );
+}
+
+/**
+ * The Mac app's About text and its startup line (PsyNeuView-MacApp#121), read
+ * once inside an app that answers them; nothing in a browser.
+ */
+function useMacAppReport(mac: MacAppSettings | null): {
+  report: VersionReport | null;
+  details: VersionReport["details"] | null;
+  startup: string | null;
+} {
+  const [report, setReport] = useState<VersionReport | null>(null);
+  const [startup, setStartup] = useState<string | null>(null);
+  // An app that lists actions (#121) also answers versionReport and startupTimesSummary.
+  const ready = !!mac?.actions?.length;
+  useEffect(() => {
+    if (!ready) return;
+    let live = true;
+    getMacAppVersionReport()
+      .then((r) => live && setReport(r))
+      .catch(() => {});
+    getMacAppStartupSummary()
+      .then((s) => live && setStartup(s))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [ready]);
+  return { report, details: report?.details ?? null, startup };
+}
+
+/**
+ * Copy versions (#729): inside the Mac app, the app's own About text, so the
+ * two never differ; in a browser, the versions shown here, one per line.
+ */
+function CopyVersions({
+  info,
+  mac,
+  report,
+  running,
+}: {
+  info: SettingsInfo;
+  mac: MacAppSettings | null;
+  report: VersionReport | null;
+  running: RunningInfo | null;
+}) {
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  const text = (): string => {
+    if (report?.text) return report.text;
+    const page = pageBuild();
+    return browserVersionReport({
+      psyneuview: info.psyneuview.version,
+      commit: running?.started_commit ?? info.psyneuview.commit,
+      psyneulink: info.psyneulink.version,
+      psyneulinkSource: pnlSourceLabel(info.psyneulink),
+      mdf: info.modeci_mdf.version,
+      runningFrom: running ? whereLine(running) : null,
+      page: mac ? null : pageBuildLine(page, isDevServer(page)),
+    });
+  };
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8 }}>
+      <Button
+        data-testid="setting-copy-versions"
+        kind="small"
+        size="slim"
+        data-tip={report?.text ? "Copy the versions, as the app's About window gives them" : "Copy the versions, for a problem report"}
+        onClick={() => {
+          navigator.clipboard.writeText(text()).then(
+            () => setState("copied"),
+            () => setState("failed"),
+          );
+        }}
+      >
+        Copy versions
+      </Button>
+      {state === "copied" && <span data-testid="copy-versions-done" style={mutedStyle}>Copied.</span>}
+      {state === "failed" && <span style={errorStyle}>Couldn&apos;t copy.</span>}
+    </div>
   );
 }
 
@@ -301,6 +422,7 @@ function MismatchNote({ text, reload, id }: { text: string; reload: boolean; id:
  */
 function DownloadDiagnostics() {
   const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   return (
     <div style={{ marginTop: 14 }} data-testid="diagnostics-download">
       <Button
@@ -312,13 +434,30 @@ function DownloadDiagnostics() {
         }}
       >
         Download diagnostics
+      </Button>{" "}
+      {/* The same snapshot, to paste rather than attach (#729). */}
+      <Button
+        data-testid="setting-copy-diagnostics"
+        kind="small"
+        size="slim"
+        data-tip="Copy the same diagnostics as text, to paste into a problem report"
+        onClick={() => {
+          setError(null);
+          setCopied(false);
+          collectDiagnostics()
+            .then((snap) => navigator.clipboard.writeText(JSON.stringify(snap, null, 2)))
+            .then(() => setCopied(true))
+            .catch((e) => setError(String(e)));
+        }}
+      >
+        {copied ? "Copied" : "Copy diagnostics"}
       </Button>
       <div style={{ ...mutedStyle, marginTop: 4 }}>
         Saves a file with the versions and settings, the open model&apos;s name and where it came from, and what
         happened since this page opened, to send with a problem report. No model contents; your home folder is
         shown as ~.
       </div>
-      {error && <div style={errorStyle}>Couldn&apos;t save the file: {error}</div>}
+      {error && <div style={errorStyle}>Couldn&apos;t save or copy the diagnostics: {error}</div>}
     </div>
   );
 }

@@ -4,7 +4,7 @@
  * Inside the Mac app: the page asks once "Install PsyNeuView updates
  * automatically when you quit?" (off until the user says yes); Settings ▸
  * General ▸ Updates holds the one switch; the toolbar notice says an update
- * is ready (Restart now), available (Install and restart), or what the app
+ * is ready (Restart to update to X), available (Install and restart), or what the app
  * updated to after a restart; About says when the app last checked. In a
  * browser none of it shows.
  *
@@ -110,7 +110,7 @@ test.describe("Install updates automatically (PsyNeuView-MacApp#79)", { tag: "@c
     expect((await ops(page)).map((m) => m.op)).toContain("installUpdate");
   });
 
-  test("on: a downloaded update says it installs when you quit, with Restart now", async ({ page }) => {
+  test("on: a downloaded update says it installs when you quit, with Restart to update", async ({ page }) => {
     await stubMacApp(page, { autoInstallUpdates: true });
     await page.goto("/");
     await expect(page.getByTestId("app-toolbar")).toBeVisible();
@@ -118,6 +118,36 @@ test.describe("Install updates automatically (PsyNeuView-MacApp#79)", { tag: "@c
     // The app's event when the download finishes.
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("pnv:app-update-ready", { detail: { version: "0.6.16" } })));
     await expect(page.getByTestId("app-update-text")).toHaveText("PsyNeuView 0.6.16 is ready. It installs when you quit.");
+    await expect(page.getByTestId("app-update-restart")).toHaveText("Restart to update to 0.6.16");
+    // Offered, never automatic: nothing restarts until it is clicked.
+    expect((await ops(page)).map((m) => m.op)).not.toContain("installAndRelaunch");
+    await page.getByTestId("app-update-restart").click();
+    expect((await ops(page)).map((m) => m.op)).toContain("installAndRelaunch");
+  });
+
+  // PsyNeuView-MacApp#120: rc3 comes out while rc2 waits. The app withdraws
+  // rc2 and downloads rc3; the notice follows, so Restart installs the newest.
+  test("a newer version replacing the downloaded one: the notice follows it to the newest", async ({ page }) => {
+    await stubMacApp(page, {
+      autoInstallUpdates: true,
+      appUpdate: { available: true, version: "0.6.21-rc2", candidate: true, readyToInstall: true },
+    });
+    await page.goto("/");
+    await expect(page.getByTestId("app-update-restart")).toHaveText("Restart to update to 0.6.21-rc2");
+    const changed = (appUpdate: Record<string, unknown>) =>
+      page.evaluate((u) => {
+        const w = window as any;
+        // The app's broadcast after a change, as SettingsBridge sends it.
+        return w.webkit.messageHandlers.pnvSettings.postMessage({ op: "get" }).then((s: any) =>
+          window.dispatchEvent(new CustomEvent("pnv:mac-settings-changed", { detail: { ...s, appUpdate: u } })));
+      }, appUpdate);
+    // rc2 withdrawn, rc3 downloading: available, not ready.
+    await changed({ available: true, version: "0.6.21-rc3", candidate: true, readyToInstall: false });
+    await expect(page.getByTestId("app-update-text")).toHaveText("PsyNeuView 0.6.21-rc3 (release candidate) is available");
+    await expect(page.getByTestId("app-update-restart")).toHaveCount(0);
+    // rc3 downloaded.
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent("pnv:app-update-ready", { detail: { version: "0.6.21-rc3" } })));
+    await expect(page.getByTestId("app-update-restart")).toHaveText("Restart to update to 0.6.21-rc3");
     await page.getByTestId("app-update-restart").click();
     expect((await ops(page)).map((m) => m.op)).toContain("installAndRelaunch");
   });

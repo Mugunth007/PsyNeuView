@@ -12,7 +12,7 @@
  * Tutorials menu lists (#136).
  */
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { recordSettingChanged } from "@/utils/activityLog";
 import { NARRATION_RATES, loadNarrationRate, narrationAvailable, saveNarrationRate } from "@/utils/narration";
 import { readOfferChoice, writeOfferChoice, clearOfferChoice, type OfferChoice } from "@/utils/orientationOffer";
@@ -162,28 +162,63 @@ function HideCourseSetting() {
   );
 }
 
+/** How long the sample ring pulses after a Ring setting changes (#732). */
+const RING_SAMPLE_PULSE_MS = 3000;
+
+const RING_SAMPLE_CAPTION_ID = "tour-ring-sample-caption";
+
 /**
  * How a walkthrough marks what a step points at (#100): the ring's thickness,
  * pulse and colour, and whether the gliding arrow is shown. A sample ring
  * shows the choice.
+ *
+ * The sample pulses only when someone is looking at the Ring choices (#732):
+ * for a few seconds after one changes, while the pointer is over the sample,
+ * or while the Ring controls have keyboard focus. Otherwise it is still, so
+ * the settings page has no element moving on its own. Reduce motion stops the
+ * pulse altogether (the CSS rule from #637).
  */
 function HighlightSettings() {
   const t = useT();
   const h = useTourHighlightStore();
   const row = { fontSize: "var(--pnv-fs-13)", marginTop: 10 } as const;
+  const [justChanged, setJustChanged] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+  const changed = () => {
+    if (timer.current) clearTimeout(timer.current);
+    setJustChanged(true);
+    timer.current = setTimeout(() => setJustChanged(false), RING_SAMPLE_PULSE_MS);
+  };
+  const pulsing = h.pulse !== "off" && (justChanged || hovered || focused);
   return (
     <div style={{ display: "flex", gap: 24, alignItems: "flex-start", flexWrap: "wrap" }}>
       <div style={{ flex: "1 1 280px" }}>
         <SettingLabel title="Ring" htmlFor="setting-tour-ring-thickness">
           The ring round what a walkthrough step points at.
         </SettingLabel>
-        <div style={{ ...row, display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <div
+          data-testid="tour-ring-controls"
+          style={{ ...row, display: "flex", gap: 8, flexWrap: "wrap" }}
+          onFocus={() => setFocused(true)}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false);
+          }}
+        >
           <select
             id="setting-tour-ring-thickness"
             data-testid="setting-tour-ring-thickness"
             aria-label="Ring thickness"
             value={h.thickness}
-            onChange={(e) => h.setThickness(e.target.value as RingThickness)}
+            aria-describedby={RING_SAMPLE_CAPTION_ID}
+            onChange={(e) => {
+              h.setThickness(e.target.value as RingThickness);
+              changed();
+            }}
             style={selectStyle}
           >
             {RING_THICKNESSES.map((t) => (
@@ -196,7 +231,11 @@ function HighlightSettings() {
             data-testid="setting-tour-ring-pulse"
             aria-label="Ring pulse"
             value={h.pulse}
-            onChange={(e) => h.setPulse(e.target.value as RingPulse)}
+            aria-describedby={RING_SAMPLE_CAPTION_ID}
+            onChange={(e) => {
+              h.setPulse(e.target.value as RingPulse);
+              changed();
+            }}
             style={selectStyle}
           >
             {RING_PULSES.map((p) => (
@@ -209,7 +248,11 @@ function HighlightSettings() {
             data-testid="setting-tour-ring-color"
             aria-label={t("Ring color")}
             value={h.color}
-            onChange={(e) => h.setColor(e.target.value as RingColor)}
+            aria-describedby={RING_SAMPLE_CAPTION_ID}
+            onChange={(e) => {
+              h.setColor(e.target.value as RingColor);
+              changed();
+            }}
             style={selectStyle}
           >
             {RING_COLORS.map((c) => (
@@ -250,21 +293,29 @@ function HighlightSettings() {
           </span>
         </label>
       </div>
-      {/* A sample, so the choice can be seen without starting a walkthrough. */}
-      <div
-        data-testid="tour-ring-sample"
-        aria-hidden="true"
-        className={h.pulse !== "off" ? `pnv-tour-ring-pulse-${h.pulse}` : undefined}
-        style={{
-          width: 120,
-          height: 44,
-          marginTop: 6,
-          borderRadius: 12,
-          color: ringColor(h.color),
-          border: `${ringWidth(h.thickness)}px solid currentColor`,
-          boxSizing: "border-box",
-        }}
-      />
+      {/* A sample, so the choice can be seen without starting a walkthrough.
+          The caption's space is part of the block, so nothing shifts. */}
+      <div style={{ width: 120, display: "flex", flexDirection: "column", gap: 6, marginTop: 6 }}>
+        <div
+          data-testid="tour-ring-sample"
+          data-pulsing={pulsing ? "true" : "false"}
+          aria-hidden="true"
+          className={pulsing ? `pnv-tour-ring-pulse-${h.pulse}` : undefined}
+          onMouseEnter={() => setHovered(true)}
+          onMouseLeave={() => setHovered(false)}
+          style={{
+            width: 120,
+            height: 44,
+            borderRadius: 12,
+            color: ringColor(h.color),
+            border: `${ringWidth(h.thickness)}px solid currentColor`,
+            boxSizing: "border-box",
+          }}
+        />
+        <div id={RING_SAMPLE_CAPTION_ID} data-testid="tour-ring-sample-caption" style={{ ...mutedStyle, textAlign: "center" }}>
+          Sample: how the ring looks
+        </div>
+      </div>
     </div>
   );
 }

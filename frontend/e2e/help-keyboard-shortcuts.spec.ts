@@ -18,16 +18,18 @@ async function openApp(page: Page) {
 }
 
 test.describe("Help ▸ Keyboard Shortcuts", { tag: "@ci" }, () => {
-  test("the Help menu has its five items, and the reference lists every shortcut", async ({ page }) => {
+  test("the Help menu has its four items, and the reference lists every shortcut", async ({ page }) => {
     await openApp(page);
     await page.getByTestId("help-menu-button").click();
     const menu = page.getByTestId("help-menu-list");
+    // #729: Tutorials first, then Keyboard Shortcuts, View Logs (in a
+    // browser, the server's own log) and Report a Problem…; About, Check for
+    // Updates… and the restarts are the PsyNeuView menu's.
     await expect(menu.getByRole("menuitem")).toHaveText([
-      /^Keyboard Shortcuts/,
       "Tutorials and walkthroughs",
+      /^Keyboard Shortcuts/,
+      "View Logs",
       "Report a Problem…",
-      "Restart model engine", // #634
-      "About PsyNeuView",
     ]);
     await menu.getByTestId("help-menu-shortcuts").click();
     await expect(menu).toHaveCount(0);
@@ -121,7 +123,7 @@ test.describe("Help ▸ Keyboard Shortcuts", { tag: "@ci" }, () => {
     await expect(reference.locator('[data-changed="true"]')).toHaveCount(0);
   });
 
-  test("Help's other items open the Tutorials menu and Settings ▸ About", async ({ page }) => {
+  test("Help's other items open the Tutorials menu, and PsyNeuView ▸ About opens Settings ▸ About", async ({ page }) => {
     await openApp(page);
     await page.getByTestId("help-menu-button").click();
     await page.getByTestId("help-menu-tutorials").click();
@@ -129,8 +131,9 @@ test.describe("Help ▸ Keyboard Shortcuts", { tag: "@ci" }, () => {
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("walkthrough-menu-list")).toHaveCount(0);
 
-    await page.getByTestId("help-menu-button").click();
-    await page.getByTestId("help-menu-about").click();
+    // About is the PsyNeuView menu's (#729).
+    await page.getByTestId("app-menu-button").click();
+    await page.getByTestId("app-menu-about").click();
     await expect(page.getByTestId("settings-content-about")).toBeVisible();
     await page.keyboard.press("Escape");
 

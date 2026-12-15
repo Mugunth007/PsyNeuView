@@ -1348,6 +1348,159 @@ settings:
   # ─── AI assistant (#179) — every value is held by the backend ───
   # Shown only while Developer ▸ AI assistant (experimental) is on (#200).
 
+  # Actions for what the Mac app does natively (#729, PsyNeuView-MacApp#121).
+  # Buttons, not stored choices; each runs exactly what its native menu item runs.
+
+  - id: copy-versions
+    label: About ▸ About PsyNeuView ▸ Copy versions
+    keywords: ["version", "versions", "copy", "bug report", "about"]
+    home: settings
+    section: about
+    storage: none (an action, not a stored choice); copies text to the clipboard
+    control: setting-copy-versions
+    notes: >-
+      Inside the Mac app it copies the app's own About text (bridge op versionReport), so the two never differ; in a browser, the versions About shows, one per line (#729).
+
+  - id: copy-diagnostics
+    label: About ▸ About PsyNeuView ▸ Copy diagnostics
+    keywords: ["diagnostics", "copy", "problem report", "bug"]
+    home: settings
+    section: about
+    storage: none (an action, not a stored choice); copies the diagnostics snapshot as text
+    control: setting-copy-diagnostics
+    shown_when: in a browser (inside the Mac app, Report a Problem gathers it)
+    notes: >-
+      Beside Download diagnostics: the same snapshot, to paste rather than attach (#729).
+
+  - id: check-now
+    label: General ▸ Updates ▸ Check now
+    keywords: ["update", "updates", "check", "new version", "sparkle"]
+    home: settings
+    section: general
+    storage: none (an action, not a stored choice); the Mac app runs its menu item through the pnvSettings bridge (PsyNeuView-MacApp#121)
+    control: setting-check-now
+    shown_when: inside the Mac app, when the app can do it
+    notes: >-
+      The app menu's Check for App Updates…, through the same entry point. The app's update window says what it found; a new version also shows in the update notice. Refused, with the reason, while Connect to GitHub is off.
+
+  - id: start-report
+    label: Problem reports ▸ Start a report…
+    keywords: ["report", "problem", "bug", "screenshot", "log"]
+    home: settings
+    section: reports
+    storage: none (an action, not a stored choice); the Mac app runs its menu item through the pnvSettings bridge (PsyNeuView-MacApp#121)
+    control: setting-start-report
+    shown_when: inside the Mac app, when the app can do it
+    notes: >-
+      Opens the app's Report a Problem window (Help ▸ Report a Problem… in the menu bar), which adds a screenshot and the server log.
+
+  - id: dev-switch-branch
+    label: Developer ▸ Developer tools ▸ Switch branch…
+    keywords: ["branch", "checkout", "git"]
+    home: settings
+    section: developer
+    storage: none (an action, not a stored choice); the Mac app runs its menu item through the pnvSettings bridge (PsyNeuView-MacApp#121)
+    control: setting-dev-switch-branch
+    developer_only: true
+    shown_when: inside the Mac app, running a checkout
+    notes: >-
+      Development ▸ Switch Branch…; for a checkout only, as the menu item is. Needs developer mode, as its menu item does: disabled with a tooltip saying so while it is off.
+
+  - id: dev-pull-now
+    label: Developer ▸ Developer tools ▸ Pull now
+    keywords: ["pull", "update", "checkout", "git"]
+    home: settings
+    section: developer
+    storage: none (an action, not a stored choice); the Mac app runs its menu item through the pnvSettings bridge (PsyNeuView-MacApp#121)
+    control: setting-dev-pull-now
+    developer_only: true
+    shown_when: inside the Mac app, running a checkout
+    notes: >-
+      the app menu's Update PsyNeuView checkout…; for a checkout only. Needs developer mode, as its menu item does: disabled with a tooltip saying so while it is off.
+
+  - id: dev-self-check
+    label: Developer ▸ Developer tools ▸ Run self-check…
+    keywords: ["self-check", "health", "diagnose"]
+    home: settings
+    section: developer
+    storage: none (an action, not a stored choice); the Mac app runs its menu item through the pnvSettings bridge (PsyNeuView-MacApp#121)
+    control: setting-dev-self-check
+    developer_only: true
+    shown_when: inside the Mac app, when the app can do it
+    notes: >-
+      Development ▸ Run Self-Check…; the result is in the Logs window. Needs developer mode, as its menu item does: disabled with a tooltip saying so while it is off.
+
+  - id: dev-api-docs
+    label: Developer ▸ Developer tools ▸ Open API docs
+    keywords: ["api", "docs", "swagger", "openapi"]
+    home: settings
+    section: developer
+    storage: none (an action, not a stored choice); the Mac app runs its menu item through the pnvSettings bridge (PsyNeuView-MacApp#121); in a browser, done by the page
+    control: setting-dev-api-docs
+    developer_only: true
+    shown_when: inside the Mac app, or in a browser that isn't a hosted PsyNeuView
+    notes: >-
+      Development ▸ Open API Docs; in a browser it opens /docs itself. Needs developer mode, as its menu item does: disabled with a tooltip saying so while it is off.
+
+  - id: dev-copy-backend-url
+    label: Developer ▸ Developer tools ▸ Copy backend URL
+    keywords: ["url", "server", "address", "port"]
+    home: settings
+    section: developer
+    storage: none (an action, not a stored choice); the Mac app runs its menu item through the pnvSettings bridge (PsyNeuView-MacApp#121); in a browser, done by the page
+    control: setting-dev-copy-backend-url
+    developer_only: true
+    shown_when: inside the Mac app, or in a browser that isn't a hosted PsyNeuView
+    notes: >-
+      Development ▸ Copy Backend URL; in a browser it copies this page's server address itself. Needs developer mode, as its menu item does: disabled with a tooltip saying so while it is off.
+
+  - id: dev-reveal-repo
+    label: Developer ▸ Developer tools ▸ Reveal in Finder
+    keywords: ["finder", "folder", "reveal", "checkout"]
+    home: settings
+    section: developer
+    storage: none (an action, not a stored choice); the Mac app runs its menu item through the pnvSettings bridge (PsyNeuView-MacApp#121)
+    control: setting-dev-reveal-repo
+    developer_only: true
+    shown_when: inside the Mac app, when the app can do it
+    notes: >-
+      Development ▸ Reveal Repo in Finder. Needs developer mode, as its menu item does: disabled with a tooltip saying so while it is off.
+
+  - id: dev-open-in-editor
+    label: Developer ▸ Developer tools ▸ Open in editor
+    keywords: ["editor", "vs code", "code", "checkout"]
+    home: settings
+    section: developer
+    storage: none (an action, not a stored choice); the Mac app runs its menu item through the pnvSettings bridge (PsyNeuView-MacApp#121)
+    control: setting-dev-open-in-editor
+    developer_only: true
+    shown_when: inside the Mac app, when the app can do it
+    notes: >-
+      Development ▸ Open Repo in Editor (VS Code, or Finder without it). Needs developer mode, as its menu item does: disabled with a tooltip saying so while it is off.
+
+  - id: dev-copy-diagnostics
+    label: Developer ▸ Developer tools ▸ Copy app diagnostics
+    keywords: ["diagnostics", "copy", "bug"]
+    home: settings
+    section: developer
+    storage: none (an action, not a stored choice); the Mac app runs its menu item through the pnvSettings bridge (PsyNeuView-MacApp#121)
+    control: setting-dev-copy-diagnostics
+    developer_only: true
+    shown_when: inside the Mac app, when the app can do it
+    notes: >-
+      Development ▸ Copy Diagnostics: the app's versions, paths and settings. Needs developer mode, as its menu item does: disabled with a tooltip saying so while it is off.
+
+  - id: rerun-setup
+    label: Developer ▸ Developer tools ▸ Re-run setup…
+    keywords: ["setup", "wizard", "install", "reinstall"]
+    home: settings
+    section: developer
+    storage: none (an action, not a stored choice); the Mac app runs its menu item through the pnvSettings bridge (PsyNeuView-MacApp#121)
+    control: setting-rerun-setup
+    shown_when: inside the Mac app, when the app can do it
+    notes: >-
+      Opens the app's Setup Wizard (Development ▸ Setup Wizard…), to choose again where PsyNeuView and PsyNeuLink come from. Not developer-only.
+
   - id: assistant-enabled
     label: AI assistant ▸ On or off ▸ Use an AI assistant
     home: settings

@@ -32,6 +32,7 @@ import {
   loadDismissal,
   noticeKind,
   readyNoticeText,
+  restartLabel,
   saveDismissal,
   updatedNoticeText,
   updateNoticeText,
@@ -113,7 +114,7 @@ export function AppUpdateNotice() {
           )}
           {kind === "ready" && (
             <Button kind={slot ? "link" : "small"} style={slot ? ON_TINT : undefined} data-testid="app-update-restart" onClick={() => installAndRelaunch().catch(fail("Couldn't restart"))}>
-              Restart now
+              {restartLabel(update!)}
             </Button>
           )}
           {kind === "available" && (

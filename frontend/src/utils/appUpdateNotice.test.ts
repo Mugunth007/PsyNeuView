@@ -3,6 +3,7 @@ import {
   lastCheckLine,
   noticeKind,
   readyNoticeText,
+  restartLabel,
   updatedNoticeText,
   UPDATE_NOTICE_DISMISS_KEY,
   UPDATE_NOTICE_SNOOZE_MS,
@@ -150,6 +151,13 @@ describe("ready, available and updated notices (PsyNeuView-MacApp#79)", () => {
     expect(readyNoticeText({ available: true, version: "0.6.15-rc2", candidate: true })).toBe(
       "PsyNeuView 0.6.15-rc2 (release candidate) is ready. It installs when you quit.",
     );
+  });
+
+  it("names the version Restart installs (PsyNeuView-MacApp#120)", () => {
+    expect(restartLabel({ available: true, version: "0.6.21-rc3", readyToInstall: true })).toBe(
+      "Restart to update to 0.6.21-rc3",
+    );
+    expect(restartLabel({ available: true, readyToInstall: true })).toBe("Restart to update");
   });
 
   it("Later puts off the ready notice too", () => {

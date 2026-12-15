@@ -170,6 +170,8 @@ test("the Inspector and the toolbars keep their row heights", { tag: "@ci" }, as
   // 17px), and every button on the bar is level. #712: Edit ▾ and Tutorials ▾
   // too; History is a row of Edit now.
   for (const [id, what] of [
+    // #729: the PsyNeuView app menu, the bar's first menu.
+    ["app-menu-button", "PsyNeuView ▾"],
     ["settings-button", "⚙"],
     ["edit-menu-button", "Edit ▾"],
     ["walkthrough-menu", "Tutorials ▾"],

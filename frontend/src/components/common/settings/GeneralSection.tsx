@@ -51,6 +51,7 @@ import { hasSettingsBridge } from "@/utils/macAppSettings";
 import type { PsyNeuLinkInfo } from "@/utils/pnlSources";
 import { getPlacementDefault, setPlacementDefault } from "@/utils/sidecarApi";
 import { MacAppLaunchToggles, MacAppUpdates } from "../MacAppSettingsSection";
+import { CheckNowButton } from "./MacAppActions";
 import { PnlUpdateStatus } from "./PnlUpdateStatus";
 import { PnlVersionChoice } from "./PnlVersionChoice";
 import { VoiceInputRow } from "./VoiceInputSetting";
@@ -76,7 +77,7 @@ export function GeneralSection({
         </Group>
       )}
       {/* Install updates automatically (PsyNeuView-MacApp#79); hidden in a browser. */}
-      {hasSettingsBridge() && <MacAppUpdates />}
+      {hasSettingsBridge() && <MacAppUpdates checkNow={<CheckNowButton />} />}
       <Group id="pnl-version" title="PsyNeuLink version">
         {loadError && <div style={errorStyle}>Failed to load: {loadError}</div>}
         {!loadError && !(info && capabilities) && <div style={mutedStyle}>Loading…</div>}

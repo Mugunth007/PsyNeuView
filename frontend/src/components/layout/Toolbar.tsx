@@ -53,9 +53,12 @@ import {
 import { SettingsPanel } from "@/components/common/SettingsPanel";
 import { DeveloperBadge } from "@/components/common/DeveloperBadge";
 import { DeveloperModeIndicator } from "./DeveloperModeIndicator";
-import { HelpMenu, OPEN_TUTORIALS_MENU } from "./HelpMenu";
+import { AppMenu, HelpMenu, OPEN_TUTORIALS_MENU } from "./HelpMenu";
+import { MAC_MENU_COMMANDS, onMacMenuCommand } from "@/utils/macMenuCommands";
+import { restartPsyNeuView } from "@/utils/restartPsyNeuView";
+import { restartModelEngine } from "@/utils/modelEngine";
 import { onOpenSettings, type SettingsSectionId } from "@/components/common/settings/sections";
-import { onOpenSettingsRequest } from "@/utils/macAppSettings";
+import { onOpenAboutRequest, onOpenSettingsRequest } from "@/utils/macAppSettings";
 import {
   DEFAULT_SECTION_ORDER,
   SECTION_ORDER_CHANGED,
@@ -317,6 +320,17 @@ export function Toolbar() {
     setSettingsOpen(true);
   }, []);
   useEffect(() => onOpenSettingsRequest(() => openSettingsAt(null)), [openSettingsAt]);
+  // The Mac app's About PsyNeuView opens Settings ▸ About: one home for About (#729).
+  useEffect(() => onOpenAboutRequest(() => openSettingsAt("about")), [openSettingsAt]);
+  // The Mac app's own PsyNeuView, Help and Tutorials menus run the page's commands (#729).
+  useEffect(() => {
+    const offs = [
+      onMacMenuCommand(MAC_MENU_COMMANDS.restartPsyNeuView, () => void restartPsyNeuView()),
+      onMacMenuCommand(MAC_MENU_COMMANDS.restartEngine, () => void restartModelEngine()),
+      onMacMenuCommand(MAC_MENU_COMMANDS.openTutorials, () => window.dispatchEvent(new CustomEvent(OPEN_TUTORIALS_MENU))),
+    ];
+    return () => offs.forEach((off) => off());
+  }, []);
   useEffect(() => onOpenSettings(openSettingsAt), [openSettingsAt]);
   const [githubLoaderOpen, setGithubLoaderOpen] = useState(false);
   const [devTestsOpen, setDevTestsOpen] = useState(false);
@@ -1797,7 +1811,8 @@ export function Toolbar() {
         position: "relative",
       }}
     >
-      <strong style={{ fontSize: "var(--pnv-fs-14)", flexShrink: 0 }}>PsyNeuView</strong>
+      {/* The app menu (#729): the name is a menu, as in every Mac app. */}
+      <AppMenu />
 
       {/* Settings (gear icon) — opens sectioned settings panel (#119). Next to
           the name, where nothing a model adds to the toolbar can push it off
@@ -3034,7 +3049,11 @@ function FilePathChip({
         // chip onto a new row, while a row too narrow for a short title moves
         // the chip down whole. The chip grows into the free space and the
         // title fits what it gets.
-        flex: `1 1 ${Math.min(CHIP_BASIS_MAX, Math.max(CHIP_BASIS_MIN, needs))}px`,
+        // The badges count too (#729): with the PsyNeuView ▾ menu the row is
+        // a little fuller, and a basis of the title alone let a short title
+        // stay up and be shortened to make room for its badges, where it
+        // should move down whole.
+        flex: `1 1 ${Math.min(CHIP_BASIS_MAX, Math.max(CHIP_BASIS_MIN, needs + (needs > 0 ? fullWidth.current : 0)))}px`,
         minWidth: 0,
       }}
     >

@@ -15,7 +15,7 @@
  * app has no Settings window of its own any more (docs/settings-inventory.yaml).
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { hasFileBridge, pickOpenPath } from "@/utils/fileBridge";
 import { useGitHubEnabled } from "@/stores/githubStore";
 import {
@@ -36,7 +36,7 @@ import { APPLY_EXPLANATION, Group, InUseNow, PathBox, abbreviateHome } from "./s
 import { Button } from "./Button";
 
 /** The app's settings, kept in step with it; null until the first read. */
-function useMacAppSettings(): {
+export function useMacAppSettings(): {
   settings: MacAppSettings | null;
   setSettings: (s: MacAppSettings) => void;
   loadError: string | null;
@@ -120,7 +120,7 @@ export function MacAppLaunchToggles() {
  *
  * An app that can't update itself sends neither value, and nothing shows.
  */
-export function MacAppUpdates() {
+export function MacAppUpdates({ checkNow }: { checkNow?: ReactNode } = {}) {
   const { settings, setSettings } = useMacAppSettings();
   const [error, setError] = useState<string | null>(null);
   const hasCheck = typeof settings?.checkForUpdates === "boolean";
@@ -161,7 +161,7 @@ export function MacAppUpdates() {
                 ? "Paused: GitHub is turned off (General ▸ GitHub ▸ Connect to GitHub), and updates come from GitHub."
                 : checking
                   ? "Looks for a new version when the app opens and every hour."
-                  : "Never looks on its own. Use Check for App Updates… in the PsyNeuView menu."}
+                  : "Never looks on its own. Use Check now, or Check for App Updates… in the PsyNeuView menu."}
             </div>
           </>
         )}
@@ -189,6 +189,8 @@ export function MacAppUpdates() {
             </div>
           </>
         )}
+        {/* Check now (#729): Settings ▸ General's own, rendered here so it sits in Updates. */}
+        {checkNow}
         {error && <div style={{ fontSize: "var(--pnv-fs-12)", color: "var(--pnv-danger)", marginTop: 6 }}>{error}</div>}
       </div>
     </Group>

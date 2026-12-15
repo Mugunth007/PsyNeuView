@@ -32,11 +32,22 @@
 //   postMessage({ op: "syncPnlSource" })               -> MacAppSettings
 //     (the app re-reads the installed PsyNeuLink and makes its record match;
 //      PsyNeuView-MacApp#9)
+//   postMessage({ op: <MacAppAction> })               -> { op, started: true }
+//     (PsyNeuView-MacApp#121: runs what the native menu item runs, after the
+//      reply; the developer ones only in developer mode. The snapshot's
+//      `actions` lists the ones this app answers.)
+//   postMessage({ op: "versionReport" })               -> VersionReport
+//     (the native About's text, for Copy versions, and its parts)
+//   postMessage({ op: "startupTimesSummary" })         -> { summary: string | null }
+//     ("Startup: usually 6.1 s on this Mac"; #118)
 // A refused or malformed message rejects the Promise with the reason.
 // The app sends window events: "pnv:mac-settings-changed" (detail:
 // MacAppSettings) after any change, "pnv:open-settings" for ⌘,, and
 // "pnv:app-update-ready" (detail: { version }) when an update has downloaded
-// and installs when the app quits (#79).
+// and installs when the app quits (#79), and "pnv:open-about" for the app's
+// PsyNeuView ▸ About PsyNeuView (one home for About: Settings ▸ About; #729).
+// The page sets `window.__pnvHandlesOpenAbout` so the app knows it does;
+// an older page doesn't, and the app shows its native About instead.
 
 import { record, recordSettingChanged } from "./activityLog";
 
@@ -119,6 +130,81 @@ export interface MacAppSettings {
   lastUpdateCheck?: string | null;
   /** This launch updated the app to this version (#79), until dismissed. */
   justUpdated?: { version: string; releaseNotesURL?: string | null } | null;
+  /**
+   * The native menu items this app can run for the page (PsyNeuView-MacApp#121).
+   * Absent from apps before it, which the page treats as none: a control
+   * whose action the app doesn't answer isn't shown.
+   */
+  actions?: MacAppAction[];
+}
+
+/** Native menu items the page can ask the app to run (PsyNeuView-MacApp#121). */
+export type MacAppAction =
+  | "checkNow"
+  | "restartPsyNeuView"
+  | "openLogs"
+  | "startReport"
+  | "runSetupWizard"
+  // Developer mode only, like their menu items:
+  | "switchBranch"
+  | "pullCheckout"
+  | "runSelfCheck"
+  | "openAPIDocs"
+  | "copyBackendURL"
+  | "revealRepo"
+  | "openRepoInEditor"
+  | "copyDiagnostics";
+
+/** The ones the app runs only in developer mode, as their menu items are shown. */
+export const DEVELOPER_ONLY_ACTIONS: readonly MacAppAction[] = [
+  "switchBranch",
+  "pullCheckout",
+  "runSelfCheck",
+  "openAPIDocs",
+  "copyBackendURL",
+  "revealRepo",
+  "openRepoInEditor",
+  "copyDiagnostics",
+];
+
+/** What each one is called in the app's menus, for the activity log. */
+export const MAC_ACTION_NAMES: Record<MacAppAction, string> = {
+  checkNow: "Check for App Updates…",
+  restartPsyNeuView: "Restart PsyNeuView",
+  openLogs: "View Logs",
+  startReport: "Report a Problem…",
+  runSetupWizard: "Setup Wizard…",
+  switchBranch: "Switch Branch…",
+  pullCheckout: "Update PsyNeuView checkout…",
+  runSelfCheck: "Run Self-Check…",
+  openAPIDocs: "Open API Docs",
+  copyBackendURL: "Copy Backend URL",
+  revealRepo: "Reveal Repo in Finder",
+  openRepoInEditor: "Open Repo in Editor",
+  copyDiagnostics: "Copy Diagnostics",
+};
+
+/** Whether the app answers `action` (false in a browser, or from an older app). */
+export function macAppCan(settings: Pick<MacAppSettings, "actions"> | null | undefined, action: MacAppAction): boolean {
+  return Array.isArray(settings?.actions) && settings!.actions!.includes(action);
+}
+
+/** The native About's text and its parts (PsyNeuView-MacApp#121). */
+export interface VersionReport {
+  text: string;
+  lines: string[];
+  details?: {
+    /** The test app's bundle id; null for the real app. */
+    testBuild: string | null;
+    buildCommit: string | null;
+    otherPsyNeuLinkSources: string[];
+    /** Where the app runs from, home shown as ~. */
+    runningFrom: string | null;
+    /** Where its data is, home shown as ~. */
+    dataFolder: string | null;
+    /** Its settings domain (the bundle id). */
+    settingsDomain?: string;
+  };
 }
 
 export interface MacAppUpdate {
@@ -157,6 +243,7 @@ export interface InstallVerdict {
 export const MAC_SETTINGS_CHANGED = "pnv:mac-settings-changed";
 export const OPEN_SETTINGS = "pnv:open-settings";
 export const APP_UPDATE_READY = "pnv:app-update-ready";
+export const OPEN_ABOUT = "pnv:open-about";
 
 const bridge = () => (window as any).webkit?.messageHandlers?.pnvSettings;
 
@@ -266,6 +353,24 @@ export const switchInstall = async (c: InstallChoice) => {
   return verdict;
 };
 
+/**
+ * Run a native menu item (PsyNeuView-MacApp#121). Rejects with the app's
+ * reason when it can't run now ("The PsyNeuView server isn't running.").
+ */
+export const runMacAppAction = async (action: MacAppAction): Promise<void> => {
+  record("menu", `Mac app: ${MAC_ACTION_NAMES[action]}`);
+  await post<{ op: string; started: boolean }>({ op: action });
+};
+
+/** The native About's text, for Copy versions (PsyNeuView-MacApp#121). */
+export const getMacAppVersionReport = () => post<VersionReport>({ op: "versionReport" });
+
+/** "Startup: usually 6.1 s on this Mac", or null before any start (#118). */
+export const getMacAppStartupSummary = async (): Promise<string | null> => {
+  const r = await post<{ summary: string | null }>({ op: "startupTimesSummary" });
+  return typeof r?.summary === "string" ? r.summary : null;
+};
+
 /** Call `listener` with the new values whenever the app reports a change. */
 export function onMacAppSettingsChanged(listener: (s: MacAppSettings) => void): () => void {
   const handler = (e: Event) => {
@@ -294,6 +399,28 @@ export function onOpenSettingsRequest(open: () => void): () => void {
   window.addEventListener(OPEN_SETTINGS, handle);
   handle();
   return () => window.removeEventListener(OPEN_SETTINGS, handle);
+}
+
+/**
+ * Call `open` when the Mac app's About PsyNeuView asks for Settings ▸ About
+ * (#729): one home for About. Delivered like ⌘, (`onOpenSettingsRequest`),
+ * and marks the page as handling it, so the app shows its native About
+ * only for a page that doesn't.
+ */
+export function onOpenAboutRequest(open: () => void): () => void {
+  const w = window as any;
+  const handle = () => {
+    if (!w.__pnvOpenAboutRequested) return;
+    w.__pnvOpenAboutRequested = false;
+    open();
+  };
+  window.addEventListener(OPEN_ABOUT, handle);
+  w.__pnvHandlesOpenAbout = true;
+  handle();
+  return () => {
+    window.removeEventListener(OPEN_ABOUT, handle);
+    w.__pnvHandlesOpenAbout = false;
+  };
 }
 
 /**

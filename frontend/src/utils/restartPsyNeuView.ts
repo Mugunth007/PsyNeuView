@@ -1,0 +1,116 @@
+/**
+ * Help ▸ Restart PsyNeuView (#729): restart the server and reload the page,
+ * through the Mac app (its Services ▸ Restart; PsyNeuView-MacApp#121).
+ *
+ * Never loses unsaved edits. With none, it restarts at once. With some:
+ *
+ * - Versions on (#722): the edits are kept as a version first, the way
+ *   closing the window keeps them, and PsyNeuView offers them back when the
+ *   model opens again. Then it restarts.
+ * - Otherwise it asks: Save, Don't save, or Cancel (RestartPsyNeuViewDialog).
+ *
+ * A version that can't be kept falls back to asking.
+ */
+
+import { create } from "zustand";
+import { useCheckpointsStore } from "@/stores/checkpointsStore";
+import { useEditLockStore } from "@/stores/editLockStore";
+import { useModelStore } from "@/stores/modelStore";
+import { useNotificationStore } from "@/stores/notificationStore";
+import { isProtected, usePnlSourceStore } from "@/stores/pnlSourceStore";
+import { record } from "./activityLog";
+import { createCheckpoint, editorBuilt } from "./checkpoints";
+import { runMacAppAction } from "./macAppSettings";
+import { requestSave } from "./saveRequest";
+
+export type RestartPlan = "restart" | "keep-version" | "ask";
+
+/** What Restart PsyNeuView does first, given the editor and the Versions setting. */
+export function restartPlan(f: { unsaved: boolean; versionsOn: boolean }): RestartPlan {
+  if (!f.unsaved) return "restart";
+  return f.versionsOn ? "keep-version" : "ask";
+}
+
+/** Unsaved edits that are the user's to keep (not a view-only or protected file). */
+export function hasUnsavedEdits(): boolean {
+  const m = useModelStore.getState();
+  if (!m.filePath || m.source === m.savedSource) return false;
+  if (useEditLockStore.getState().mode === "viewOnly") return false;
+  if (isProtected(usePnlSourceStore.getState().status)) return false;
+  return true;
+}
+
+interface PromptState {
+  open: boolean;
+  busy: boolean;
+  error: string | null;
+  show: () => void;
+  hide: () => void;
+  set: (patch: Partial<Pick<PromptState, "busy" | "error">>) => void;
+}
+
+/** The Save / Don't save / Cancel question. */
+export const useRestartPromptStore = create<PromptState>((set) => ({
+  open: false,
+  busy: false,
+  error: null,
+  show: () => set({ open: true, busy: false, error: null }),
+  hide: () => set({ open: false, busy: false, error: null }),
+  set: (patch) => set(patch),
+}));
+
+async function restartNow(): Promise<boolean> {
+  try {
+    await runMacAppAction("restartPsyNeuView");
+    return true;
+  } catch (e) {
+    useNotificationStore.getState().addNotification("error", `PsyNeuView couldn't restart: ${(e as Error).message}`);
+    return false;
+  }
+}
+
+/** Help ▸ Restart PsyNeuView. */
+export async function restartPsyNeuView(): Promise<void> {
+  record("menu", "Restart PsyNeuView");
+  const cp = useCheckpointsStore.getState();
+  const plan = restartPlan({ unsaved: hasUnsavedEdits(), versionsOn: cp.enabled && cp.available });
+  if (plan === "restart") {
+    await restartNow();
+    return;
+  }
+  if (plan === "keep-version") {
+    const { filePath, source } = useModelStore.getState();
+    try {
+      await createCheckpoint(filePath!, source, "closing", { built: editorBuilt() });
+      record("model", "Kept the unsaved edits as a version before restarting PsyNeuView");
+      await restartNow();
+      return;
+    } catch {
+      // Couldn't keep them: ask instead.
+    }
+  }
+  useRestartPromptStore.getState().show();
+}
+
+/** The dialog's answers. */
+export async function answerRestartPrompt(answer: "save" | "dont-save" | "cancel"): Promise<void> {
+  const prompt = useRestartPromptStore.getState();
+  record("menu", `Restart PsyNeuView: ${answer === "save" ? "Save" : answer === "dont-save" ? "Don't save" : "Cancel"}`);
+  if (answer === "cancel") {
+    prompt.hide();
+    return;
+  }
+  if (answer === "save") {
+    prompt.set({ busy: true, error: null });
+    const heard = await requestSave();
+    if (!heard || hasUnsavedEdits()) {
+      // Not saved (refused, or changed on disk and the user is deciding): stay.
+      prompt.set({ busy: false, error: "Your changes weren't saved, so PsyNeuView didn't restart." });
+      return;
+    }
+  }
+  prompt.set({ busy: true });
+  const ok = await restartNow();
+  if (ok) prompt.hide();
+  else prompt.set({ busy: false });
+}

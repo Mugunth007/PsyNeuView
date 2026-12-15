@@ -1,5 +1,6 @@
 /**
- * The toolbar is a menu bar: ⚙ · File ▾ · Edit ▾ · View ▾ · Tutorials ▾ … Help ▾ (#712).
+ * The toolbar is a menu bar: PsyNeuView ▾ · ⚙ · File ▾ · Edit ▾ · View ▾ · Tutorials ▾ … Help ▾
+ * (#712; the PsyNeuView app menu and Help's order, #729).
  *
  *  - each menu lists its rows in order, and its submenus theirs;
  *  - like an app's menu bar: once one menu is open, hovering another's button
@@ -50,10 +51,11 @@ test.describe("the toolbar's menu bar (#712)", { tag: "@ci" }, () => {
     await page.goto("/");
     await openFromPath(page, scratchModel());
 
-    // The row: ⚙, File, Edit, View, Tutorials, then ↩ ↪ and Save, left to right.
-    const order = ["settings-button", "open-menu", "edit-menu-button", "layout-menu-button", "walkthrough-menu", "undo-button", "redo-button", "toolbar-save"];
+    // The row: PsyNeuView ▾, ⚙, File, Edit, View, Tutorials, then ↩ ↪ and Save, left to right.
+    const order = ["app-menu-button", "settings-button", "open-menu", "edit-menu-button", "layout-menu-button", "walkthrough-menu", "undo-button", "redo-button", "toolbar-save"];
     const xs = await Promise.all(order.map(async (id) => (await page.getByTestId(id).boundingBox())!.x));
     expect(xs).toEqual([...xs].sort((a, b) => a - b));
+    await expect(page.getByTestId("app-menu-button")).toHaveText(/^PsyNeuView ▾/);
     await expect(page.getByTestId("open-menu")).toHaveText(/^File/);
     await expect(page.getByTestId("edit-menu-button")).toHaveText(/^Edit/);
     await expect(page.getByTestId("layout-menu-button")).toHaveText(/^View/);
@@ -121,6 +123,35 @@ test.describe("the toolbar's menu bar (#712)", { tag: "@ci" }, () => {
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await expect(view).toBeHidden();
+
+    // The app menu and Help (#729), as the owner set them out. In a browser
+    // Check for Updates… and Restart PsyNeuView are the Mac app's, so absent.
+    await page.getByTestId("app-menu-button").click();
+    const app = page.getByTestId("app-menu-list");
+    expect((await rowsOf(app)).map(label)).toEqual([
+      expect.stringMatching(/^About PsyNeuView/),
+      "Settings…",
+      "Restart model engine",
+    ]);
+    // A divider before the restarts.
+    await expect(app.locator('[role="separator"]')).toHaveCount(1);
+    await page.getByTestId("help-menu-button").hover();
+    const help = page.getByTestId("help-menu-list");
+    expect((await rowsOf(help)).map(label)).toEqual([
+      "Tutorials and walkthroughs",
+      "Keyboard Shortcuts",
+      "View Logs",
+      "Report a Problem…",
+    ]);
+    // A divider after Tutorials, which the arrow keys skip.
+    await expect(help.locator('[role="separator"]')).toHaveCount(1);
+    await page.getByTestId("help-menu-button").focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByTestId("help-menu-tutorials")).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByTestId("help-menu-shortcuts")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(help).toBeHidden();
   });
 
   test("hovering moves between open menus, and Escape closes the innermost", async ({ page }) => {
@@ -136,6 +167,7 @@ test.describe("the toolbar's menu bar (#712)", { tag: "@ci" }, () => {
       ["layout-menu-button", "layout-menu-list"],
       ["walkthrough-menu", "walkthrough-menu-list"],
       ["help-menu-button", "help-menu-list"],
+      ["app-menu-button", "app-menu-list"],
       ["open-menu", "open-menu-list"],
     ] as const) {
       await page.getByTestId(button).hover();
@@ -203,11 +235,14 @@ test.describe("the toolbar's menu bar (#712)", { tag: "@ci" }, () => {
     await expect(page.getByTestId("edit-menu-undo")).toBeFocused();
     await page.keyboard.press("ArrowRight");
     await expect(page.getByTestId("layout-menu-list")).toBeVisible();
-    // Left goes back; from File, Left wraps round to Help.
+    // Left goes back; from File to the PsyNeuView app menu (#729), then
+    // round to Help.
     await page.keyboard.press("ArrowLeft");
     await expect(page.getByTestId("edit-menu-list")).toBeVisible();
     await page.keyboard.press("ArrowLeft");
     await expect(page.getByTestId("open-menu-list")).toBeVisible();
+    await page.keyboard.press("ArrowLeft");
+    await expect(page.getByTestId("app-menu-list")).toBeVisible();
     await page.keyboard.press("ArrowLeft");
     await expect(page.getByTestId("help-menu-list")).toBeVisible();
 
@@ -304,6 +339,12 @@ test.describe("the toolbar's menu bar (#712)", { tag: "@ci" }, () => {
       [["layout-menu-button"], "layout-menu-tidy-io-rows"],
       [["walkthrough-menu"], "walkthrough-menu-list"],
       [["help-menu-button"], "help-menu-list"],
+      // #729: a browser's View Logs, and the app menu's About (with the
+      // versions in its row), Settings… and Restart model engine.
+      [["help-menu-button"], "help-menu-logs"],
+      [["app-menu-button"], "app-menu-about-detail"],
+      [["app-menu-button"], "app-menu-settings"],
+      [["app-menu-button"], "app-menu-restart-engine"],
     ];
     for (const [route, row] of reachable) {
       for (const step of route) await page.getByTestId(step).click();

@@ -6,7 +6,7 @@
  * The rename case (#632) did that: typing over a node's name passes through
  * `name=''`, which left PsyNeuLink's name registry unclearable in the worker,
  * so every later build failed. Now a build that raises outside the model's own
- * code is built again in a fresh engine, and Help ▸ Restart model engine is
+ * code is built again in a fresh engine, and PsyNeuView ▸ Restart model engine (Help's until #729) is
  * there as a last resort.
  */
 import { readOnlyTest as test, expect, closePalette } from "./test-base";
@@ -70,10 +70,10 @@ test.describe("the model engine recovers after an error (#634)", { tag: "@ci" },
     });
     expect(run.status(), await run.text()).toBe(200);
 
-    // The last resort, from Help.
-    await page.getByTestId("help-menu-button").click();
+    // The last resort, from the PsyNeuView menu (#729).
+    await page.getByTestId("app-menu-button").click();
     const restarted = page.waitForResponse((r) => r.url().endsWith("/api/engine/restart") && r.ok(), { timeout: 60_000 });
-    await page.getByTestId("help-menu-restart-engine").click();
+    await page.getByTestId("app-menu-restart-engine").click();
     await restarted;
     await expect(page.getByText("Model engine restarted").first()).toBeVisible({ timeout: 60_000 });
     await expect(node(page, "COLOR INPUT")).toBeVisible();

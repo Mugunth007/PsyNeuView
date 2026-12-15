@@ -97,6 +97,7 @@ and `MAC_APP_MENU_KEYS` in `frontend/src/shortcuts/reference.ts` follow it.
 | Menu item | Key |
 |---|---|
 | PsyNeuView ▸ Settings… (opens this app's Settings) | ⌘, |
+| PsyNeuView ▸ Hide PsyNeuView, Hide Others | ⌘H, ⌥⌘H |
 | PsyNeuView ▸ Quit PsyNeuView | ⌘Q |
 | File ▸ New Window | ⌘N |
 | File ▸ Close Window | ⌘W |
@@ -106,7 +107,8 @@ and `MAC_APP_MENU_KEYS` in `frontend/src/shortcuts/reference.ts` follow it.
 | Services ▸ Start Services, Restart Services | ⌃⌘S, ⌃⌘R |
 | Development ▸ Switch Branch…, View Logs | ⌘B, ⌘L |
 | Window ▸ Minimize | ⌘M |
-| Help ▸ Keyboard Shortcuts, Report a Problem… | none |
+| PsyNeuView ▸ Restart PsyNeuView, Restart Model Engine; Tutorials ▸ Tutorials and Walkthroughs… | none |
+| Help ▸ Tutorials and Walkthroughs, Keyboard Shortcuts, View Logs, Report a Problem… | none |
 
 **⌘0 is the graph's.** The window's View ▸ Actual Size is ⌥⌘0, so inside the
 Mac app ⌘0 shows the graph at 100% (#289). (A browser keeps ⌘0 for its own

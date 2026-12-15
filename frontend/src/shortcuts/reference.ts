@@ -100,6 +100,8 @@ export function rowMatches(row: { label: string; keys: string; group: string }, 
  */
 export const MAC_APP_MENU_KEYS: { menu: string; label: string; keys: string; note?: string }[] = [
   { menu: "PsyNeuView", label: "Settings…", keys: "⌘,", note: "opens this app's Settings" },
+  { menu: "PsyNeuView", label: "Hide PsyNeuView", keys: "⌘H" },
+  { menu: "PsyNeuView", label: "Hide Others", keys: "⌥⌘H" },
   { menu: "PsyNeuView", label: "Quit PsyNeuView", keys: "⌘Q" },
   { menu: "File", label: "New Window", keys: "⌘N" },
   { menu: "File", label: "Close Window", keys: "⌘W" },

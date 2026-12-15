@@ -88,6 +88,16 @@ export function readyNoticeText(update: MacAppUpdate): string {
   return `PsyNeuView ${what} is ready. It installs when you quit.`;
 }
 
+/**
+ * The ready notice's button (PsyNeuView-MacApp#120): "Restart to update to
+ * 0.6.21-rc3", naming the version that installs, which the app keeps as the
+ * newest (a newer release replaces a downloaded older one). Restarts only
+ * when clicked.
+ */
+export function restartLabel(update: MacAppUpdate): string {
+  return update.version ? `Restart to update to ${update.version}` : "Restart to update";
+}
+
 /** "Updated to 0.6.15." */
 export function updatedNoticeText(version: string): string {
   return `Updated to ${version}.`;

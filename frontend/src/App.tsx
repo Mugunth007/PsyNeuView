@@ -37,6 +37,8 @@ import { useFrameFit } from "./hooks/useFrameFit";
 import { ExternalChangeModal } from "./components/common/ExternalChangeModal";
 import { ChangesSinceSaveDialog } from "./components/common/ChangesSinceSaveDialog";
 import { RevertToSaveDialog } from "./components/common/RevertToSaveDialog";
+import { RestartPsyNeuViewDialog } from "./components/common/RestartPsyNeuViewDialog";
+import { ServerLogDialog } from "./components/common/ServerLogDialog";
 import { SaveVersionDialog } from "./components/common/SaveVersionDialog";
 import { VersionsPanel } from "./components/common/VersionsPanel";
 import { VersionsPrompts } from "./components/common/VersionsPrompts";
@@ -416,6 +418,9 @@ export default function App() {
         {/* What the unsaved changes are, against the file on disk (#1348). */}
         <ChangesSinceSaveDialog />
         <RevertToSaveDialog />
+        {/* Help ▸ Restart PsyNeuView's question, and a browser's View Logs (#729). */}
+        <RestartPsyNeuViewDialog />
+        <ServerLogDialog />
         {/* Checkpoints (#722): File ▸ Versions…, Save a version…, and the two questions. */}
         <VersionsPanel />
         <SaveVersionDialog />

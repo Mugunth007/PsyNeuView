@@ -143,8 +143,8 @@ changing what the mouse does. Adding a component is the worked example:
   and a button can't hold a button.
 - **Menus take focus when the keyboard opens them**, and the arrow keys move
   between their rows; Esc gives focus back to what opened them. Opened with
-  the mouse, focus stays put. The toolbar's File, Edit, View, Tutorials and
-  Help menus work as one menu bar (#712): while one is open, hovering
+  the mouse, focus stays put. The toolbar's PsyNeuView (the app menu, #729),
+  File, Edit, View, Tutorials and Help menus work as one menu bar (#712): while one is open, hovering
   another's button opens that one; Right and Left go into and out of a
   submenu, or on to the next or previous menu; Esc closes the innermost
   ([keyboard shortcuts](keyboard-shortcuts.md#the-toolbars-menus)).

@@ -16,7 +16,30 @@ come to show different things. These rules keep that from happening again
    does that through **bridges** — `pnvFile` (`utils/fileBridge.ts`) and
    `pnvSettings` (`utils/macAppSettings.ts`), and `pnvSpeech` for dictation
    (`utils/dictation/engines.ts`, #617) — and **menu items that route into
-   the React UI** (the app's Settings… ⌘, sends the page `pnv:open-settings`).
+   the React UI** (the app's Settings… ⌘, sends the page `pnv:open-settings`;
+   About PsyNeuView sends `pnv:open-about`, #729).
+5. **Whatever the Mac app offers natively is reachable from React** (#729,
+   PsyNeuView-MacApp#121): versions, Check for updates, Restart PsyNeuView,
+   View Logs, the startup times, Report a Problem, the Development menu and
+   the Setup Wizard each have a control in the page, which asks the app to
+   run its own menu item. Each control shows only where it can work: inside
+   the Mac app when the app lists the action (an older app doesn't, and the
+   control isn't shown), in a browser only what a browser can do (View Logs
+   shows the server's own log; Open API docs; Copy backend URL), and on a
+   hosted PsyNeuView none of the server's log.
+6. **The menu bars match** (owner, 2026-12-11): the page's toolbar reads
+   `PsyNeuView ▾ ⚙ File ▾ Edit ▾ View ▾ Tutorials ▾ … Help ▾`. PsyNeuView ▾ is
+   About PsyNeuView (with the versions), Check for Updates… (Mac app),
+   Settings… ⌘,, a divider, Restart PsyNeuView (Mac app; asks first about
+   unsaved changes) and Restart model engine; Help ▾ is Tutorials and
+   walkthroughs, a divider, Keyboard Shortcuts, View Logs, Report a
+   Problem…. The Mac app's native PsyNeuView and Help menus mirror them item
+   for item, and its native Tutorials menu opens the page's; the items that
+   are the page's commands reach it as window events (`pnv:restart-psyneuview`,
+   `pnv:restart-engine`, `pnv:open-tutorials`; `utils/macMenuCommands.ts`).
+7. **One home for About** (#729): the app's About PsyNeuView opens Settings ▸
+   About whenever the server is up; the native About window is the fallback
+   when it isn't, or when an older page doesn't take the event.
 3. **React detects the bridge** and shows Mac-only parts only when it is
    present. In a browser they are absent and nothing else differs.
 4. **Native windows are exceptions** for what must work before React exists or
@@ -68,7 +91,10 @@ settings touch different lines.
 - PsyNeuLink with where it comes from ("PsyNeuLink 0.19.1.0, from PrincetonUniversity/PsyNeuLink @ devel"), ModECI MDF, GitHub sign-in
 - links
 - in a browser, **Download diagnostics** — the versions, settings, the open model's name and where it came from, and what happened since the page opened, as one JSON file for a problem report ([Diagnostics](#diagnostics-window__pnvdiagnostics), #1287)
+- in a browser, **Copy diagnostics** beside it: the same snapshot as text (#729)
 - *Mac app only:* the Mac app's Report a Problem includes the same, so the button is not shown there
+- **Copy versions** (#729): inside the Mac app, the app's own About text (so the two never differ); in a browser, the versions shown, one per line
+- *Mac app only* (#729): **Test build** (the test app's marker), **Startup** ("usually 6.1 s on this Mac", from the app's startup-times log), **Other PsyNeuLink sources**, where the **app runs from** and its **data** folder: everything the native About has
 
 #### General
 
@@ -133,6 +159,7 @@ Everything you can open and where it lives, in File ▸ Open's order, one row ea
 #### Problem reports (Mac app only: listed only when the bridge is present)
 
 - *Mac app only:* how Report a Problem sends a report: Send reports with, Send to
+- *Mac app only:* **Start a report…** opens the app's Report a Problem window (#729)
 
 #### Developer (advanced) (always listed, last)
 
@@ -143,6 +170,7 @@ Everything you can open and where it lives, in File ▸ Open's order, one row ea
 - the **managed PsyNeuLink copies** and **kept official releases** with size, last used and Remove, and the known checkouts (folded)
 - **Keep your checkouts current** (folded): per checkout, Check for upstream changes and Pull on launch, both off by default, with the remote branch, behind or up to date, last checked and the last launch's pull (#1304)
 - *Mac app only:* which PsyNeuView runs: included with the app, or a checkout (folded)
+- **Developer tools** (#729): inside the Mac app its Development menu — Switch branch… and Pull now (a checkout only), Run self-check…, Open API docs, Copy backend URL, Reveal in Finder, Open in editor, Copy app diagnostics — which need developer mode as their menu items do (disabled with a tooltip saying so), and **Re-run setup…** (the Setup Wizard) for everyone; in a browser, Open API docs and Copy backend URL; not on a hosted PsyNeuView
 
 Developer follows Problem reports in the list rather than being pinned to
 the bottom, so a short window still shows it; a remembered or requested
@@ -186,6 +214,9 @@ its key to the Mac app's `SettingsBridge.macAppKeys` and the copy in
 | `{op: "set", key, value}` — `reportSendWith` (`"ask"`, `"mail"`, `"outlook"`, `"gmail"`) or `reportSendTo` (an email address, or `""` for the default contact), a string | the settings, updated; an address that doesn't look like one is refused with the reason |
 | `{op: "checkInstall", choice: "bundled" \| "checkout", path?}` | `{decision: "nothingToDo" \| "useBundled" \| "useCheckout" \| "refuse", message, path?}` |
 | `{op: "switchInstall", …same}` | the same; when it is a switch, the app then stops, switches and starts again |
+| `{op: <action>}` — `checkNow`, `restartPsyNeuView`, `openLogs`, `startReport`, `runSetupWizard`; in developer mode, `switchBranch`, `pullCheckout`, `runSelfCheck`, `openAPIDocs`, `copyBackendURL`, `revealRepo`, `openRepoInEditor`, `copyDiagnostics` (#729, PsyNeuView-MacApp#121) | `{op, started: true}`, and the app runs its menu item; refused with the reason when it can't now. The settings' `actions` lists the ones the app answers |
+| `{op: "versionReport"}` | `{text, lines, details: {testBuild, buildCommit, otherPsyNeuLinkSources, runningFrom, dataFolder, settingsDomain}}`: the native About's text and its parts |
+| `{op: "startupTimesSummary"}` | `{summary}`: "Startup: usually 6.1 s on this Mac (30 starts)", or null before any start |
 
 ### The `pnvFile` contract
 

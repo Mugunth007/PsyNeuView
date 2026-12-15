@@ -106,6 +106,9 @@ test("toolbar row and menus, for review", async ({ page }) => {
     await page.getByTestId("help-menu-button").click();
     await shot("help-menu");
     await close();
+    await page.getByTestId("app-menu-button").click();
+    await shot("app-menu");
+    await close();
     return;
   }
 
@@ -142,5 +145,9 @@ test("toolbar row and menus, for review", async ({ page }) => {
   await close();
   await page.getByTestId("help-menu-button").click();
   await shot("help-menu");
+  await close();
+  // The PsyNeuView app menu (#729).
+  await page.getByTestId("app-menu-button").click();
+  await shot("app-menu");
   await close();
 });

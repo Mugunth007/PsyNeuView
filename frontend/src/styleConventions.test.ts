@@ -69,7 +69,7 @@ const REMAINING_RAW_BUTTONS: Record<string, { count: number; what: string }> = {
     what: "a row of a toolbar menu (MenuItem) and a row that opens a submenu, File ▸ Open and the like (#712)",
   },
   "components/layout/ModelTitle.tsx": { count: 1, what: "the model title, which opens the model card (#422)" },
-  "components/layout/HelpMenu.tsx": { count: 2, what: "Help ▾, a toolbar menu trigger, and the Help menu's rows (#292)" },
+  "components/layout/HelpMenu.tsx": { count: 2, what: "the two toolbar menu triggers there, PsyNeuView ▾ (#729) and Help ▾ (#292); their rows are menuBar.tsx's MenuItem" },
   "components/inspector/TrialSetBar.tsx": { count: 2, what: "Set ▾, the trial-set menu's trigger, and that menu's rows (#673)" },
   "components/layout/DeveloperModeIndicator.tsx": { count: 3, what: "the Developer badge that opens its menu, and that menu's two rows" },
   "components/graph/GraphToolbar.tsx": {

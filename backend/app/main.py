@@ -34,7 +34,7 @@ from app.services import (
     working_copies,
 )
 from app.services.assistant import import_guard, mcp_link, page_secret, review as assistant_review
-from app.services import experimental
+from app.services import experimental, server_log
 from app.services.open_limits import OpenStopped
 from app.services.sandbox import _get_warm_worker
 
@@ -70,6 +70,8 @@ def _configure_app_logging() -> None:
 
 
 _configure_app_logging()
+# The browser's View server log (#729): the app's own lines, cleaned, in memory.
+server_log.install()
 
 logger = logging.getLogger(__name__)
 

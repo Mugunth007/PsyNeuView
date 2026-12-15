@@ -283,6 +283,19 @@ def _versions_for_errors() -> dict:
     }
 
 
+@router.get("/settings/server-log")
+def server_log_lines(lines: int = 200):
+    """PsyNeuView's own recent log lines, cleaned, for the browser's View
+    server log (#729). Only the ``app.*`` loggers; the user's own paths,
+    addresses and secrets are taken out (diagnostics privacy). Not on a
+    hosted deployment, where one server's log is many people's."""
+    from app.services import deployment_mode, server_log
+
+    if deployment_mode.current_mode() == deployment_mode.HOSTED:
+        raise HTTPException(status_code=403, detail="The server log isn't shown on a hosted PsyNeuView")
+    return {"lines": server_log.recent(lines), "keep": server_log.KEEP}
+
+
 @router.get("/errors/{error_id}")
 def model_error(error_id: str):
     """One model error's full traceback, by the id its reply carried (#633)."""

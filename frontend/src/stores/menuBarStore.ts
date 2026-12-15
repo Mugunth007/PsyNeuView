@@ -1,8 +1,8 @@
 /**
  * Which menu of the toolbar's menu bar is open (#712).
  *
- * The toolbar reads like an app's menu bar: ⚙ · File ▾ · Edit ▾ · View ▾ ·
- * Tutorials ▾, and Help ▾ at the right-hand end. At most one of them is open
+ * The toolbar reads like an app's menu bar: PsyNeuView ▾ (the app menu, #729)
+ * · ⚙ · File ▾ · Edit ▾ · View ▾ · Tutorials ▾, and Help ▾ at the right-hand end. At most one of them is open
  * at a time, so their open state lives here rather than in each menu: a click
  * opens one; while one is open, hovering another's button opens that one
  * instead; the left and right arrow keys move along the bar.
@@ -14,7 +14,7 @@
 import { create } from "zustand";
 
 /** The menus of the bar, left to right. */
-export const MENU_BAR_ORDER = ["file", "edit", "view", "tutorials", "help"] as const;
+export const MENU_BAR_ORDER = ["app", "file", "edit", "view", "tutorials", "help"] as const;
 export type MenuBarId = (typeof MENU_BAR_ORDER)[number];
 
 /** The menu `step` places along the bar from `id`, wrapping at either end. */
