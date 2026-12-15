@@ -3,12 +3,14 @@
  *
  * The backend keeps the setting and enforces it: with it off, nothing
  * PsyNeuView does reaches GitHub (docs/github-connection.md). The page loads
- * it once, so each GitHub feature can say it is off before anything is
- * tried, and hands it to the Mac app, which acts on it before the page loads.
+ * it at the start and each time Settings shows it, so each GitHub feature can
+ * say it is off before anything is tried, and hands it to the Mac app, which
+ * acts on it before the page loads.
  */
 
 import { create } from "zustand";
 import { recordSettingChanged } from "@/utils/activityLog";
+import { latestChange } from "@/utils/latestChange";
 import { tellMacAppGitHubConnection } from "@/utils/macAppSettings";
 
 /** What every GitHub feature says while it is off; the backend's words. */
@@ -26,15 +28,20 @@ interface GitHubState {
   update: (enabled: boolean) => Promise<void>;
 }
 
+// Opening Settings loads again while the switch works: an old reply must not undo a click (#774).
+const latest = latestChange();
+
 export const useGitHubStore = create<GitHubState>((set, get) => ({
   enabled: true,
   loaded: false,
 
   load: async () => {
+    const current = latest.read();
     try {
       const resp = await fetch("/api/settings/github");
       if (!resp.ok) return;
       const data = (await resp.json()) as { enabled?: boolean };
+      if (!current()) return;
       const enabled = data.enabled !== false;
       set({ enabled, loaded: true });
       void tellMacAppGitHubConnection(enabled);
@@ -45,6 +52,7 @@ export const useGitHubStore = create<GitHubState>((set, get) => ({
 
   update: async (enabled) => {
     const before = get().enabled;
+    const change = latest.change();
     set({ enabled });
     try {
       const resp = await fetch("/api/settings/github", {
@@ -54,12 +62,19 @@ export const useGitHubStore = create<GitHubState>((set, get) => ({
       });
       if (!resp.ok) throw new Error(resp.statusText || `HTTP ${resp.status}`);
       const data = (await resp.json()) as { enabled: boolean };
-      set({ enabled: data.enabled, loaded: true });
       recordSettingChanged("github-connection", data.enabled);
+      if (!change.isLatest()) return; // the newer change's reply says
+      set({ enabled: data.enabled, loaded: true });
       void tellMacAppGitHubConnection(data.enabled);
     } catch (e) {
-      set({ enabled: before });
+      change.done();
+      if (change.isLatest()) {
+        set({ enabled: before });
+        void get().load(); // a reply set aside meanwhile may have known better
+      }
       throw e;
+    } finally {
+      change.done();
     }
   },
 }));
