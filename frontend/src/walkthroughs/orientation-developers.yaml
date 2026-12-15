@@ -202,12 +202,12 @@ steps:
     instruct: >-
       The Library opens PsyNeuLink's own files in place. From a managed
       PsyNeuLink the line under the model's name says read only, and the
-      editor says why. From your own checkout the toolbar says Editing
-      PsyNeuLink: type, Save, and the change is in your repository. Click
-      those words, or the model's name, to turn off edits to the checkout or
-      allow them again. PsyNeuView remembers this per checkout. To keep just
-      one model from changing, lock it instead: File ▸ Lock this model (view
-      only).
+      editor says why if you try to type. From your own checkout the toolbar
+      says Editing PsyNeuLink: type, Save, and the change is in your
+      repository. Click those words, or the model's name, to open the model
+      card; its button turns off edits to the checkout, or allows them again.
+      PsyNeuView remembers this per checkout. To keep just one model from
+      changing, lock it instead: File ▸ Lock this model (view only).
     say: >-
       Library files are read only from a managed PsyNeuLink, and
       editable from your own checkout.
