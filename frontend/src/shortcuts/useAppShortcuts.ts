@@ -70,6 +70,7 @@ function buildActions(): Record<string, () => boolean | void> {
     // Stop a model run (#681), or else the assistant's turn (#179). Declines
     // when neither is running, so the chord still reaches whatever else wants it.
     "app.stop": () => runCommand("run.stop") || runCommand("assistant.stop"),
+    "voice.dictate": () => runCommand("voice.dictate"),
 
     "gesture.cancel": () => {
       const store = useModelStore.getState();

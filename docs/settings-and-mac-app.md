@@ -14,7 +14,8 @@ come to show different things. These rules keep that from happening again
 2. **The Mac app contributes only what React can't do:** native file dialogs,
    starting and stopping the server, installs and updates, launch at login. It
    does that through **bridges** — `pnvFile` (`utils/fileBridge.ts`) and
-   `pnvSettings` (`utils/macAppSettings.ts`) — and **menu items that route into
+   `pnvSettings` (`utils/macAppSettings.ts`), and `pnvSpeech` for dictation
+   (`utils/dictation/engines.ts`, #617) — and **menu items that route into
    the React UI** (the app's Settings… ⌘, sends the page `pnv:open-settings`;
    About PsyNeuView sends `pnv:open-about`, #729).
 5. **Whatever the Mac app offers natively is reachable from React** (#729,
@@ -241,6 +242,25 @@ supported", copies the path instead and says *"Copied the path. Update the
 PsyNeuView app to open folders in Finder."* In a browser the button is
 **Copy path**. Where everything lives, and the naming rule for folders
 PsyNeuView makes: [Where PsyNeuView keeps things](where-things-live.md).
+
+### The `pnvSpeech` contract (#617)
+
+Press-to-talk dictation with Apple's speech recognition, on the Mac only
+(`requiresOnDeviceRecognition`); no audio is kept. The page asks only for
+`status` until the user presses the microphone button, so the macOS
+permission prompts appear on the first press and never before.
+
+| Message | Reply |
+|---|---|
+| `{op: "status", locale?}` | `{onDevice, speech, microphone, locale, listening}`; asks macOS nothing |
+| `{op: "startDictation", session, locale?, hints?}` | `{started: true, session}`, or `{started: false, reason, message, settingsURL?}` with `reason` one of `unavailable`, `denied`, `noMicrophone`, `failed` |
+| `{op: "stopDictation", session}` | `{stopped}`; the last words still arrive |
+| `{op: "cancelDictation", session}` | `{stopped}`; what was heard is dropped |
+
+While listening the app sends `pnv:dictation` events: `{session, type:
+"partial" | "final", text}` with the whole transcript so far, then `{session,
+type: "end", error?}`. The microphone closes on stop, on a new press, when the
+window closes, and after five minutes whatever happens.
 
 `reportSendToDefault` is the contact reports go to when **Send to** is empty.
 It is the app's (`ReportDefaults.contactEmail`); the page shows it but never

@@ -555,6 +555,22 @@ settings:
       from the copy on disk (~/.psyneuview/activity-log), and a report says
       logging was off.
 
+  - id: voice-input
+    label: General ▸ Voice input ▸ Dictate with your voice
+    keywords: ["voice", "dictation", "dictate", "speech", "microphone", "mic", "speech to text", "accessibility"]
+    home: settings
+    section: general
+    storage: browser localStorage (psyneuview.voiceInput); inside the Mac app, the app keeps it (PagePreferences, #218)
+    control: setting-voice-input
+    notes: >-
+      Off by default (#617; automatic behaviour only by consent). On, a
+      microphone button appears beside the AI assistant's message box (and,
+      with #616, the diary note box): press-to-talk, never always listening.
+      Speech is recognised on this computer only: the Mac app's pnvSpeech
+      bridge (Apple's SFSpeechRecognizer, on-device), or Chrome's Web Speech
+      API with processLocally. Anywhere else the button is greyed with the
+      reason. Not offered on the shared hosted PsyNeuView. No audio is kept.
+
   - id: interface-language
     label: General ▸ Language and region ▸ Interface language
     keywords: ["language", "locale", "spelling", "English", "US", "UK", "British", "American", "localization", "region"]
