@@ -44,7 +44,7 @@ import {
   SOFT_TENSION, anchorHandles, handlePath, handleTip, hasPinnedHandles, pinFromDrag, type Anchor,
 } from "@/utils/curveHandles";
 import { targetStatus, useConnectTargets } from "@/stores/connectTargetsStore";
-import { pathPoints, placeSelfLoop, selfLoopGeometry, selfLoopSide } from "@/utils/selfLoop";
+import { loopScaleFor, pathPoints, placeSelfLoop, selfLoopGeometry, selfLoopSide } from "@/utils/selfLoop";
 import { useSelfLoopDirectionStore } from "@/stores/selfLoopDirectionStore";
 import { useEdgeCourses } from "@/stores/edgeCoursesStore";
 import { useLineNames } from "@/stores/lineNamesStore";
@@ -360,11 +360,13 @@ export function ProjectionEdge({
         // #464: on a side no drawn line comes near, or failing that the
         // side and size that touch least; before the other lines have been
         // drawn, on the side their nodes leave free.
+        // #771: no smaller than its arrowhead (2 × the head size) needs.
+        const loopScale = loopScaleFor(2 * arrowheadSize * edgeArrowheadScale(lineWidth));
         const live = new Set(rfEdges.map((e) => e.id));
         const lines = Object.entries(courses)
           .filter(([eid]) => live.has(eid))
           .map(([, d]) => coursePoints(d));
-        if (!lines.length) return selfLoopGeometry(loopOval, selfLoopSide(loopOval, others), onOutline, 1, loopDirection);
+        if (!lines.length) return selfLoopGeometry(loopOval, selfLoopSide(loopOval, others), onOutline, loopScale, loopDirection);
         const boxes: { x: number; y: number; w: number; h: number }[] = [];
         nodeLookup.forEach((n: any, nid: string) => {
           if (nid === source || n.type === "compositionNode") return;
@@ -373,7 +375,7 @@ export function ProjectionEdge({
           const g = edgeNodeClearance;
           if (pos) boxes.push({ x: pos.x - g, y: pos.y - g, w: (n.measured?.width ?? 150) + 2 * g, h: (n.measured?.height ?? 60) + 2 * g });
         });
-        return placeSelfLoop(loopOval, lines, onOutline, boxes, loopDirection);
+        return placeSelfLoop(loopOval, lines, onOutline, boxes, loopDirection, loopScale);
       })()
     : null;
   if (loop) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loopContact, pathPoints, placeSelfLoop, selfLoopGeometry, selfLoopSide } from "./selfLoop";
+import { LOOP_REACH, loopContact, loopScaleFor, pathPoints, placeSelfLoop, selfLoopGeometry, selfLoopSide } from "./selfLoop";
 
 // #425: a node's projection to itself is a loop on the node.
 const oval = { cx: 100, cy: 100, a: 40, b: 40 };
@@ -36,8 +36,11 @@ describe("a self-loop", () => {
   });
 
   it("ends on the node's drawn outline", () => {
+    const bare = selfLoopGeometry(oval, Math.PI);
     const loop = selfLoopGeometry(oval, Math.PI, (p) => ({ x: p.x - 5, y: p.y }));
-    expect(loop.start.x).toBeLessThan(oval.cx - oval.a + 1);
+    expect(loop.start.x).toBeCloseTo(bare.start.x - 5, 6);
+    expect(loop.end.x).toBeCloseTo(bare.end.x - 5, 6);
+    expect(loop.apex.x).toBeCloseTo(bare.apex.x - 5, 6);
   });
 });
 
@@ -82,12 +85,13 @@ describe("a self-loop placed clear of the lines drawn near it", () => {
   });
 
   it("takes a smaller loop when that is what fits", () => {
-    // Lines close round the node on all eight sides, 78 units out (a usual
-    // loop reaches 73), leaving room for a smaller loop only.
+    // Lines close round the node on all eight sides, 27 units off its outline:
+    // a usual loop reaches 22 and must stay 8 clear, so only a smaller one fits.
+    const d = 67 * Math.SQRT2;
     const lines = [
-      vline(178), vline(22), hline(22), hline(178),
-      pathPoints("M -100 410 L 410 -100"), pathPoints("M -200 290 L 290 -200"), // x + y = 310, x + y = 90
-      pathPoints("M -100 -210 L 410 300"), pathPoints("M -210 -100 L 300 410"), // x − y = 110, x − y = −110
+      vline(167), vline(33), hline(33), hline(167),
+      pathPoints(`M -100 ${300 + d} L ${300 + d} -100`), pathPoints(`M -200 ${400 - d} L ${400 - d} -200`), // x + y = 200 ± d
+      pathPoints(`M ${d - 200} -200 L ${d + 400} 400`), pathPoints(`M -200 ${d - 200} L 400 ${d + 400}`), // x − y = ±d
     ];
     for (const side of [0, Math.PI, Math.PI / 2, -Math.PI / 2, Math.PI / 4, (3 * Math.PI) / 4, -Math.PI / 4, (-3 * Math.PI) / 4]) {
       expect(touches(selfLoopGeometry(oval, side), lines)).toBeGreaterThan(0);
@@ -95,6 +99,30 @@ describe("a self-loop placed clear of the lines drawn near it", () => {
     const loop = placeSelfLoop(oval, lines);
     expect(touches(loop, lines)).toBe(0);
     expect(loop.size).toBeLessThan(1);
+  });
+
+  it("tries a smaller loop on the right before any other side (#771: COLORS HIDDEN in the horse race)", () => {
+    // Nothing anywhere but a node on the right, 2 units too near for the
+    // usual loop: every other side is free at full size.
+    const box = { x: oval.cx + oval.a + LOOP_REACH - 2, y: 40, w: 100, h: 120 };
+    expect(loopContact(pathPoints(selfLoopGeometry(oval, 0).path, 3), [], [box]).inNodes).toBeGreaterThan(0);
+    const loop = placeSelfLoop(oval, [], undefined, [box]);
+    expect(loop.side).toBe(0);
+    expect(loop.size).toBe(0.8);
+    expect(loopContact(pathPoints(loop.path, 3), [], [box]).inNodes).toBe(0);
+    // A line there does the same.
+    const line = [vline(oval.cx + oval.a + LOOP_REACH + 5)];
+    expect(placeSelfLoop(oval, line)).toMatchObject({ side: 0, size: 0.8 });
+  });
+
+  it("goes to another side when even the smaller loop would run along other lines (TASK in the horse race)", () => {
+    // Two lines leaving to the right, one above and one below the middle.
+    const lines = [pathPoints("M 137 85 L 300 80"), pathPoints("M 137 115 L 300 120")];
+    for (const size of [1, 0.8]) expect(touches(selfLoopGeometry(oval, 0, undefined, size), lines)).toBeGreaterThan(0);
+    const loop = placeSelfLoop(oval, lines);
+    expect(loop.side).toBe(Math.PI);
+    expect(loop.size).toBe(1);
+    expect(touches(loop, lines)).toBe(0);
   });
 
   it("keeps out of other nodes", () => {
@@ -109,7 +137,7 @@ describe("a self-loop placed clear of the lines drawn near it", () => {
     const lines = [-40, -10, 20, 50, 80, 110, 140, 170, 200, 230, 260].flatMap((v) => [vline(v), hline(v)]);
     const loop = placeSelfLoop(oval, lines);
     const least = Math.min(
-      ...[1, 0.75, 1.3].flatMap((size) =>
+      ...[1, 0.8, 1.3].flatMap((size) =>
         [0, Math.PI, Math.PI / 2, -Math.PI / 2, Math.PI / 4, (3 * Math.PI) / 4, -Math.PI / 4, (-3 * Math.PI) / 4].map((side) =>
           touches(selfLoopGeometry(oval, side, undefined, size), lines),
         ),
@@ -183,5 +211,55 @@ describe("a self-loop's place doesn't depend on its direction", () => {
     expect(up.size).toBe(down.size);
     expect(up.apex.x).toBeCloseTo(down.apex.x, 6);
     expect(up.apex.y).toBeCloseTo(down.apex.y, 6);
+  });
+});
+
+// #771: Graphviz draws every self-loop 18 points out and about 46 tall, whatever the node.
+describe("a self-loop's size", () => {
+  const circle = (r: number) => ({ cx: 0, cy: 0, a: r, b: r });
+  const reachOf = (r: number, size = 1) => selfLoopGeometry(circle(r), 0, undefined, size).apex.x - r;
+
+  it("reaches the same distance out from every node, as show_graph's does", () => {
+    for (const r of [34, 44, 63, 83, 140]) expect(reachOf(r)).toBeCloseTo(LOOP_REACH, 6);
+    expect(LOOP_REACH / 18).toBeCloseTo(1.2, 1);
+  });
+
+  it("is about show_graph's share of the radius on the horse race's nodes", () => {
+    // Node radius here, and show_graph's reach as a share of its own radius.
+    for (const [r, share] of [[83, 0.23], [63, 0.32], [80, 0.24], [44, 0.53]]) {
+      expect(Math.abs(reachOf(r) / r - share)).toBeLessThan(0.06);
+    }
+  });
+
+  it("opens the same height on every node but the smallest, whose ends stay apart on its side", () => {
+    const height = (r: number) => {
+      const l = selfLoopGeometry(circle(r), 0);
+      return l.end.y - l.start.y;
+    };
+    for (const r of [44, 63, 83, 140]) expect(height(r)).toBeCloseTo(56, 6);
+    expect(height(20)).toBeGreaterThan(20);
+    expect(height(20)).toBeLessThan(40);
+  });
+
+  it("scales whole: a smaller one reaches and opens less", () => {
+    const [full, small] = [1, 0.8].map((size) => selfLoopGeometry(circle(80), 0, undefined, size));
+    expect(reachOf(80, 0.8)).toBeCloseTo(0.8 * LOOP_REACH, 6);
+    expect((small.end.y - small.start.y) / (full.end.y - full.start.y)).toBeCloseTo(0.8, 6);
+  });
+
+  it("keeps its ends on the outline of an oval, on every side", () => {
+    const o = { cx: 10, cy: 20, a: 90, b: 35 };
+    for (let k = 0; k < 8; k++) {
+      const l = selfLoopGeometry(o, (k * Math.PI) / 4);
+      for (const p of [l.start, l.end]) expect(Math.hypot((p.x - 10) / 90, (p.y - 20) / 35)).toBeCloseTo(1, 6);
+      expect(Math.hypot(l.start.x - l.end.x, l.start.y - l.end.y)).toBeGreaterThan(20);
+    }
+  });
+
+  it("grows for an arrowhead that would cover it (a thick line), and never shrinks", () => {
+    expect(loopScaleFor(20)).toBe(1); // the default arrowhead
+    expect(loopScaleFor(10)).toBe(1);
+    expect(loopScaleFor(40)).toBe(2); // lines 4 px wide
+    expect(placeSelfLoop(circle(80), [], undefined, [], "down", 2).apex.x - 80).toBeCloseTo(2 * LOOP_REACH, 6);
   });
 });
