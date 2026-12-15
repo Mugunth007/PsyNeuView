@@ -33,4 +33,28 @@ describe("the Mac app's menu commands (#729)", () => {
     expect(run).toHaveBeenCalledTimes(1);
     off();
   });
+
+  it("passes on which one of a list was chosen", () => {
+    const run = vi.fn();
+    const off = onMacMenuCommand(MAC_MENU_COMMANDS.openRecent, run);
+    w.__pnvMenuRequests = { [MAC_MENU_COMMANDS.openRecent]: "/models/a.py" };
+    window.dispatchEvent(new CustomEvent(MAC_MENU_COMMANDS.openRecent));
+    expect(run).toHaveBeenCalledWith("/models/a.py");
+    expect(w.__pnvMenuDeclined[MAC_MENU_COMMANDS.openRecent]).toBe(false);
+    off();
+  });
+
+  it("says when it wants the app to do the native thing this once", () => {
+    let inTextField = true;
+    const off = onMacMenuCommand(MAC_MENU_COMMANDS.undo, () => (inTextField ? false : undefined));
+    const send = () => {
+      w.__pnvMenuRequests = { [MAC_MENU_COMMANDS.undo]: true };
+      window.dispatchEvent(new CustomEvent(MAC_MENU_COMMANDS.undo));
+      return w.__pnvMenuDeclined[MAC_MENU_COMMANDS.undo];
+    };
+    expect(send()).toBe(true);
+    inTextField = false;
+    expect(send()).toBe(false);
+    off();
+  });
 });

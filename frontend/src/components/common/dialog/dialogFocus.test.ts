@@ -10,6 +10,7 @@ import {
   clearFocusHistory,
   handleTab,
   openDialogCount,
+  onOpenDialogsChanged,
   openDialogFocus,
   recordFocus,
   type FocusDoc,
@@ -314,5 +315,18 @@ describe("dialog focus (#415)", () => {
     expect(doc.activeElement).toBe(ok);
     dialog.remove();
     close();
+  });
+
+  it("says when a modal dialog opens and the last one closes (the Mac app's menus, MacApp#110)", () => {
+    const seen: boolean[] = [];
+    const off = onOpenDialogsChanged((modal) => seen.push(modal));
+    const { dialog } = page();
+    const close = openDialogFocus(dialog, doc, now);
+    dialog.remove();
+    close();
+    off();
+    const after = page();
+    openDialogFocus(after.dialog, doc, now)();
+    expect(seen).toEqual([false, true, false]);
   });
 });

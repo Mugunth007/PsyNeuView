@@ -124,6 +124,25 @@ export function openDialogCount(): number {
   return open.length;
 }
 
+/** Told whether a modal dialog is open, now and whenever that changes. */
+const watchers = new Set<(modal: boolean) => void>();
+
+function tellWatchers(): void {
+  const modal = !!topModal();
+  for (const w of watchers) w(modal);
+}
+
+/**
+ * Follow whether a modal dialog is open: the Mac app's native menus grey out
+ * the page's commands behind one (PsyNeuView-MacApp#110). Returns the
+ * unsubscribe.
+ */
+export function onOpenDialogsChanged(listener: (modal: boolean) => void): () => void {
+  watchers.add(listener);
+  listener(!!topModal());
+  return () => void watchers.delete(listener);
+}
+
 function topModal(): Open | undefined {
   for (let i = open.length - 1; i >= 0; i--) if (open[i].modal) return open[i];
   return undefined;
@@ -220,6 +239,7 @@ export function openDialogFocus(
   const entry: Open = { container, modal: container.getAttribute("aria-modal") === "true" };
   open.push(entry);
   if (open.length === 1) listen()?.addEventListener("keydown", onKeydown);
+  tellWatchers();
 
   const target = initialFocus(container, doc);
   if (target === container) focusDialogItself(container);
@@ -232,6 +252,7 @@ export function openDialogFocus(
     const i = open.indexOf(entry);
     if (i >= 0) open.splice(i, 1);
     if (open.length === 0) listen()?.removeEventListener("keydown", onKeydown);
+    tellWatchers();
     later(() => restoreFocus(container, opener, doc));
   };
 }
