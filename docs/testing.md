@@ -79,8 +79,8 @@ PsyNeuView matches it, and CI holds it to that:
   The backend side, that show_graph's shapes reach the page, is
   `backend/tests/test_show_graph_shapes.py`.
 - **Layout:** `frontend/e2e/show-graph-agreement.spec.ts` compares the Like
-  show_graph layout with show_graph's picture (rows, order, edge courses, and a
-  shape score per view); its `@ci` test holds representative models.
+  show_graph layout with show_graph's picture (rows, order, edge courses, each
+  self-loop's side and size (#771), and a shape score per view); its `@ci` test holds representative models.
 
 ### Executable tutorials
 
