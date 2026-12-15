@@ -11,12 +11,16 @@
  *
  * A version that can't be kept falls back to asking.
  *
+ * Before that, a file being exported is finished, and a diary note that isn't
+ * added yet stops the restart and says so (#616).
+ *
  * The same question stands before a restart to update the app
  * (utils/restartToUpdate.ts, PsyNeuView-MacApp#130), which always asks.
  */
 
 import { create } from "zustand";
 import { useCheckpointsStore } from "@/stores/checkpointsStore";
+import { useDiaryStore } from "@/stores/diaryStore";
 import { useEditLockStore } from "@/stores/editLockStore";
 import { useModelStore } from "@/stores/modelStore";
 import { useNotificationStore } from "@/stores/notificationStore";
@@ -24,6 +28,7 @@ import { isProtected, usePnlSourceStore } from "@/stores/pnlSourceStore";
 import { record } from "./activityLog";
 import { createCheckpoint, editorBuilt } from "./checkpoints";
 import { installAndRelaunch, runMacAppAction } from "./macAppSettings";
+import { settled } from "./pendingWork";
 import { requestSave } from "./saveRequest";
 
 export type RestartPlan = "restart" | "keep-version" | "ask";
@@ -77,7 +82,23 @@ export const useRestartPromptStore = create<PromptState>((set) => ({
   set: (patch) => set(patch),
 }));
 
+/** A diary note typed and not added: say so. True when the restart has to wait for it. */
+export function diaryNoteUnsent(): boolean {
+  if (!useDiaryStore.getState().noteUnsent) return false;
+  useNotificationStore
+    .getState()
+    .addNotification("warning", "Your diary note isn't added yet. Add it or clear it, then restart.", 10_000);
+  return true;
+}
+
+/** The save just made is still on its way to the diary: give it this long. */
+const DIARY_MS = 2000;
+
+/** Let the diary's last entries arrive before the server stops. */
+export const diarySettled = () => settled("diary", DIARY_MS);
+
 async function restartNow(purpose: RestartPurpose = "restart"): Promise<boolean> {
+  await diarySettled();
   try {
     if (purpose === "update") await installAndRelaunch();
     else await runMacAppAction("restartPsyNeuView");
@@ -91,6 +112,8 @@ async function restartNow(purpose: RestartPurpose = "restart"): Promise<boolean>
 /** Help ▸ Restart PsyNeuView. */
 export async function restartPsyNeuView(): Promise<void> {
   record("menu", "Restart PsyNeuView");
+  await settled("export");
+  if (diaryNoteUnsent()) return;
   const cp = useCheckpointsStore.getState();
   const plan = restartPlan({ unsaved: hasUnsavedEdits(), versionsOn: cp.enabled && cp.available });
   if (plan === "restart") {

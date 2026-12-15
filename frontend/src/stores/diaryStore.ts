@@ -13,6 +13,7 @@
  */
 
 import { create } from "zustand";
+import { track } from "@/utils/pendingWork";
 import { useModelStore } from "./modelStore";
 
 export const DIARY_HOSTED_NOTE = "The diary isn't available on the shared hosted PsyNeuView.";
@@ -76,6 +77,8 @@ interface DiaryState {
   panelOpen: boolean;
   /** The session the panel shows: the active one, or the one just stopped. */
   shownId: string | null;
+  /** The note box holds text that isn't in the diary yet. */
+  noteUnsent: boolean;
   /** Bumped when an entry is recorded, so the panel re-reads. */
   revision: number;
   load: () => Promise<void>;
@@ -129,6 +132,7 @@ export const useDiaryStore = create<DiaryState>((set, get) => {
     startOpen: false,
     panelOpen: false,
     shownId: null,
+    noteUnsent: false,
     revision: 0,
 
     load: async () => {
@@ -160,7 +164,7 @@ export const useDiaryStore = create<DiaryState>((set, get) => {
       // Nothing leaves the page while no session is recorded, or while paused.
       if (!available || !active || active.paused) return false;
       try {
-        const resp = await post("/api/diary/entries", { kind, ...body });
+        const resp = await track("diary", post("/api/diary/entries", { kind, ...body }));
         if (!resp.ok) return false;
         const data = await resp.json();
         if (data.recorded) {
@@ -184,13 +188,13 @@ export const useDiaryStore = create<DiaryState>((set, get) => {
       if (active.paused) throw new Error("The diary is paused. Resume to add a note.");
       const filePath = useModelStore.getState().filePath;
       const data = await readJson(
-        await post("/api/diary/entries", {
+        await track("diary", post("/api/diary/entries", {
           kind: "note",
           text,
           ...(filePath ? { file_path: filePath } : {}),
           source: origin?.spoken ? "spoken" : "typed",
           ...(origin?.spoken && origin.engine ? { engine: origin.engine } : {}),
-        }),
+        })),
       );
       if (!data.recorded) {
         await get().load();

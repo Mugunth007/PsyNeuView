@@ -12,7 +12,8 @@
  * typing only; nothing here listens to a microphone.
  */
 
-import { useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useDiaryStore } from "@/stores/diaryStore";
 import { Button } from "./Button";
 
 /** What a dictation control gets from the note box (#617). */
@@ -46,6 +47,13 @@ export function DiaryNoteBox({ onAdd, disabledReason = null, renderDictate }: Di
   const spokenEngine = useRef<string | null>(null);
   const boxRef = useRef<HTMLTextAreaElement>(null);
   const enabled = !disabledReason;
+
+  // A restart would lose it, so a restart asks for it first.
+  const unsent = !!text.trim();
+  useEffect(() => {
+    useDiaryStore.setState({ noteUnsent: unsent });
+    return () => useDiaryStore.setState({ noteUnsent: false });
+  }, [unsent]);
 
   const insert: DictationTarget["insert"] = (words, origin) => {
     const el = boxRef.current;

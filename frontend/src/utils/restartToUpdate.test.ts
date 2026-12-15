@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppUpdateProgressStore } from "@/stores/appUpdateProgressStore";
+import { useDiaryStore } from "@/stores/diaryStore";
 import { useModelStore } from "@/stores/modelStore";
+import { useNotificationStore } from "@/stores/notificationStore";
+import { track } from "./pendingWork";
 import { useRestartPromptStore } from "./restartPsyNeuView";
 import { installUpdate, restartToUpdate } from "./restartToUpdate";
 
@@ -49,6 +52,50 @@ describe("Restart to update never loses unsaved work (PsyNeuView-MacApp#130)", (
     await done;
     expect(ops()).toEqual([]);
     expect(useRestartPromptStore.getState().open).toBe(true);
+  });
+
+  it("waits for a file being exported, and restarts once for two clicks", async () => {
+    let saved = () => {};
+    void track("export", new Promise<void>((resolve) => (saved = resolve)));
+    const clicks = [restartToUpdate(), restartToUpdate()];
+    await new Promise((r) => setTimeout(r, 20));
+    expect(ops()).toEqual([]);
+    saved();
+    await Promise.all(clicks);
+    expect(ops()).toEqual(["installAndRelaunch"]);
+  });
+
+  it("asks about code changed while the export was being saved", async () => {
+    let saved = () => {};
+    void track("export", new Promise<void>((resolve) => (saved = resolve)));
+    const click = restartToUpdate();
+    useModelStore.setState({ source: "b" });
+    saved();
+    await click;
+    expect(ops()).toEqual([]);
+    expect(useRestartPromptStore.getState().open).toBe(true);
+  });
+
+  it("waits for the diary's last entry, but not for ever", async () => {
+    vi.useFakeTimers();
+    void track("diary", new Promise<void>(() => {}));
+    const click = restartToUpdate();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(ops()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1500);
+    await click;
+    expect(ops()).toEqual(["installAndRelaunch"]);
+  });
+
+  it("doesn't restart over a diary note that isn't added, and says so", async () => {
+    useDiaryStore.setState({ noteUnsent: true });
+    useNotificationStore.setState({ notifications: [] });
+    await restartToUpdate();
+    expect(ops()).toEqual([]);
+    expect(useNotificationStore.getState().notifications.map((n) => n.message)).toEqual([
+      "Your diary note isn't added yet. Add it or clear it, then restart.",
+    ]);
+    useDiaryStore.setState({ noteUnsent: false });
   });
 
   it("doesn't replace a question whose Save is under way", () => {

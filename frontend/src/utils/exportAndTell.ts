@@ -5,6 +5,7 @@
 
 import { useNotificationStore } from "@/stores/notificationStore";
 import { exportFile, ExportUnsupported, type ExportOutcome } from "./exportFile";
+import { track } from "./pendingWork";
 import { copyToClipboard } from "./revealPath";
 
 /**
@@ -20,7 +21,7 @@ export async function exportAndTell(
 ): Promise<ExportOutcome | { status: "unsupported" } | null> {
   const tell = useNotificationStore.getState().addNotification;
   try {
-    const outcome = await exportFile(name, contents, mime);
+    const outcome = await track("export", exportFile(name, contents, mime));
     if (outcome.status === "saved") tell("success", `Saved ${outcome.name} in ${outcome.folder}.`);
     else if (outcome.status === "downloaded") tell("success", `Downloaded ${outcome.name}.`);
     return outcome;

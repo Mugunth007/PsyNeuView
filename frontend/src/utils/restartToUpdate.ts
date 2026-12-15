@@ -5,15 +5,19 @@
  *
  * Restart to update asks about unsaved edits first: Save, Don't save, or
  * Cancel. Always, even with Versions on: the restart can come minutes after
- * the click, in the middle of other work.
+ * the click, in the middle of other work. For the same reason it lets an
+ * export finish first, its save panel included, and waits for a diary note
+ * that isn't added yet.
  */
 
 import { useAppUpdateProgressStore } from "@/stores/appUpdateProgressStore";
+import { useDiaryStore } from "@/stores/diaryStore";
 import { useNotificationStore } from "@/stores/notificationStore";
 import { cancelUpdateRestart, dismissUpdateFailure, installAndRelaunch, installMacAppUpdate, retryUpdate } from "./macAppSettings";
 import type { UpdateStep } from "./appUpdateNotice";
 import { useModelStore } from "@/stores/modelStore";
-import { hasUnsavedEdits, hasUnsavedSidecar, useRestartPromptStore } from "./restartPsyNeuView";
+import { settled, underWay } from "./pendingWork";
+import { diaryNoteUnsent, diarySettled, hasUnsavedEdits, hasUnsavedSidecar, useRestartPromptStore } from "./restartPsyNeuView";
 
 const say = (what: string) => (e: unknown) =>
   useNotificationStore.getState().addNotification("error", `${what}: ${(e as Error)?.message ?? e}`);
@@ -37,13 +41,25 @@ function sidecarSaved(): Promise<void> {
   });
 }
 
+let waiting = false;
+
 /** Restart to update: at once with nothing unsaved, otherwise ask first. */
 export async function restartToUpdate(): Promise<void> {
-  await sidecarSaved();
+  // A second click while the first waits for an export is the same request.
+  if (waiting) return;
+  waiting = true;
+  try {
+    await settled("export");
+    await sidecarSaved();
+  } finally {
+    waiting = false;
+  }
+  if (diaryNoteUnsent()) return;
   if (hasUnsavedEdits() || hasUnsavedSidecar()) {
     useRestartPromptStore.getState().show("update");
     return;
   }
+  await diarySettled();
   await installAndRelaunch().catch(say("Couldn't restart"));
 }
 
@@ -88,7 +104,8 @@ export function runUpdateStep(step: UpdateStep, version: string | undefined, aut
 /** Tell the Mac app, for its other windows, whether a restart would lose edits. */
 export function reportUnsavedWork(): () => void {
   const w = window as Window & { __pnvHasUnsavedWork?: () => boolean };
-  w.__pnvHasUnsavedWork = () => hasUnsavedEdits() || hasUnsavedSidecar();
+  w.__pnvHasUnsavedWork = () =>
+    hasUnsavedEdits() || hasUnsavedSidecar() || useDiaryStore.getState().noteUnsent || underWay("export");
   return () => {
     delete w.__pnvHasUnsavedWork;
   };
