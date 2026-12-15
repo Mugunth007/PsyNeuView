@@ -95,7 +95,7 @@ def test_no_key_is_refused_before_anything_is_sent():
     with pytest.raises(agents.AgentError) as e:
         agents.make_agent({"type": "anthropic"}, key=None)
     assert e.value.reason == agents.REASON_NO_KEY
-    assert str(e.value) == "No API key is set for the assistant. Add one in Settings ▸ AI assistant, or connect Claude instead."
+    assert str(e.value) == "No API key is set for the assistant. Add one in Settings ▸ AI assistant, or connect your Claude or ChatGPT subscription instead."
 
 
 @pytest.mark.parametrize("status", [401, 403])

@@ -65,7 +65,7 @@ async def put_settings(request: Request, body: dict = Body(...)):
     except assistant_settings.SettingsError as e:
         raise HTTPException(status_code=400, detail=str(e))
     # The MCP discovery file follows the change at once (#557): written when
-    # the assistant is turned on with Claude over MCP, removed when it is
+    # the assistant is turned on with a subscription over MCP, removed when it is
     # turned off or another agent is chosen.
     from app.services.assistant import mcp_link
     server = request.scope.get("server")

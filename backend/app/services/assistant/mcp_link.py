@@ -1,30 +1,34 @@
-"""Claude over MCP (#201): the backend's side of the connection.
+"""A subscription over MCP (#201, #745): the backend's side of the connection.
 
-With the agent set to ``claude_mcp``, no agent is called from here. Claude
-Desktop or Claude Code, signed in with the user's own subscription, launches
+With the agent set to one of ``mcp_clients.MCP_CLIENTS`` (Claude, through
+Claude Desktop or Claude Code; ChatGPT, through Codex), no agent is called
+from here. That program, signed in with the user's own subscription, launches
 ``python -m app.mcp_server`` (``app/mcp_server.py``), which calls the token
 checked route group in ``app/api/assistant_mcp_routes.py``. This module holds
-what those routes share:
+what those routes share, the same for every entry:
 
-- **The connection token.** Random, made on first use, kept in the Keychain
-  like the API key (a second item, ``mcp-connection-token``) and cached in
-  this process. The MCP command sends it on every request; without it the
-  answer is 401. It is shown to the user only in Settings, to copy into the
-  Claude setup. Replacing it disconnects every client set up with the old one.
+- **The connection tokens**, one per choice (``mcp_clients.py`` says why).
+  Random, made on first use, kept in the Keychain like the API key (each an
+  item of its own) and cached in this process. The MCP command sends its own
+  on every request; without a known one the answer is 401, and with another
+  choice's it is 403. A token is shown to the user only in Settings, to copy
+  into the setup. Replacing it disconnects every client set up with the old
+  one, and leaves the other choice's alone.
 - **The page's context.** The built-in agent gets the open model with each
   message; here the page sends it whenever it changes (``PUT
   /api/assistant/mcp/context``). It is filtered by ``visibility`` when it
   arrives and again, with the settings as they are then, when a tool reads it.
-- **One MCP session**, kept in the session registry so the accept and reject
-  routes find its proposals, and so the Assistant tab shows its tool calls and
+- **One MCP session per choice**, kept in the session registry so the accept
+  and reject routes find its proposals, and so the Assistant tab shows its tool calls and
   proposals like any other session's. Tool calls go through
   ``Session.call_tool``, the built-in agent's own dispatcher: the same
   allowlist, permission checks, events and log.
 - **Limits.** There is no turn to end, so ``limits.tool_calls`` applies to
-  any ``limits.minutes``-long stretch. ``limits.max_tokens`` doesn't apply:
+  any ``limits.minutes``-long stretch, whichever program made the calls.
+  ``limits.max_tokens`` doesn't apply:
   PsyNeuView never sees the tokens, which the subscription pays for.
-- **Last seen**, the client's name and its tool calls in the current limit
-  window, for the status line in Settings.
+- **Last seen** and the client's name, per choice, and the tool calls in the
+  current limit window, for the status line in Settings.
 - **The discovery file** (``mcp_discovery.py``), so the MCP command finds
   this backend on whatever port it started on.
 """
@@ -32,6 +36,7 @@ what those routes share:
 from __future__ import annotations
 
 import hmac
+import json
 import logging
 import os
 import secrets
@@ -40,17 +45,16 @@ import sys
 import threading
 import time
 from collections import deque
+from collections.abc import Callable
 from pathlib import Path
 
 from app import __version__
-from app.services.assistant import keys, mcp_discovery
+from app.services.assistant import keys, mcp_clients, mcp_discovery
 from app.services.assistant import log as assistant_log
 from app.services.assistant import session as sessions
 
 logger = logging.getLogger(__name__)
 
-AGENT_TYPE = "claude_mcp"
-TOKEN_ACCOUNT = "mcp-connection-token"
 TOKEN_ENV = "PSYNEUVIEW_MCP_TOKEN"
 URL_ENV = "PSYNEUVIEW_URL"
 #: Set by the Mac app on the backend: a launcher at a path that survives app
@@ -64,92 +68,102 @@ CONNECTED_SECONDS = 90
 HEARTBEAT_SECONDS = 30
 
 _lock = threading.Lock()
-_token_store: keys.KeyStore | None = None
-_cached_token: str | None = None
-_last_seen: float | None = None
-_client_name: str = ""
+#: All by ``agent.type``: nothing of one choice is taken for another's.
+_token_stores: dict[str, keys.KeyStore] = {}
+_cached_tokens: dict[str, str] = {}
+_last_seen: dict[str, float] = {}
+_client_names: dict[str, str] = {}
+_session_ids: dict[str, str] = {}
 _page_context: dict | None = None
-_session_id: str | None = None
 _calls: deque[float] = deque()
 
 
-# ── the connection token ─────────────────────────────────────────────────
+# ── the connection tokens ────────────────────────────────────────────────
 
 
-def token_store() -> keys.KeyStore:
-    """The Keychain (a second item beside the API key), or memory when the
-    key store is (the browser tests)."""
-    global _token_store
-    if _token_store is None:
+def token_store(agent_type: str) -> keys.KeyStore:
+    """The Keychain (an item per choice, beside the API key), or memory when
+    the key store is (the browser tests)."""
+    client = mcp_clients.MCP_CLIENTS[agent_type]
+    if agent_type not in _token_stores:
         if os.environ.get(keys.STORE_ENV, "").strip().lower() == "memory":
-            _token_store = keys.MemoryStore()
+            _token_stores[agent_type] = keys.MemoryStore()
         elif sys.platform == "darwin":
-            _token_store = keys.MacKeychain(account=TOKEN_ACCOUNT)
+            _token_stores[agent_type] = keys.MacKeychain(account=client.token_account)
         else:
-            _token_store = keys.RefusingStore()
-    return _token_store
+            _token_stores[agent_type] = keys.RefusingStore()
+    return _token_stores[agent_type]
 
 
-def use_token_store(replacement: keys.KeyStore | None) -> None:
-    """Swap the store (tests); ``None`` goes back to the platform default."""
-    global _token_store, _cached_token
+def use_token_stores(make: Callable[[], keys.KeyStore] | None) -> None:
+    """Swap every store for one ``make`` returns (tests); ``None`` goes back
+    to the platform default."""
     with _lock:
-        _token_store = replacement
-        _cached_token = None
+        _token_stores.clear()
+        _cached_tokens.clear()
+        if make is not None:
+            _token_stores.update({agent_type: make() for agent_type in mcp_clients.MCP_CLIENTS})
 
 
-def _read_token() -> str | None:
-    global _cached_token
+def _read_token(agent_type: str) -> str | None:
     with _lock:
-        if _cached_token is None:
-            _cached_token = token_store().get()
-        return _cached_token
+        if agent_type not in _cached_tokens:
+            token = token_store(agent_type).get()
+            if not token:
+                return None
+            _cached_tokens[agent_type] = token
+        return _cached_tokens[agent_type]
 
 
-def get_or_create_token() -> str:
-    """The token, made on first use. Raises ``keys.NoSecureStore`` where
-    there's nowhere safe to keep it."""
-    token = _read_token()
-    return token if token else new_token()
+def get_or_create_token(agent_type: str) -> str:
+    """The choice's token, made on first use. Raises ``keys.NoSecureStore``
+    where there's nowhere safe to keep it."""
+    return _read_token(agent_type) or new_token(agent_type)
 
 
-def new_token() -> str:
+def new_token(agent_type: str) -> str:
     """A fresh token; any client set up with the old one is refused from now on."""
-    global _cached_token
     token = secrets.token_urlsafe(32)
     with _lock:
-        token_store().set(token)
-        _cached_token = token
+        token_store(agent_type).set(token)
+        _cached_tokens[agent_type] = token
     return token
 
 
-def token_matches(presented: str | None) -> bool:
-    """Constant-time comparison; no token stored means nothing matches."""
-    expected = _read_token()
-    if not expected or not presented:
-        return False
-    return hmac.compare_digest(presented.encode("utf-8"), expected.encode("utf-8"))
+def client_for_token(presented: str | None, chosen: str = "") -> mcp_clients.McpClient | None:
+    """Whose token ``presented`` is, or ``None``. Constant-time comparisons;
+    a choice with no token stored matches nothing. ``chosen``, the choice in
+    use, is compared first: its token is cached, so a working client never
+    waits for the Keychain to say another choice has none."""
+    if not presented:
+        return None
+    given = presented.encode("utf-8")
+    for agent_type in sorted(mcp_clients.MCP_CLIENTS, key=lambda t: t != chosen):
+        expected = _read_token(agent_type)
+        if expected and hmac.compare_digest(given, expected.encode("utf-8")):
+            return mcp_clients.MCP_CLIENTS[agent_type]
+    return None
 
 
 # ── last seen ────────────────────────────────────────────────────────────
 
 
-def touch(client: str = "") -> None:
-    global _last_seen, _client_name
+def touch(agent_type: str, client: str = "") -> None:
     with _lock:
-        _last_seen = time.time()
+        _last_seen[agent_type] = time.time()
         if client:
-            _client_name = client[:80]
+            _client_names[agent_type] = client[:80]
 
 
-def status(settings: dict | None = None) -> dict:
-    """Connected or not, the client's name, and (given the settings) how
-    many tool calls it has made in the current ``limits.minutes`` window."""
+def status(agent_type: str, settings: dict | None = None) -> dict:
+    """Whether a client of this choice is connected, its name, and (given the
+    settings) how many tool calls were made in the current
+    ``limits.minutes`` window."""
     with _lock:
-        last = _last_seen
-        client = _client_name
+        last = _last_seen.get(agent_type)
+        client = _client_names.get(agent_type, "")
     ago = None if last is None else max(0, int(time.time() - last))
-    out = {"connected": ago is not None and ago <= CONNECTED_SECONDS, "last_seen": last, "seconds_ago": ago, "client": client}
+    out = {"agent": agent_type, "connected": ago is not None and ago <= CONNECTED_SECONDS, "last_seen": last, "seconds_ago": ago, "client": client}
     if settings is not None:
         out["tool_calls"] = {
             "used": calls_in_window(settings),
@@ -210,12 +224,12 @@ def _holds_file() -> bool:
 
 def wanted(settings: dict | None = None) -> bool:
     """Whether the discovery file should exist (#557): only while the
-    assistant is on with Claude over MCP chosen. Off means absent, so
+    assistant is on with one of these choices made. Off means absent, so
     nothing is written before the user has turned the assistant on."""
     if settings is None:
         from app.services.assistant import settings as assistant_settings
         settings = assistant_settings.get_settings()
-    return bool(settings.get("enabled")) and (settings.get("agent") or {}).get("type") == AGENT_TYPE
+    return bool(settings.get("enabled")) and mcp_clients.get((settings.get("agent") or {}).get("type")) is not None
 
 
 def sync(settings: dict | None = None, port: int | None = None) -> bool:
@@ -233,8 +247,8 @@ def sync(settings: dict | None = None, port: int | None = None) -> bool:
 
 
 def claim_at_start() -> None:
-    """At start, only while the assistant is on with Claude over MCP chosen
-    (#557). Never raises."""
+    """At start, only while the assistant is on with one of these choices
+    made (#557). Never raises."""
     sync(port=startup_port())
 
 
@@ -264,12 +278,12 @@ def page_context() -> dict | None:
 # ── the session and its tool calls ───────────────────────────────────────
 
 
-def session() -> sessions.Session:
-    """The one MCP session, made when first needed and remade if the
-    registry was cleared."""
-    global _session_id
+def session(agent_type: str) -> sessions.Session:
+    """The choice's one MCP session, made when first needed and remade if
+    the registry was cleared. Its own, so one program can't ask about the
+    other's proposals."""
     with _lock:
-        sid = _session_id
+        sid = _session_ids.get(agent_type)
     if sid is not None:
         try:
             return sessions.get_session(sid)
@@ -277,7 +291,7 @@ def session() -> sessions.Session:
             pass
     made = sessions.create_session(pinned=True)
     with _lock:
-        _session_id = made.id
+        _session_ids[agent_type] = made.id
     return made
 
 
@@ -308,7 +322,7 @@ def _over_limit(settings: dict) -> str | None:
 def call_tool(name: str, args: object, settings: dict) -> dict:
     """Run one tool for the MCP client: ``{ok, content}``, the same text the
     built-in agent gets back."""
-    s = session()
+    s = session(settings["agent"]["type"])
     args = args if isinstance(args, dict) else {}
     limited = _over_limit(settings)
     if limited:
@@ -333,7 +347,7 @@ def backend_dir() -> Path:
 
 
 def command() -> tuple[str, list[str], dict]:
-    """How Claude should start the MCP command: ``(command, args, extra env)``.
+    """How the program should start the MCP command: ``(command, args, extra env)``.
 
     1. The Mac app's launcher (``PSYNEUVIEW_MCP_LAUNCHER``), a path that
        survives app updates, when it names an executable file;
@@ -354,40 +368,73 @@ def command() -> tuple[str, list[str], dict]:
     return sys.executable, ["-m", "app.mcp_server"], pythonpath
 
 
-def setup(token: str, port: int) -> dict:
-    """What the user pastes into Claude Code or Claude Desktop. No address:
+def setup(agent_type: str, token: str, port: int) -> dict:
+    """What the user pastes into the program they chose. No address:
     the command finds the running backend through the discovery file, so the
     setup survives PsyNeuView starting on another port. Where the file isn't
     in its usual place (a redirected preferences file), its path is named."""
-    import json
-
     cmd, args, extra = command()
     env = {TOKEN_ENV: token}
     if not mcp_discovery.is_default():
         env[mcp_discovery.DISCOVERY_ENV] = str(mcp_discovery.path())
     env.update(extra)
-    env_flags = " ".join(f"-e {shlex.quote(f'{k}={v}')}" for k, v in env.items())
-    # The name comes first: -e/--env takes several values, so a name after
-    # them is read as one more variable ("Invalid environment variable format").
-    claude_code = f"claude mcp add {SERVER_NAME} --transport stdio --scope user {env_flags} -- {' '.join(shlex.quote(a) for a in [cmd, *args])}"
-    desktop = json.dumps({"mcpServers": {SERVER_NAME: {"command": cmd, "args": args, "env": env}}}, indent=2)
     return {
+        "agent": agent_type,
         "url": f"http://127.0.0.1:{port}",
         "command": cmd,
         "args": args,
         "env_names": list(env),
         "discovery_file": str(mcp_discovery.path()),
-        "claude_code": claude_code,
-        "claude_desktop": desktop,
+        **_SETUP_TEXT[agent_type](cmd, args, env),
     }
 
 
+def _claude_text(cmd: str, args: list[str], env: dict[str, str]) -> dict[str, str]:
+    """The ``claude mcp add`` line and the claude_desktop_config.json snippet."""
+    # The name comes first: -e/--env takes several values, so a name after
+    # them is read as one more variable ("Invalid environment variable format").
+    env_flags = " ".join(f"-e {shlex.quote(f'{k}={v}')}" for k, v in env.items())
+    return {
+        "claude_code": f"claude mcp add {SERVER_NAME} --transport stdio --scope user {env_flags} -- {shlex.join([cmd, *args])}",
+        "claude_desktop": json.dumps({"mcpServers": {SERVER_NAME: {"command": cmd, "args": args, "env": env}}}, indent=2),
+    }
+
+
+def _codex_text(cmd: str, args: list[str], env: dict[str, str]) -> dict[str, str]:
+    """The ``codex mcp add`` line and the ``config.toml`` tables, as OpenAI's
+    Codex documentation gives them (docs/ai-assistant/mcp.md names the pages)."""
+    env_flags = " ".join(f"--env {shlex.quote(f'{k}={v}')}" for k, v in env.items())
+    lines = [
+        f"[mcp_servers.{SERVER_NAME}]",
+        f"command = {_toml(cmd)}",
+        f"args = [{', '.join(_toml(a) for a in args)}]",
+        "",
+        f"[mcp_servers.{SERVER_NAME}.env]",
+        *(f"{k} = {_toml(v)}" for k, v in env.items()),
+    ]
+    return {
+        "codex_cli": f"codex mcp add {SERVER_NAME} {env_flags} -- {shlex.join([cmd, *args])}",
+        "codex_config": "\n".join(lines),
+    }
+
+
+def _toml(text: str) -> str:
+    """``text`` as a TOML basic string, whose escapes are JSON's and one more."""
+    return json.dumps(text, ensure_ascii=False).replace("\x7f", "\\u007F")
+
+
+_SETUP_TEXT: dict[str, Callable[[str, list[str], dict[str, str]], dict[str, str]]] = {
+    mcp_clients.CLAUDE.agent_type: _claude_text,
+    mcp_clients.CHATGPT.agent_type: _codex_text,
+}
+
+
 def reset() -> None:
-    """Tests: forget the context, the session, last seen and the call window."""
-    global _page_context, _session_id, _last_seen, _client_name
+    """Tests: forget the context, the sessions, last seen and the call window."""
+    global _page_context
     with _lock:
         _page_context = None
-        _session_id = None
-        _last_seen = None
-        _client_name = ""
+        _session_ids.clear()
+        _last_seen.clear()
+        _client_names.clear()
         _calls.clear()

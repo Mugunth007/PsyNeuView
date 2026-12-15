@@ -2,7 +2,7 @@
 
 The assistant's page routes (settings and consent, the key, the MCP setup and
 token, proposals, review approvals) used to accept any request that named no
-site. Any program on this machine, Claude Code's own shell among them, could
+site. Any program on this machine, Claude Code's or Codex's own shell among them, could
 then read the MCP token, turn the assistant on, or approve assistant-written
 code. Those routes now need this secret in the ``X-PsyNeuView-Session``
 header, and **no HTTP route ever serves it**. It reaches the page by a channel

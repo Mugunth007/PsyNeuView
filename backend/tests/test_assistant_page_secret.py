@@ -127,7 +127,7 @@ def test_check_rules():
 def test_a_program_cant_read_the_mcp_token(page):
     token = token_of(page)
     for client in (outsider(), outsider(origin="http://127.0.0.1")):
-        for method, path in (("GET", "/api/assistant/mcp/setup"), ("POST", "/api/assistant/mcp/token")):
+        for method, path in (("GET", f"/api/assistant/mcp/setup?client={page.choice}"), ("POST", f"/api/assistant/mcp/token?client={page.choice}")):
             resp = send(client, method, path)
             assert resp.status_code == 403 and token not in resp.text
     assert token_of(page) == token  # and no new token was made
@@ -135,7 +135,7 @@ def test_a_program_cant_read_the_mcp_token(page):
 
 def test_a_program_cant_consent_or_change_settings(page, tmp_path):
     before = assistant_settings.get_settings()
-    body = {"enabled": True, "agent": {"type": "claude_mcp"}, "confirm_raise": True,
+    body = {"enabled": True, "agent": {"type": page.choice}, "confirm_raise": True,
             "folders": [{"path": str(tmp_path), "access": "read_write"}], "visibility": {"files": True}}
     for client in (outsider(), outsider(origin="http://127.0.0.1")):
         assert client.put("/api/assistant/settings", json=body).status_code == 403
@@ -180,11 +180,11 @@ def test_the_review_packets_reproduction_is_refused_at_every_step(page, tmp_path
     ran = models / "ran.txt"
     sh = outsider()
     # TOK=$(curl -s $B/mcp/setup | …["token"])
-    r = sh.get("/api/assistant/mcp/setup")
+    r = sh.get(f"/api/assistant/mcp/setup?client={page.choice}")
     assert r.status_code == 403 and "token" not in r.json()
     # curl -X PUT $B/settings -d '{"enabled":true,"agent":{"type":"claude_mcp"},"confirm_raise":true,…}'
     r = sh.put("/api/assistant/settings", json={
-        "enabled": True, "agent": {"type": "claude_mcp"}, "confirm_raise": True,
+        "enabled": True, "agent": {"type": page.choice}, "confirm_raise": True,
         "folders": [{"path": str(models), "access": "read_write"}], "visibility": {"files": True}})
     assert r.status_code == 403
     assert assistant_settings.get_settings()["enabled"] is False

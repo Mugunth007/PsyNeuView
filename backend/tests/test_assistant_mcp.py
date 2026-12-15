@@ -1,9 +1,12 @@
-"""Claude over MCP (#201): the token checked route group, and the MCP server
-driven in-process with the MCP SDK's own client.
+"""A subscription over MCP (#201 Claude, #745 ChatGPT): the token checked route
+group, and the MCP server driven in-process with the MCP SDK's own client.
+
+Every test that uses ``page`` runs once per choice in ``mcp_clients.py``, so
+the two are held to the same rules.
 
 The connection token is required (401 without it); only this machine, and
 never a web page, reaches the group; it answers only while the assistant is
-on with Claude over MCP chosen; its tools are exactly the built-in agent's,
+on with its own choice made; its tools are exactly the built-in agent's,
 through the same dispatcher; proposals wait for the user; nothing it writes
 runs before review; and no MCP route reads or changes settings, reads the
 key, or accepts a proposal.
@@ -21,33 +24,37 @@ from fastapi.testclient import TestClient
 from app.main import app
 from tests.assistant_page import page_client
 from app.mcp_server import build_server, check_url
-from app.services.assistant import keys, mcp_link
+from app.services.assistant import keys, mcp_clients, mcp_link
 from app.services.assistant import session as sessions
 from app.services.assistant import tools as assistant_tools
 
 LOCAL = ("127.0.0.1", 50000)
 SOURCE = "import psyneulink as pnl\nA = pnl.TransferMechanism(name='A')\n"
 SECRET = "sk-test-secret-never-shown-0123456789"
+CLAUDE, CHATGPT = "claude_mcp", "chatgpt_mcp"
 
 
 def sha(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-@pytest.fixture
-def page(tmp_path, monkeypatch):
-    """The app's own page (same site, as the browser tests' client)."""
+@pytest.fixture(params=list(mcp_clients.MCP_CLIENTS))
+def page(request, tmp_path, monkeypatch):
+    """The app's own page (same site, as the browser tests' client), with
+    ``page.choice``, the choice of agent under test."""
     monkeypatch.setenv("PSYNEUVIEW_ASSISTANT_LOG", str(tmp_path / "assistant-log.jsonl"))
     monkeypatch.delenv("PSYNEUVIEW_DEPLOYMENT_MODE", raising=False)
     keys.use_store(keys.MemoryStore())
-    mcp_link.use_token_store(keys.MemoryStore())
+    mcp_link.use_token_stores(keys.MemoryStore)
     sessions.reset()
     mcp_link.reset()
-    yield page_client(client=LOCAL)
+    client = page_client(client=LOCAL)
+    client.choice = request.param
+    yield client
     sessions.reset()
     mcp_link.reset()
     keys.use_store(None)
-    mcp_link.use_token_store(None)
+    mcp_link.use_token_stores(None)
 
 
 def mcp_client(token: str | None, *, peer=LOCAL, base_url="http://127.0.0.1") -> TestClient:
@@ -55,15 +62,19 @@ def mcp_client(token: str | None, *, peer=LOCAL, base_url="http://127.0.0.1") ->
     return TestClient(app, base_url=base_url, client=peer, headers=headers)
 
 
-def token_of(page: TestClient) -> str:
-    return page.get("/api/assistant/mcp/setup").json()["token"]
+def token_of(page: TestClient, choice: str = "") -> str:
+    return page.get("/api/assistant/mcp/setup", params={"client": choice or page.choice}).json()["token"]
+
+
+def other_than(choice: str) -> str:
+    return CHATGPT if choice == CLAUDE else CLAUDE
 
 
 def turn_on_mcp(page: TestClient, tmp_path, **extra) -> None:
-    body = {"enabled": True, "agent": {"type": "claude_mcp"}, "confirm_raise": True, **extra}
+    body = {"enabled": True, "agent": {"type": page.choice}, "confirm_raise": True, **extra}
     r = page.put("/api/assistant/settings", json=body)
     assert r.status_code == 200, r.text
-    assert r.json()["agent"]["type"] == "claude_mcp"
+    assert r.json()["agent"]["type"] == page.choice
 
 
 def share(page: TestClient, context: dict) -> None:
@@ -102,7 +113,7 @@ def test_no_token_stored_means_nothing_matches(page, tmp_path):
 def test_a_new_token_refuses_the_old_one(page, tmp_path):
     old = token_of(page)
     turn_on_mcp(page, tmp_path)
-    new = page.post("/api/assistant/mcp/token").json()["token"]
+    new = page.post("/api/assistant/mcp/token", params={"client": page.choice}).json()["token"]
     assert new != old
     assert mcp_client(old).get("/api/assistant/mcp-client/tools").status_code == 401
     assert mcp_client(new).get("/api/assistant/mcp-client/tools").status_code == 200
@@ -123,7 +134,7 @@ def test_localhost_only_and_never_a_web_page(page, tmp_path):
         assert r.status_code == 403, origin
 
 
-def test_only_while_on_with_claude_over_mcp_chosen(page, tmp_path):
+def test_only_while_on_with_its_own_choice_made(page, tmp_path):
     token = token_of(page)
     client = mcp_client(token)
     r = client.get("/api/assistant/mcp-client/tools")
@@ -131,17 +142,129 @@ def test_only_while_on_with_claude_over_mcp_chosen(page, tmp_path):
     page.put("/api/assistant/settings", json={"enabled": True, "agent": {"type": "anthropic"}, "confirm_raise": True})
     r = client.get("/api/assistant/mcp-client/tools")
     assert r.status_code == 403 and r.json()["detail"]["reason"] == "not_chosen"
-    page.put("/api/assistant/settings", json={"agent": {"type": "claude_mcp"}, "confirm_raise": True})
+    page.put("/api/assistant/settings", json={"agent": {"type": page.choice}, "confirm_raise": True})
     assert client.get("/api/assistant/mcp-client/tools").status_code == 200
     page.put("/api/assistant/settings", json={"enabled": False})
     assert client.post("/api/assistant/mcp-client/tools/read_docs", json={"arguments": {"query": "x"}}).status_code == 403
 
 
-def test_choosing_claude_over_mcp_while_on_asks_first(page, tmp_path):
+def test_choosing_it_while_on_asks_first_and_names_the_company(page, tmp_path):
     page.put("/api/assistant/settings", json={"enabled": True, "agent": {"type": "openai_compatible", "base_url": "http://localhost:11434/v1"}, "confirm_raise": True})
-    r = page.put("/api/assistant/settings", json={"agent": {"type": "claude_mcp"}})
+    r = page.put("/api/assistant/settings", json={"agent": {"type": page.choice}})
     assert r.json().get("needs_confirmation") is True
-    assert "Claude Desktop or Claude Code" in " ".join(r.json()["raised"])
+    raised = " ".join(r.json()["raised"])
+    if page.choice == CLAUDE:
+        assert "Anthropic, through Claude Desktop or Claude Code" in raised and "OpenAI" not in raised
+    else:
+        assert "OpenAI, through Codex" in raised and "Anthropic" not in raised and "Claude" not in raised
+    assert page.get("/api/assistant/settings").json()["agent"]["type"] == "openai_compatible"
+
+
+# ── one company's consent isn't the other's (#745) ───────────────────────
+
+
+def test_each_choice_has_its_own_token_and_it_opens_only_that_choice(page, tmp_path):
+    """A program set up for one subscription earlier gets nothing, not even
+    the tool list, while the user has agreed only to the other company."""
+    other = other_than(page.choice)
+    mine, theirs = token_of(page), token_of(page, other)
+    assert mine != theirs
+    turn_on_mcp(page, tmp_path)
+    share(page, {"file_path": "/m/model.py", "source": SOURCE})
+    stranger = mcp_client(theirs)
+    for method, path in [("get", "/api/assistant/mcp-client/tools"), ("post", "/api/assistant/mcp-client/hello"),
+                         ("post", "/api/assistant/mcp-client/tools/read_open_model")]:
+        r = getattr(stranger, method)(path)
+        assert r.status_code == 403 and r.json()["detail"]["reason"] == "not_chosen", (path, r.text)
+        assert mcp_clients.MCP_CLIENTS[other].choice in r.json()["detail"]["message"]
+        assert "TransferMechanism" not in r.text
+    # Knocking doesn't make the chosen one look connected.
+    status = page.get("/api/assistant/mcp/status").json()
+    assert status["agent"] == page.choice and status["connected"] is False and status["tool_calls"]["used"] == 0
+    assert call(mcp_client(mine), "read_open_model").json()["ok"] is True
+
+
+def test_moving_to_the_other_subscription_asks_and_cuts_off_the_first(page, tmp_path):
+    other = other_than(page.choice)
+    mine, theirs = token_of(page), token_of(page, other)
+    turn_on_mcp(page, tmp_path)
+    share(page, {"file_path": "/m/model.py", "source": SOURCE})
+    first = mcp_client(mine)
+    proposal_id = _propose(first)
+    r = page.put("/api/assistant/settings", json={"agent": {"type": other}})
+    assert r.json().get("needs_confirmation") is True
+    raised = " ".join(r.json()["raised"])
+    assert "OpenAI" in raised and "Anthropic" in raised  # to whom, instead of whom
+    assert call(first, "read_open_model").json()["ok"] is True  # not agreed: nothing moved
+    assert page.put("/api/assistant/settings", json={"agent": {"type": other}, "confirm_raise": True}).json()["agent"]["type"] == other
+    assert first.post("/api/assistant/mcp-client/tools/read_open_model", json={"arguments": {}}).status_code == 403
+    # The second can't ask about the first's proposals.
+    r = call(mcp_client(theirs), "check_proposal", {"id": proposal_id}).json()
+    assert r["ok"] is False and r["content"].startswith("Refused")
+
+
+def test_a_new_token_for_one_choice_leaves_the_others_alone(page, tmp_path):
+    other = other_than(page.choice)
+    theirs = token_of(page, other)
+    page.post("/api/assistant/mcp/token", params={"client": page.choice})
+    assert token_of(page, other) == theirs
+
+
+def test_the_tool_call_limit_isnt_reset_by_moving(page, tmp_path):
+    other = other_than(page.choice)
+    mine, theirs = token_of(page), token_of(page, other)
+    turn_on_mcp(page, tmp_path, limits={"tool_calls": 1, "minutes": 10, "max_tokens": 1000})
+    assert call(mcp_client(mine), "read_docs", {"query": "assistant"}).json()["ok"] is True
+    page.put("/api/assistant/settings", json={"agent": {"type": other}, "confirm_raise": True})
+    r = call(mcp_client(theirs), "read_docs", {"query": "assistant"}).json()
+    assert r["ok"] is False and "limit" in r["content"]
+
+
+def test_an_unknown_client_has_no_setup_and_no_token(page):
+    for bad in ("", "anthropic", "none", "someone_else"):
+        assert page.get("/api/assistant/mcp/setup", params={"client": bad}).status_code == 400, bad
+        assert page.post("/api/assistant/mcp/token", params={"client": bad}).status_code == 400, bad
+
+
+def test_claude_keeps_the_names_it_had():
+    """Settings and setups made before #745 still work: the stored value, the
+    Keychain item and the setup route with no ``client``."""
+    assert mcp_clients.CLAUDE.agent_type == "claude_mcp"
+    assert mcp_clients.CLAUDE.token_account == "mcp-connection-token"
+    assert len({c.token_account for c in mcp_clients.MCP_CLIENTS.values()}) == len(mcp_clients.MCP_CLIENTS)
+
+
+def test_the_setup_route_without_a_client_is_claudes(page):
+    assert page.get("/api/assistant/mcp/setup").json()["token"] == token_of(page, CLAUDE)
+
+
+def test_a_working_client_never_waits_for_the_keychain(page, tmp_path):
+    """The chosen token is compared first, from memory: the other choice's
+    store (a subprocess on a Mac) isn't asked on every call."""
+    mine = token_of(page)
+    turn_on_mcp(page, tmp_path)
+
+    class Counting(keys.MemoryStore):
+        reads = 0
+
+        def get(self):
+            Counting.reads += 1
+            return super().get()
+
+    mcp_link._token_stores[other_than(page.choice)] = Counting()
+    for _ in range(3):
+        assert mcp_client(mine).post("/api/assistant/mcp-client/hello").status_code == 200
+    assert Counting.reads == 0
+
+
+@pytest.mark.parametrize("mode", ["container", "hosted"])
+def test_absent_in_container_and_hosted(page, tmp_path, monkeypatch, mode):
+    token = token_of(page)
+    turn_on_mcp(page, tmp_path)
+    monkeypatch.setenv("PSYNEUVIEW_DEPLOYMENT_MODE", mode)
+    # As if never registered (#200).
+    assert mcp_client(token).get("/api/assistant/mcp-client/tools").status_code == 404
+    assert page.get("/api/assistant/mcp/setup", params={"client": page.choice}).status_code == 404
 
 
 def test_status_shows_last_seen(page, tmp_path):
@@ -328,24 +451,44 @@ def test_mcp_server_reports_a_bad_token(page, tmp_path):
 
 def test_claude_code_setup_line_puts_the_name_before_the_env_flags():
     """-e takes several values: a name after it is read as a variable (#201)."""
-    from app.services.assistant import mcp_link
-    line = mcp_link.setup("tok", 8353)["claude_code"]
+    line = mcp_link.setup(CLAUDE, "tok", 8353)["claude_code"]
     assert line.startswith("claude mcp add psyneuview ")
     assert line.index(" -- ") > line.rindex("-e ")
     assert " --env " not in line
 
 
+def test_codex_setup_is_what_openais_documentation_gives(monkeypatch):
+    """``codex mcp add <name> --env K=V … -- <command>``, and the same server
+    as ``config.toml`` tables; odd characters survive both (#745)."""
+    import shlex
+    import tomllib
 
-def test_a_refused_tool_list_reaches_claude_with_its_reason():
-    """Claude sees why, not "Internal server error" (#201): e.g. the wrong agent chosen."""
+    odd = '/Users/me/My "models" \\ café/psyneuview-mcp'
+    monkeypatch.setattr(mcp_link, "command", lambda: (odd, ["-m", "app.mcp_server"], {"PYTHONPATH": "/a b/backend"}))
+    out = mcp_link.setup(CHATGPT, "tok", 8353)
+    words = shlex.split(out["codex_cli"])
+    assert words[:4] == ["codex", "mcp", "add", "psyneuview"]
+    split = words.index("--")
+    flags, command = words[4:split], words[split + 1:]
+    assert set(flags[::2]) == {"--env"} and "PSYNEUVIEW_MCP_TOKEN=tok" in flags and "PYTHONPATH=/a b/backend" in flags
+    assert command == [odd, "-m", "app.mcp_server"]
+    server = tomllib.loads(out["codex_config"])["mcp_servers"]["psyneuview"]
+    assert server["command"] == odd and server["args"] == ["-m", "app.mcp_server"]
+    assert server["env"]["PSYNEUVIEW_MCP_TOKEN"] == "tok" and server["env"]["PYTHONPATH"] == "/a b/backend"
+    assert set(server) == {"command", "args", "env"}  # no approval or allow-list setting slipped in
+    assert "claude" not in json.dumps(out).lower()
+
+
+def test_a_refused_tool_list_reaches_the_program_with_its_reason():
+    """The program sees why, not "Internal server error" (#201): e.g. the wrong agent chosen."""
     from mcp import Client, MCPError
 
     async def refused(method: str, path: str, body):
-        return 403, {"detail": {"reason": "not_chosen", "message": "Which agent isn't set to Claude over MCP"}}
+        return 403, {"detail": {"reason": "not_chosen", "message": "Which agent isn't set to this"}}
 
     async def scenario():
         async with Client(build_server(refused)) as client:
-            with pytest.raises(MCPError, match="Which agent isn't set to Claude over MCP"):
+            with pytest.raises(MCPError, match="Which agent isn't set to this"):
                 await client.list_tools()
 
     anyio.run(scenario)
@@ -439,7 +582,7 @@ def test_running_with_the_assistant_off_is_told_apart_from_not_running(discovery
         discovered_url()
     message = str(e.value)
     assert "PsyNeuView is running" in message and "isn't running" not in message
-    assert "Settings ▸ AI assistant" in message and "Claude over MCP" in message and "Use an AI assistant" in message
+    assert "Settings ▸ AI assistant" in message and all(c.choice in message for c in mcp_clients.MCP_CLIENTS.values()) and "Use an AI assistant" in message
     # A stale file from a backend that stopped, while another runs with its assistant off: the same.
     mcp_discovery.write(8393, pid=_dead_pid(), force=True)
     with pytest.raises(BackendError, match="PsyNeuView is running"):
@@ -485,11 +628,11 @@ def test_one_live_holder_and_a_stale_one_is_replaced(discovery):
 
 
 def test_no_file_before_the_assistant_is_on_and_none_after_it_is_off(page, tmp_path, monkeypatch, discovery):
-    """#557: with Claude over MCP chosen and the assistant off, neither the
+    """#557: with it chosen and the assistant off, neither the
     start nor showing the setup writes the file. Turning it on writes it;
     turning it off, or choosing another agent, removes it at once."""
-    r = page.put("/api/assistant/settings", json={"enabled": False, "agent": {"type": "claude_mcp"}})
-    assert r.status_code == 200 and r.json()["agent"]["type"] == "claude_mcp" and not r.json()["enabled"]
+    r = page.put("/api/assistant/settings", json={"enabled": False, "agent": {"type": page.choice}})
+    assert r.status_code == 200 and r.json()["agent"]["type"] == page.choice and not r.json()["enabled"]
     assert not discovery.exists()
     monkeypatch.setattr("sys.argv", ["uvicorn", "app.main:app", "--port", "8393"])
     with TestClient(app, base_url="http://127.0.0.1", client=LOCAL):
@@ -498,7 +641,7 @@ def test_no_file_before_the_assistant_is_on_and_none_after_it_is_off(page, tmp_p
         assert not discovery.exists()
     turn_on_mcp(page, tmp_path)
     assert discovery.exists()
-    assert page.put("/api/assistant/settings", json={"enabled": False, "agent": {"type": "claude_mcp"}}).status_code == 200
+    assert page.put("/api/assistant/settings", json={"enabled": False, "agent": {"type": page.choice}}).status_code == 200
     assert not discovery.exists()
     turn_on_mcp(page, tmp_path)
     assert discovery.exists()
@@ -508,7 +651,7 @@ def test_no_file_before_the_assistant_is_on_and_none_after_it_is_off(page, tmp_p
 
 
 def test_the_backend_claims_the_file_at_start_and_releases_it(page, tmp_path, monkeypatch, discovery):
-    """With the assistant on and Claude over MCP chosen, starting the app writes the file and stopping it removes it."""
+    """With the assistant on and one of these chosen, starting the app writes the file and stopping it removes it."""
     turn_on_mcp(page, tmp_path)
     monkeypatch.setattr("sys.argv", ["uvicorn", "app.main:app", "--port", "8393"])
     with TestClient(app, base_url="http://127.0.0.1", client=LOCAL):
@@ -533,19 +676,30 @@ def test_startup_port_reads_uvicorns_arguments():
     assert mcp_link.startup_port(["uvicorn"], {}) == 8000
 
 
+def test_codex_setup_names_no_address_either(monkeypatch, tmp_path):
+    from app.services.assistant import mcp_discovery
+
+    monkeypatch.delenv(mcp_discovery.DISCOVERY_ENV, raising=False)
+    monkeypatch.setenv(mcp_discovery.CONFIG_ENV, str(tmp_path / "trial" / "config.json"))
+    out = mcp_link.setup(CHATGPT, "tok", 8393)
+    for text in (out["codex_cli"], out["codex_config"]):
+        assert "8393" not in text and "PSYNEUVIEW_URL" not in text
+        assert str(tmp_path / "trial" / "mcp-backend.json") in text  # a trial backend: where to look
+
+
 def test_setup_names_no_address(monkeypatch, tmp_path):
     from app.services.assistant import mcp_discovery
 
     monkeypatch.delenv(mcp_discovery.DISCOVERY_ENV, raising=False)
     monkeypatch.delenv(mcp_discovery.CONFIG_ENV, raising=False)
     monkeypatch.setenv("HOME", str(tmp_path))
-    out = mcp_link.setup("tok", 8393)
+    out = mcp_link.setup(CLAUDE, "tok", 8393)
     assert "PSYNEUVIEW_URL" not in out["claude_code"] and "PSYNEUVIEW_URL" not in out["claude_desktop"]
     assert "8393" not in out["claude_code"] and "8393" not in out["claude_desktop"]
     assert out["env_names"][0] == "PSYNEUVIEW_MCP_TOKEN" and mcp_discovery.DISCOVERY_ENV not in out["env_names"]
     # A redirected preferences file (a test or trial backend): the setup names where to look.
     monkeypatch.setenv(mcp_discovery.CONFIG_ENV, str(tmp_path / "trial" / "config.json"))
-    out = mcp_link.setup("tok", 8393)
+    out = mcp_link.setup(CLAUDE, "tok", 8393)
     assert json.loads(out["claude_desktop"])["mcpServers"]["psyneuview"]["env"][mcp_discovery.DISCOVERY_ENV] == str(tmp_path / "trial" / "mcp-backend.json")
 
 
@@ -604,7 +758,7 @@ def test_check_proposal_follows_the_users_decision_and_changes_nothing(page, tmp
     share(page, {"file_path": "/m/model.py", "source": SOURCE})
     client = mcp_client(token)
     first, second = _propose(client), _propose(client)
-    s = mcp_link.session()
+    s = mcp_link.session(page.choice)
     before = {pid: dict(s.proposal(pid)) for pid in (first, second)}
     for _ in range(3):
         assert _state(client, first) == {"id": first, "state": "pending"}
@@ -717,5 +871,5 @@ def test_setup_prefers_the_mac_apps_launcher(monkeypatch, tmp_path):
     launcher.chmod(0o755)
     cmd, args, extra = mcp_link.command()
     assert (cmd, args, extra) == (str(launcher), [], {})
-    out = mcp_link.setup("tok", 8393)
+    out = mcp_link.setup(CLAUDE, "tok", 8393)
     assert out["claude_code"].endswith(f"-- {launcher}") and "PYTHONPATH" not in out["claude_code"]

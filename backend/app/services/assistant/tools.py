@@ -187,7 +187,7 @@ def read_docs(ctx: ToolContext, args: dict) -> dict:
 def _need_proposals_allowed(ctx: ToolContext) -> None:
     """"Answer only" means no proposals of any kind: no edits, no file
     writes, no files to open. Checked here, at the tool layer, so neither the
-    built-in agent nor Claude over MCP can make one, whatever the page shows."""
+    built-in agent nor a subscription's program over MCP can make one, whatever the page shows."""
     if ctx.settings["autonomy"] == "answer":
         raise ToolRefused("autonomy is 'answer only'; the assistant may answer but not propose edits, file writes or files to open")
 

@@ -1,6 +1,7 @@
-"""PsyNeuView's MCP server (#201), for Claude Desktop and Claude Code.
+"""PsyNeuView's MCP server, for Claude Desktop and Claude Code (#201) and for
+Codex, signed in with a ChatGPT plan (#745).
 
-Run by the Claude program over stdio::
+Run by that program over stdio::
 
     PSYNEUVIEW_MCP_TOKEN=... psyneuview-mcp          # or: python -m app.mcp_server
 
@@ -136,7 +137,8 @@ def _refusal(status: int, body: Any) -> str:
 
 
 def _client_name(ctx: Any) -> str:
-    """The connected program's own name ("claude-code", "claude-ai"), for the status line."""
+    """The connected program's own name ("claude-code", "claude-ai"), for the status line only:
+    it decides nothing, since a program can call itself anything."""
     try:
         info = ctx.session.client_params.client_info
         return f"{info.name} {info.version}".strip() if info else ""
@@ -150,7 +152,7 @@ def build_server(transport: Transport, on_client: Callable[[str], None] = lambda
 
     async def list_tools(ctx: Any, params: types.PaginatedRequestParams | None) -> types.ListToolsResult:
         on_client(_client_name(ctx))
-        # An MCPError's message reaches Claude as-is; any other exception
+        # An MCPError's message reaches the program as-is; any other exception
         # shows only as "Internal server error", hiding the reason.
         try:
             status, body = await transport("GET", "/api/assistant/mcp-client/tools", None)
@@ -191,7 +193,7 @@ def _text(text: str, *, error: bool) -> types.CallToolResult:
 async def heartbeat(transport: Transport) -> None:
     """Say hello now and every ``HEARTBEAT_SECONDS``, so Settings can show
     that a client is connected. A refusal is reported once, on stderr
-    (Claude shows it in the server's log), and the loop carries on."""
+    (the program may show it in the server's log), and the loop carries on."""
     last = None
     while True:
         try:

@@ -26,6 +26,8 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol
 from urllib.parse import urlparse
 
+from app.services.assistant import mcp_clients
+
 logger = logging.getLogger(__name__)
 
 #: The default Claude model when the user hasn't chosen one.
@@ -48,6 +50,12 @@ def check_base_url(url: str) -> None:
     if parsed.scheme == "http" and (parsed.hostname or "") in _LOOPBACK:
         return
     raise SettingsError("base_url must be https, or http to this machine only (localhost)")
+
+
+def openai_url(base_url: str, path: str) -> str:
+    """``path`` under an OpenAI-style server's ``/v1``. The address may be
+    given with ``/v1``, as OpenAI and Ollama write theirs, or without (#745)."""
+    return f"{base_url.rstrip('/').removesuffix('/v1')}/v1/{path}"
 
 
 @dataclass
@@ -120,7 +128,7 @@ class AgentError(Exception):
 REASON_NO_KEY = "no_key"
 #: No agent is chosen, or the chosen one is missing its server address.
 REASON_NOT_SET_UP = "not_set_up"
-#: Claude over MCP is chosen: the conversation happens in Claude, not here.
+#: A subscription over MCP is chosen: the conversation happens in its program, not here.
 REASON_MCP = "mcp"
 #: The service refused the key (401, 403).
 REASON_KEY_REFUSED = "key_refused"
@@ -128,7 +136,7 @@ REASON_KEY_REFUSED = "key_refused"
 REASON_RATE_LIMITED = "rate_limited"
 #: The service is down, overloaded, unreachable or too slow (5xx, network, timeout).
 REASON_UNAVAILABLE = "unavailable"
-#: The Anthropic account has run out of credit (a 400 that says so).
+#: The account has run out of credit (Anthropic: a 400 that says so; OpenAI: a 429 that does).
 REASON_OUT_OF_CREDIT = "out_of_credit"
 #: The service doesn't know the model chosen.
 REASON_MODEL_NOT_FOUND = "model_not_found"
@@ -138,11 +146,19 @@ REASON_OTHER = "other"
 #: The reasons the fix for is in Settings ▸ AI assistant; the page offers a button there.
 SETTINGS_REASONS = frozenset({REASON_NO_KEY, REASON_NOT_SET_UP, REASON_KEY_REFUSED, REASON_MODEL_NOT_FOUND, REASON_OUT_OF_CREDIT})
 
-NO_KEY_MESSAGE = "No API key is set for the assistant. Add one in Settings ▸ AI assistant, or connect Claude instead."
+NO_KEY_MESSAGE = "No API key is set for the assistant. Add one in Settings ▸ AI assistant, or connect your Claude or ChatGPT subscription instead."
 
 OUT_OF_CREDIT_MESSAGE = (
     "Your Anthropic account is out of credit. Add credit in the Anthropic console, "
     "or connect Claude through your subscription instead."
+)
+
+
+#: OpenAI's name for it, sent with a 429: waiting doesn't help, so it isn't "rate limited".
+OPENAI_OUT_OF_CREDIT = "insufficient_quota"
+OPENAI_OUT_OF_CREDIT_MESSAGE = (
+    "The account this API key belongs to has no credit left, or reached its spending limit. Add credit with the "
+    "service that issued the key. An API key is billed by use, separately from a ChatGPT plan."
 )
 
 
@@ -185,6 +201,8 @@ def plain_error(e: AgentError, *, host: str, model: str, has_key: bool) -> Agent
         if e.timed_out:
             return made(f"The service at {host} didn't answer in time. Try again in a little while; if it keeps happening, check the network.", REASON_UNAVAILABLE)
         return made(f"Couldn't reach the service at {host}. Check the network, and the server address in Settings ▸ AI assistant.", REASON_UNAVAILABLE)
+    if e.error_type == OPENAI_OUT_OF_CREDIT:
+        return made(OPENAI_OUT_OF_CREDIT_MESSAGE, REASON_OUT_OF_CREDIT)
     if _is_out_of_credit(e):
         return made(OUT_OF_CREDIT_MESSAGE, REASON_OUT_OF_CREDIT)
     if status in (401, 403):
@@ -260,9 +278,10 @@ def make_agent(agent_settings: dict, *, key: str | None) -> Agent:
             key=key,
             base_url=agent_settings["base_url"],
         )
-    if kind == "claude_mcp":
-        raise AgentError("With Claude over MCP, talk to the assistant in Claude Desktop or Claude Code; proposals appear here.", reason=REASON_MCP)
-    raise AgentError("No agent is chosen for the assistant. Choose one in Settings ▸ AI assistant, or connect Claude.", reason=REASON_NOT_SET_UP)
+    client = mcp_clients.get(kind)
+    if client:
+        raise AgentError(f"With your {client.subscription}, talk to the assistant in {client.programs}; proposals appear here.", reason=REASON_MCP)
+    raise AgentError("No agent is chosen for the assistant. Choose one in Settings ▸ AI assistant, or connect your Claude or ChatGPT subscription.", reason=REASON_NOT_SET_UP)
 
 
 # ── shared HTTP ──────────────────────────────────────────────────────────
@@ -358,10 +377,8 @@ class ConnectionResult:
 
 def test_connection(agent_settings: dict, *, key: str | None, timeout: float = TEST_TIMEOUT_SECONDS) -> ConnectionResult:
     """Send one minimal request to the agent the settings name and say, in
-    plain English, whether it worked. No tools, one output token, the text
-    "ping". The message never contains the key."""
-    import time
-
+    plain English, whether it worked. No tools, the shortest answer the
+    service will give, the text "ping". The message never contains the key."""
     kind = agent_settings.get("type", "none")
     if kind == "anthropic":
         model = agent_settings.get("model") or DEFAULT_ANTHROPIC_MODEL
@@ -371,37 +388,58 @@ def test_connection(agent_settings: dict, *, key: str | None, timeout: float = T
             return ConnectionResult(False, kind, model, None, "No API key is saved. Paste the key and press Save key first.")
         url = f"{base}/v1/messages"
         headers = {"x-api-key": key, "anthropic-version": ANTHROPIC_VERSION}
-        body = {"model": model, "max_tokens": 1, "messages": [{"role": "user", "content": "ping"}]}
+        limits: tuple[dict, ...] = ({"max_tokens": 1},)
     elif kind == "openai_compatible":
         model = agent_settings.get("model") or ""
         base = (agent_settings.get("base_url") or "").rstrip("/")
         if not base:
             return ConnectionResult(False, kind, model, None, "No server address is set for the OpenAI-compatible agent.")
         name = f"the server at {base}"
-        url = f"{base}/v1/chat/completions"
+        url = openai_url(base, "chat/completions")
         headers = {"Authorization": f"Bearer {key}"} if key else {}
-        body = {"model": model, "max_tokens": 1, "messages": [{"role": "user", "content": "ping"}]}
-    elif kind == "claude_mcp":
-        # Nothing to send from here: Claude connects to us (#201).
+        limits = OPENAI_PING_LIMITS
+    elif client := mcp_clients.get(kind):
+        # Nothing to send from here: the program connects to us (#201, #745).
         from app.services.assistant import mcp_link
 
-        seen = mcp_link.status()
+        seen = mcp_link.status(kind)
         if seen["connected"]:
-            return ConnectionResult(True, kind, "", None, f"Claude is connected (last heard from {seen['seconds_ago']} s ago)")
-        return ConnectionResult(False, kind, "", None, "No Claude client is connected yet. Add PsyNeuView in Claude Code or Claude Desktop with the setup below.")
+            return ConnectionResult(True, kind, "", None, f"{client.name} is connected (last heard from {seen['seconds_ago']} s ago)")
+        return ConnectionResult(False, kind, "", None, f"{client.name} isn't connected yet. Add PsyNeuView in {client.programs} with the setup below.")
     else:
         return ConnectionResult(False, "none", "", None, "No agent is chosen. Choose one under Which agent first.")
 
     host = urlparse(url).hostname or base
     model_words = model or "(the server's default)"
-    started = time.monotonic()
-    try:
-        _post_json(url, headers, body, timeout=timeout)
-    except AgentError as e:
-        ms = int((time.monotonic() - started) * 1000)
-        return ConnectionResult(False, kind, model, ms, _connection_message(e, host=host, model=model, has_key=bool(key)))
+    left = timeout  # one wait in all, however many attempts it takes
+    for attempt, limit in enumerate(limits, start=1):
+        body = {"model": model, **limit, "messages": [{"role": "user", "content": "ping"}]}
+        started = time.monotonic()
+        try:
+            _post_json(url, headers, body, timeout=left)
+        except AgentError as e:
+            if attempt < len(limits) and _refuses_the_limit(e):
+                left = max(1.0, left - (time.monotonic() - started))
+                continue
+            ms = int((time.monotonic() - started) * 1000)
+            return ConnectionResult(False, kind, model, ms, _connection_message(e, host=host, model=model, has_key=bool(key)))
+        break
     ms = int((time.monotonic() - started) * 1000)
     return ConnectionResult(True, kind, model, ms, f"Connected to {name}, model {model_words}, in {ms} ms")
+
+
+#: How Test connection asks an OpenAI-style service for a short answer, in
+#: the order tried (#745). Local servers and older models take ``max_tokens``;
+#: OpenAI's newer models refuse it and want ``max_completion_tokens``, which
+#: their reasoning counts against, so it gets a little room; the last names no
+#: limit, as a real conversation doesn't. The next is tried only when the
+#: refusal is about the limit, never for a refused key or an unknown model.
+OPENAI_PING_LIMITS: tuple[dict, ...] = ({"max_tokens": 1}, {"max_completion_tokens": 16}, {})
+
+
+def _refuses_the_limit(e: AgentError) -> bool:
+    words = (e.detail or "").lower()
+    return e.status in (400, 422) and ("max_tokens" in words or "max_completion_tokens" in words)
 
 
 def _connection_message(e: AgentError, *, host: str, model: str, has_key: bool = True) -> str:
@@ -446,10 +484,10 @@ def list_models(agent_settings: dict, *, key: str | None, timeout: float = TEST_
         base = (agent_settings.get("base_url") or "").rstrip("/")
         if not base:
             return ModelList(False, kind, [], "", "No server address is set, so the list can't be fetched.")
-        url = f"{base}/v1/models"
+        url = openai_url(base, "models")
         headers = {"Authorization": f"Bearer {key}"} if key else {}
-    elif kind == "claude_mcp":
-        return ModelList(False, kind, [], "", "The model is chosen in Claude Desktop or Claude Code.")
+    elif client := mcp_clients.get(kind):
+        return ModelList(False, kind, [], "", f"The model is chosen in {client.programs}.")
     else:
         return ModelList(False, "none", [], "", "No agent is chosen.")
 
@@ -578,7 +616,7 @@ class OpenAICompatibleAgent:
         }
         headers = {"Authorization": f"Bearer {self._key}"} if self._key else {}
         try:
-            payload = _post_json(f"{self._base_url}/v1/chat/completions", headers, body)
+            payload = _post_json(openai_url(self._base_url, "chat/completions"), headers, body)
         except AgentError as e:
             raise plain_error(e, host=urlparse(self._base_url).hostname or self._base_url, model=self.model, has_key=bool(self._key)) from None
         try:

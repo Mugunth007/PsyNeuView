@@ -83,14 +83,15 @@ def test_off_no_assistant_route_is_registered():
 
 
 @off_only
-def test_off_the_start_writes_no_mcp_link(tmp_path, monkeypatch):
+@pytest.mark.parametrize("choice", ["claude_mcp", "chatgpt_mcp"])
+def test_off_the_start_writes_no_mcp_link(tmp_path, monkeypatch, choice):
     from app.services.assistant import mcp_discovery
 
     link = tmp_path / "mcp-backend.json"
     monkeypatch.setenv(mcp_discovery.DISCOVERY_ENV, str(link))
-    # A file that says Claude over MCP is chosen and the assistant on.
+    # A file that says a subscription over MCP is chosen and the assistant on.
     from app.services.app_config import app_config_path
-    app_config_path().write_text(json.dumps({"assistant": {"enabled": True, "agent": {"type": "claude_mcp"}}}))
+    app_config_path().write_text(json.dumps({"assistant": {"enabled": True, "agent": {"type": choice}}}))
     from app.main import app
     with TestClient(app, base_url="http://127.0.0.1"):
         assert not link.exists()

@@ -1,8 +1,8 @@
 """How the MCP command finds the running backend (#201).
 
 The Mac app may start the backend on a different port each time, so the
-setup pasted into Claude names no address. Instead the backend writes a small
-**discovery file** while its assistant is on with Claude over MCP chosen
+setup the user pastes names no address. Instead the backend writes a small
+**discovery file** while its assistant is on with a subscription over MCP chosen
 (written when it is turned on or at a start that finds it on, removed when it
 is turned off; off means absent, #557), and the MCP command
 (``app/mcp_server.py``) reads it on every request:
@@ -32,7 +32,7 @@ checkouts, the Mac app). The first live one keeps the file; a later one
 takes it over only when the holder has stopped. A backend removes the file
 when it stops, but only while the file still names it.
 
-Standard library only, so the MCP command starts fast.
+Standard library only (``mcp_clients.py`` too), so the MCP command starts fast.
 """
 
 from __future__ import annotations
@@ -42,6 +42,8 @@ import os
 import stat
 import time
 from pathlib import Path
+
+from app.services.assistant.mcp_clients import MCP_CLIENTS
 
 DISCOVERY_ENV = "PSYNEUVIEW_MCP_DISCOVERY_FILE"
 CONFIG_ENV = "PSYNEUVIEW_CONFIG_FILE"  # app_config.CONFIG_ENV, without importing it
@@ -149,9 +151,10 @@ SERVER_MARK = "app.main:app"
 
 NOT_RUNNING = "PsyNeuView isn't running. Start PsyNeuView and try again."
 ASSISTANT_OFF = (
-    "PsyNeuView is running, but its AI assistant isn't on with Claude over MCP chosen, so Claude can't "
-    "connect. In PsyNeuView, open Settings ▸ AI assistant, choose \"Claude (your subscription, via Claude "
-    "Desktop or Claude Code)\" under Which agent, and turn on Use an AI assistant. If there's no AI "
+    "PsyNeuView is running, but its AI assistant isn't on with a subscription chosen, so this program can't "
+    "connect. In PsyNeuView, open Settings ▸ AI assistant, choose "
+    + " or ".join(f'"{c.choice}"' for c in MCP_CLIENTS.values())
+    + " under Which agent, whichever this program is, and turn on Use an AI assistant. If there's no AI "
     "assistant section, turn it on first in Settings ▸ Developer and restart PsyNeuView."
 )
 
