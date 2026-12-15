@@ -8,6 +8,7 @@ import { useEffect, useRef } from "react";
 
 import { useResolvedShortcuts } from "@/shortcuts/useAppShortcuts";
 import { formatBinding } from "@/shortcuts/binding";
+import { hasSettingsBridge } from "@/utils/macAppSettings";
 import { onOpenDialogsChanged } from "@/components/common/dialog/dialogFocus";
 import { record } from "@/utils/activityLog";
 import { MAC_MENU_COMMANDS, onMacMenuCommand, type MacMenuCommand } from "@/utils/macMenuCommands";
@@ -92,9 +93,28 @@ export function useMacUndoCommands(undo: { canUndo: boolean; canRedo: boolean; u
   }, []);
 }
 
+/**
+ * The web view has one list of typing to undo for the whole page. A text
+ * field with nothing left of its own would go on to the code editor's, and
+ * could bring back another model's code there, so an undo that reaches the
+ * code while the focus is elsewhere is stopped.
+ */
+function keepUndoOutOfTheCode(e: InputEvent): void {
+  if (e.inputType !== "historyUndo" && e.inputType !== "historyRedo") return;
+  const editor = (e.target as Element | null)?.closest?.(".cm-editor");
+  if (!editor || editor.contains(document.activeElement)) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+}
+
 /** The parts every menu shares: where the focus is, and whether a dialog is in the way. */
 export function useMacMenuSurroundings(unsaved: string | null): void {
   useEffect(() => setMacMenuPart({ unsaved }), [unsaved]);
+  useEffect(() => {
+    if (!hasSettingsBridge()) return;
+    window.addEventListener("beforeinput", keepUndoOutOfTheCode, true);
+    return () => window.removeEventListener("beforeinput", keepUndoOutOfTheCode, true);
+  }, []);
   useEffect(() => {
     const look = () => setMacMenuPart({ textField: hasItsOwnUndo(document.activeElement) });
     // focusout comes before the new element has the focus; look once it has.

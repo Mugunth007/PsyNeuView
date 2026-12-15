@@ -241,6 +241,13 @@ test.describe("the Mac app's native menus (PsyNeuView-MacApp#110)", { tag: "@ci"
     expect(await send(page, "redo")).toBe(false);
     expect(await code(page)).toContain("# typed to undo");
     await expect(search).toHaveValue("transfer");
+    // The field's undo, gone past its own typing, reaches the code's in the
+    // web view: stopped, so the code never changes behind the field's back.
+    const reached = await editor(page).evaluate((el) =>
+      el.dispatchEvent(new InputEvent("beforeinput", { inputType: "historyUndo", bubbles: true, cancelable: true })),
+    );
+    expect(reached).toBe(false);
+    expect(await code(page)).toContain("# typed to undo");
 
     // Out of it again, on the graph: the model's.
     await search.fill("");
