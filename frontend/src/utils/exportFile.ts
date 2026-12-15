@@ -4,8 +4,8 @@
  * In a browser that is an ordinary download. In the Mac app the same link
  * opens the Mac's save panel, and the app says where the file went. The app
  * has to be ready for it: before #135 its window *opened* a JSON, CSV or text
- * file in place of PsyNeuView, and reloaded the page for a zip, losing unsaved
- * edits either way. So the link is clicked only once the app has said it is
+ * file in place of PsyNeuView, and reloaded the page for a zip, dropping what
+ * was open either way. So the link is clicked only once the app has said it is
  * ready, and an older app throws `ExportUnsupported` with the page untouched.
  *
  * Nothing else may start a download: `exportGuard.test.ts` fails if it does.
