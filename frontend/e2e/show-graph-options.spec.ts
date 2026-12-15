@@ -101,6 +101,29 @@ test("the tab follows the composition entered on the graph, options on @ci", asy
   await expect(error(page)).toHaveCount(0);
 });
 
+test("another model opened with options on is drawn with them, and nothing of the last one @ci", async ({ page }) => {
+  test.setTimeout(180_000);
+  await openTab(page, "demos/stroop_with_control.py");
+  for (const key of ["cim", "types", "dimensions"]) await option(page, key).click();
+  await expect(picture(page)).toContainText("ControlMechanism", { timeout: 60_000 });
+
+  // This one has no controller: the box that was ticked is grayed out, the others still count.
+  await openModel(page, "demos/nested_compositions.py");
+  await expect(picture(page)).toContainText("outer_comp INPUT", { timeout: 60_000 });
+  const drawing = await drawn(page);
+  expect(drawing).toContain("TransferMechanism");
+  expect(drawing).toContain("in (");
+  expect(drawing).not.toContain("ControlMechanism");
+  await expect(option(page, "controller")).toBeDisabled();
+  await expect(error(page)).toHaveCount(0);
+
+  // Back to the first, which has one.
+  await openModel(page, "demos/stroop_with_control.py");
+  await expect(picture(page)).toContainText("ControlMechanism", { timeout: 60_000 });
+  await expect(option(page, "controller")).toBeEnabled();
+  await expect(error(page)).toHaveCount(0);
+});
+
 test("turning Learning on keeps code that isn't saved yet @ci", async ({ page }) => {
   test.setTimeout(180_000);
   const file = path.join(mkdtempSync(path.join(tmpdir(), "options773-")), "xor_learning.py");

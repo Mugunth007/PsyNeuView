@@ -1,7 +1,7 @@
 /**
  * Every option of the show_graph tab, pressed in the real page (#773): what
  * `backend/scripts/show_graph_sweep.py` can't see. Each option on and off
- * again, quickly one after another, and another model opened with options on.
+ * again, and all of them quickly one after another, in each composition.
  *
  * On: the picture matches the boxes ticked (the request it answers is the last
  * one sent, nothing is marked out of date, no spinner is left), and no raw
@@ -86,8 +86,17 @@ for (const model of MODELS) {
     const comps = (await select.isVisible().catch(() => false))
       ? await select.locator('optgroup[label="Composition"] option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value))
       : [];
-    for (const comp of comps.length ? comps : [""]) {
-      if (comp) {
+    // EGO's EM isn't in the menu; it is entered by its frame's own button, in the view the model opens in.
+    const enter = page.getByRole("button", { name: /^Enter composition / });
+    const framed = (await enter.evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label")!.replace("Enter composition ", ""))))
+      .filter((name) => !comps.includes(name));
+    for (const comp of [...framed, ...(comps.length ? comps : [""])]) {
+      if (framed.includes(comp)) {
+        if (comp !== framed[0]) await Promise.all([loaded(page), select.selectOption("__flat__")]);
+        await settledBoxes(page);
+        await Promise.all([loaded(page), page.getByRole("button", { name: `Enter composition ${comp}`, exact: true }).click()]);
+        await settledBoxes(page);
+      } else if (comp) {
         await Promise.all([loaded(page), select.selectOption(comp)]);
         await settledBoxes(page);
       }
