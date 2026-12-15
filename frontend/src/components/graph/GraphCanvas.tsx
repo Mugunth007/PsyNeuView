@@ -92,7 +92,7 @@ import { useGraphPointerStore } from "@/stores/graphPointerStore";
 import { graphCursorVars, graphPointerClass } from "@/utils/graphCursor";
 import { modelLoadOptions, modelViewOptions } from "@/utils/showGraphLoadRequest";
 import { clampIoDrag, tidyIoRows } from "@/utils/ioRows";
-import { ioRowsNotApplying, registerCanvasTidy, useIoRowsStore } from "@/stores/ioRowsStore";
+import { canvasNodesChanged, ioRowsNotApplying, registerCanvasTidy, useIoRowsStore } from "@/stores/ioRowsStore";
 import { noteDragEnd, noteDragStart, noteLayoutMove } from "@/utils/layoutMoves";
 import { FIT_SETTLE_MS, noteGraphShown, noteUserViewMove, registerViewFit } from "@/utils/viewFit";
 import { LineNamePlacer } from "./LineNamePlacer";
@@ -1293,6 +1293,7 @@ export function GraphCanvas() {
       }),
     [filePath],
   );
+  useEffect(() => canvasNodesChanged(), [nodes]);
 
   // Delete the selected nodes with the Delete shortcut (Backspace; #261: all of them)
   // Deleting the selection is registered as a command (#1112): the shortcut
