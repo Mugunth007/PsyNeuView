@@ -3546,9 +3546,10 @@ def _show_graph_source(pnl, comp, options):
     with ``show_pytorch=True`` (#72). Then it is asked that way, and the
     answer says so in ``note``.
     """
+    from app.services.show_graph_draw import show_graph_repaired
     try:
-        with _no_dead_projections_left(pnl, comp):
-            return {"dot": comp.show_graph(output_fmt='source', **options)}
+        with _no_dead_projections_left(pnl, comp), show_graph_repaired(pnl, options) as finish:
+            return {"dot": finish(comp.show_graph(output_fmt='source', **options))}
     except Exception as e:
         refusal = e
     if (options.get("show_learning") and not options.get("show_pytorch")
@@ -3588,7 +3589,24 @@ def task_show_graph(params):
     # with context=its composition after a run that never happened (#161).
     module = load_module(file_path, reset_registry=True, tolerate_exec_error=True)
 
-    comp = _resolve_composition(module, comp_name)
+    from app.services import show_graph_draw
+
+    # A nested composition entered on the canvas is asked for by name, and the
+    # model needn't have a variable for it (EGO's EM, #773).
+    def find(module):
+        return _resolve_composition(module, comp_name) or show_graph_draw.find_nested(pnl, module, comp_name)
+
+    comp = find(module)
+    if comp is None and getattr(module, "__psyneuview_load_error__", None):
+        # The file stopped before building this one. Opening it carries on past
+        # a statement that raises (#615), so what it opened with is here too:
+        # Montague in PsyNeuLink's Library plots each figure as it goes, and
+        # only the first figure's composition was found (#773).
+        pnl_registry.clear_registries(pnl)
+        before = _composition_snapshot()
+        carried_on, _ = load_module_resilient(file_path)
+        _materialize_gc_compositions(carried_on, before)
+        comp = find(carried_on)
     if comp is None or not isinstance(comp, pnl.Composition):
         return missing_composition_error(module, comp_name)
 
@@ -3604,21 +3622,38 @@ def task_show_graph(params):
         # but offers show_pytorch=True, it is asked that way (#72).
         return _show_graph_source(pnl, comp, options)
 
-    # The show_graph panel has its own show_pytorch checkbox, so it gets
-    # show_graph's refusal as it stands.
-    try:
+    # The show_graph tab: the picture with every option that can be drawn, and
+    # what was left off, with the reason (#773).
+    from graphviz.backend import ExecutableNotFound
+
+    def render(dot_source):
         import graphviz as gv
         from app.services.show_graph_picture import as_graphviz_draws_it
-        # Use 'source' format to get the final DOT with all colors applied,
-        # then render to SVG. The 'gv' format returns an intermediate object
-        # that may not have role-based colors (green/red/purple) applied.
-        dot_source = comp.show_graph(output_fmt='source', **options)
-        svg_bytes = gv.Source(dot_source).pipe(format='svg')
         # Graphviz keeps show_graph's colour names in the SVG, and a browser
         # reads "green" and "purple" darker than show_graph's own PDF draws them (#190).
-        return {"svg": as_graphviz_draws_it(svg_bytes.decode('utf-8'))}
-    except Exception as e:
-        return {"error": f"show_graph failed: {exception_text(e)}"}
+        return as_graphviz_draws_it(gv.Source(dot_source).pipe(format='svg').decode('utf-8'))
+
+    try:
+        with _no_dead_projections_left(pnl, comp):
+            # A node added after the learning pathways has no roles until then.
+            for c in show_graph_draw.composition_tree(pnl, comp):
+                _ensure_graph_analyzed(c)
+            drawn = show_graph_draw.draw(pnl, comp, options, render)
+    except ExecutableNotFound:
+        return {"error": GRAPHVIZ_MISSING}
+    except show_graph_draw.NotDrawn as e:
+        sys.stderr.write(f"[show_graph] {comp.name}: {e}\n")
+        return {"error": f"show_graph failed: PsyNeuLink can't draw '{comp.name}', even with every option off."}
+    for left in drawn["leftOff"]:
+        if left.get("detail"):  # PsyNeuLink's own words are for the log, not the page
+            sys.stderr.write(f"[show_graph] {comp.name}, {left['option']}: {left.pop('detail')}\n")
+    return {"svg": drawn.pop("picture"), **drawn}
+
+
+# Not one of show_graph's own failures, so it isn't remembered
+# (show_graph_cache.put): after an install, Refresh draws the picture.
+GRAPHVIZ_MISSING = ("This picture is drawn by the Graphviz programs, and they aren't installed on this computer. "
+                    "Install Graphviz (graphviz.org/download), then press Refresh.")
 
 
 def task_export_mdf(params):
