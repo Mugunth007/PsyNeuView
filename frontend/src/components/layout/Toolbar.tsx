@@ -1792,6 +1792,12 @@ export function Toolbar() {
   // The diary (#616), off there too.
   const diaryAvailable = useDiaryStore((s) => s.available);
   const diaryActive = useDiaryStore((s) => s.active);
+  const stopDiary = () =>
+    void useDiaryStore
+      .getState()
+      .stop()
+      .then(() => useDiaryStore.getState().openPanel())
+      .catch((e) => addNotification("error", `Couldn't stop the diary: ${e instanceof Error ? e.message : e}`));
 
   // The demo or reference model's own copy, changed: File offers to put it back.
   const demoEdited = !!(currentDemo && pristineSource && source !== pristineSource);
@@ -1847,6 +1853,12 @@ export function Toolbar() {
   useMacMenuCommand(MAC_MENU_COMMANDS.versions, { enabled: !!filePath && versionsAvailable }, () =>
     useCheckpointsStore.getState().openVersions(),
   );
+  // Start or Stop, as the page's one row: whichever isn't offered is null.
+  useMacMenuCommand(MAC_MENU_COMMANDS.diaryStart, diaryActive ? null : { enabled: diaryAvailable }, () =>
+    useDiaryStore.getState().setStartOpen(true),
+  );
+  useMacMenuCommand(MAC_MENU_COMMANDS.diaryStop, diaryActive ? { enabled: true } : null, stopDiary);
+  useMacMenuCommand(MAC_MENU_COMMANDS.diary, { enabled: diaryAvailable }, () => useDiaryStore.getState().openPanel());
   useMacMenuCommand(
     MAC_MENU_COMMANDS.resetModel,
     demoEdited
@@ -2530,11 +2542,7 @@ export function Toolbar() {
                 tip={`Stop recording "${diaryActive.title}". It stays on this computer, to export`}
                 onSelect={() => {
                   setDropdownOpen(false);
-                  void useDiaryStore
-                    .getState()
-                    .stop()
-                    .then(() => useDiaryStore.getState().openPanel())
-                    .catch((e) => addNotification("error", `Couldn't stop the diary: ${e instanceof Error ? e.message : e}`));
+                  stopDiary();
                 }}
               />
             ) : (
