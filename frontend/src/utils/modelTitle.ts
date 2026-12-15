@@ -12,6 +12,11 @@
  *   3. the source tag (Reference, Library, Example, Demo, Your file);
  *   4. the folder (the user's own file only).
  *
+ * By default (#599) the second line is quiet words, not a tag: the file, the
+ * source in full ("PsyNeuLink Library") and "read only" when it is
+ * (`quietLine`, `fitQuietLine`). "read only" is never dropped. The tag is for
+ * Settings ▸ Appearance ▸ Toolbar ▸ Show tags beside the model name.
+ *
  * When they don't fit, parts go from the end: the folder first, then the tag,
  * then the file name. Then the label is shortened, keeping its start and its
  * author/year end (cut to first author and year, then dropped, if need be).
@@ -54,6 +59,65 @@ export const SOURCE_DESCRIPTION: Record<ModelSource, string> = {
   demo: "A demo bundled with PsyNeuView",
   user: "Your own file",
 };
+
+/**
+ * The source as the title's quiet second line says it (#599). Nothing for
+ * your own file: its folder, in the same line, says where it is from.
+ */
+export const SOURCE_WORDS: Record<ModelSource, string | null> = {
+  reference: "Reference Model",
+  library: "PsyNeuLink Library",
+  example: "PsyNeuLink Examples",
+  demo: "Demo Model",
+  user: null,
+};
+
+/** The title's second line by default (#599), in its three parts. */
+export interface QuietLine {
+  /** The file name, or your own file's folder; null when there is no room for it. */
+  first: string | null;
+  source: string | null;
+  readOnly: boolean;
+}
+
+export const READ_ONLY_WORDS = "read only";
+/** Between the parts. */
+export const QUIET_SEPARATOR = " · ";
+
+export function quietLine(id: ModelIdentity, readOnly: boolean, bundleOrigin?: string | null): QuietLine {
+  // A bundle is unpacked to a hidden working folder; the bundle is the file
+  // the person knows (docs/file-handling.md).
+  if (bundleOrigin) {
+    return { first: bundleOrigin.split("/").pop() || bundleOrigin, source: "project bundle", readOnly };
+  }
+  const p = titleParts(id);
+  return { first: p.file ?? p.folder, source: SOURCE_WORDS[id.source], readOnly };
+}
+
+/**
+ * The quiet line in `available` pixels: the source goes first, then the file
+ * name or folder is shortened, then it goes. "read only" never does, so a
+ * narrow window can't hide it. `measure` is told which part it measures.
+ */
+export function fitQuietLine(
+  line: QuietLine,
+  available: number,
+  measure: (text: string, part: "first" | "words") => number,
+): QuietLine {
+  const width = (l: QuietLine) => {
+    const words = [l.source, l.readOnly ? READ_ONLY_WORDS : null].filter((w): w is string => !!w);
+    const lead = l.first ? measure(l.first, "first") : 0;
+    return words.reduce((sum, w, i) => sum + measure(i === 0 && !l.first ? w : QUIET_SEPARATOR + w, "words"), lead);
+  };
+  if (width(line) <= available) return line;
+  const bare = { ...line, source: null };
+  if (width(bare) <= available || !line.first) return bare;
+  for (let max = line.first.length - 1; max >= 4; max--) {
+    const shorter = { ...bare, first: shortenLabel(line.first, max) };
+    if (width(shorter) <= available) return shorter;
+  }
+  return line.readOnly ? { ...bare, first: null } : { ...bare, first: shortenLabel(line.first, 4) };
+}
 
 export interface TitleParts {
   label: string;

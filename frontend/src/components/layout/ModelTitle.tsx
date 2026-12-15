@@ -2,35 +2,36 @@
  * The toolbar's model title: which model is open, as the menus name it (#422).
  *
  * Two lines within the toolbar's height: the menu title on top, and below it
- * in small text the file name (for the user's own file, its folder) and the
- * source tag. From the identity the server gives every open
- * (stores/modelIdentityStore.ts). What is dropped when space runs out follows
- * one written rule (utils/modelTitle.ts, and docs/file-conventions.md).
- * Clicking it opens the model card: everything in full, with a Copy path
- * button. The window or tab title is the label.
+ * one quiet line of small gray words (#599): the file name (for the user's own
+ * file, its folder), where it comes from, and "read only" when it is, whatever
+ * the reason. With Settings ▸ Appearance ▸ Toolbar ▸ Show tags beside the
+ * model name on, the second line is the file name and the source tag, and the
+ * tags beside the title say the rest. From the identity the server gives every
+ * open (stores/modelIdentityStore.ts). What is dropped when space runs out
+ * follows one written rule (utils/modelTitle.ts, and
+ * docs/file-conventions.md). Clicking it opens the model card (ModelCard.tsx).
+ * The window or tab title is the label.
  */
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import { Button } from "@/components/common/Button";
-import { DialogHeader } from "@/components/common/dialog/DialogHeader";
-import { useDismiss } from "@/components/common/dialog/useDismiss";
-import { Z_MENU } from "@/constants/zLayers";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
+import { useModelAccess } from "@/hooks/useModelAccess";
 import { useModelIdentity, useModelIdentityStore } from "@/stores/modelIdentityStore";
+import { useModelTagsStore } from "@/stores/modelTagsStore";
 import {
-  SOURCE_DESCRIPTION,
+  QUIET_SEPARATOR,
+  READ_ONLY_WORDS,
   SOURCE_TAG,
-  abbreviateHome,
+  fitQuietLine,
   fitTitle,
+  quietLine,
   titleParts,
   windowTitle,
   type ModelIdentity,
+  type QuietLine,
   type TitleParts,
 } from "@/utils/modelTitle";
-import { pnlSourceName, type PsyNeuLinkInfo } from "@/utils/pnlSources";
-import { ConvertButton } from "@/components/common/DiagnosticPanel";
-import { useModelStore } from "@/stores/modelStore";
-import { FORMAT_EXPLANATION, FORMAT_NAME, modelFormat } from "@/utils/modelFormat";
 import { CHIP_HEIGHT, TITLE_BLOCK_HEIGHT, TITLE_LINE_HEIGHT } from "./badgeChip";
+import { ModelCard } from "./ModelCard";
 
 const GAP = 6;
 
@@ -58,6 +59,11 @@ const SMALL: Partial<Record<keyof TitleParts, CSSProperties>> = {
   tag: { lineHeight: "12px", height: 12, padding: "0 4px" },
 };
 
+/** The title's second line: its height is fixed, whatever is in it. */
+const SECOND_LINE: CSSProperties = {
+  display: "flex", alignItems: "center", lineHeight: `${CHIP_HEIGHT}px`, height: CHIP_HEIGHT, flexShrink: 0,
+};
+
 const ONE_LINE: CSSProperties = { whiteSpace: "nowrap", flexShrink: 0 };
 
 /** A width measurer: a hidden span styled like each part. */
@@ -74,7 +80,7 @@ function useMeasure(small: boolean) {
     el.textContent = "";
     return w;
   };
-  const hidden: CSSProperties = { position: "absolute", visibility: "hidden", whiteSpace: "nowrap", left: -10000, top: 0 };
+  const hidden: CSSProperties = { position: "absolute", visibility: "hidden", whiteSpace: "pre", left: -10000, top: 0 };
   const node = (
     <>
       <span ref={ref} aria-hidden="true" style={hidden} />
@@ -83,14 +89,9 @@ function useMeasure(small: boolean) {
   return { measure, node };
 }
 
-/** Everything about the open model in full, in the hover text. */
+/** The hover text: the name in full, where the file is, and what a click does. */
 export function identityTooltip(id: ModelIdentity, bundleOrigin?: string | null): string {
-  const lines = [id.title ?? id.file];
-  if (id.title) lines.push(id.file);
-  lines.push(SOURCE_DESCRIPTION[id.source], bundleOrigin ?? id.path);
-  if (id.workingCopy && id.original) lines.push(`Your working copy of ${id.original}`);
-  lines.push("(click for the model card)");
-  return lines.join("\n");
+  return [id.title, bundleOrigin ?? id.path, "Click for details"].filter(Boolean).join("\n");
 }
 
 export function ModelTitle({
@@ -98,6 +99,8 @@ export function ModelTitle({
   bundleOrigin,
   available,
   onNeeds,
+  cardOpen,
+  setCardOpen,
 }: {
   filePath: string;
   bundleOrigin?: string | null;
@@ -108,7 +111,12 @@ export function ModelTitle({
    * fold the badges beside it before it shortens the title.
    */
   onNeeds?: (width: number) => void;
+  /** The model card, which the attention marks beside the title open too (#599). */
+  cardOpen: boolean;
+  setCardOpen: (open: boolean) => void;
 }) {
+  const tags = useModelTagsStore((s) => s.shown);
+  const { readOnly } = useModelAccess();
   const identity = useModelIdentity(filePath);
   const ensure = useModelIdentityStore((s) => s.ensure);
   useEffect(() => {
@@ -123,53 +131,80 @@ export function ModelTitle({
     };
   }, [identity]);
 
-  const [cardOpen, setCardOpen] = useState(false);
   const wrapRef = useRef<HTMLSpanElement | null>(null);
   useEffect(() => {
     if (!cardOpen) return;
     const onDocClick = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setCardOpen(false);
+      const on = e.target as HTMLElement;
+      // A mark's own click closes the card it opened. The walkthrough bar's
+      // buttons aren't "elsewhere": a step can open the card and the next one
+      // point inside it (#569).
+      if (on.closest?.('[data-opens-model-card], [data-testid="tour-bar"]')) return;
+      if (wrapRef.current && !wrapRef.current.contains(on)) setCardOpen(false);
     };
     document.addEventListener("mousedown", onDocClick);
     return () => document.removeEventListener("mousedown", onDocClick);
-  }, [cardOpen]);
-  useDismiss(cardOpen, () => setCardOpen(false));
+  }, [cardOpen, setCardOpen]);
+  // A button in the card that opens something else closes the card.
+  const onCardClick = (e: ReactMouseEvent) => {
+    if ((e.target as HTMLElement).closest("[data-closes-model-card]")) setCardOpen(false);
+  };
 
   const big = useMeasure(false);
   const small = useMeasure(true);
 
   const id: ModelIdentity =
     identity ?? { source: "user", title: null, file: filePath.split("/").pop() || filePath, path: filePath };
-  const parts = titleParts(id);
+  // A bundle's own folder, never the hidden one it is unpacked to.
+  const parts = titleParts(bundleOrigin ? { ...id, path: bundleOrigin } : id);
+  // Until the server has said which model it is, nothing is said about where
+  // it comes from: "Your file" used to flash for every catalog model.
+  const tag = identity ? parts.tag : "";
   // Line 2 leads with the file name, or for the user's own file its folder.
-  const secondKind: "file" | "folder" = parts.file ? "file" : "folder";
+  const secondKind: "file" | "folder" = parts.file || (bundleOrigin && !tags) ? "file" : "folder";
   const second = parts.file ?? parts.folder ?? "";
+  // As it is drawn: the file name and the folder in different fonts.
+  const secondStyle = secondKind === "file" ? "label" : "folder";
+  const measureSecond = (text: string, part: keyof TitleParts) =>
+    small.measure(text, part === "tag" ? "tag" : secondStyle);
 
-  const [fitted, setFitted] = useState<{ label: string; second: string; tag: string | null } | null>(null);
+  const whole = quietLine(id, readOnly, bundleOrigin);
+  const measureQuiet = (text: string, part: "first" | "words") =>
+    small.measure(text, part === "first" ? secondStyle : "folder");
+
+  const [fitted, setFitted] = useState<{ label: string; second: string; tag: string | null; quiet: QuietLine } | null>(null);
   useLayoutEffect(() => {
     const room = Math.max(0, available);
     // Each line by the same rule: line 1 is the label alone; line 2 drops
     // the tag before it shortens the file name (or folder).
     const one = fitTitle({ label: parts.label, file: null, tag: "", folder: null }, room, big.measure, GAP);
-    const two = fitTitle({ label: second, file: null, tag: parts.tag, folder: null }, room, small.measure, GAP);
-    setFitted({ label: one.label, second: second ? two.label : "", tag: two.tag });
+    const two = fitTitle({ label: second, file: null, tag, folder: null }, room, measureSecond, GAP);
+    const quiet = fitQuietLine(whole, room, measureQuiet);
+    setFitted({ label: one.label, second: second ? two.label : "", tag: two.tag, quiet });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [available, parts.label, second, parts.tag]);
+  }, [available, parts.label, second, tag, whole.first, whole.source, whole.readOnly]);
 
   // The width of the title in full: its wider line (#522).
   useLayoutEffect(() => {
     if (!onNeeds) return;
     const line1 = big.measure(parts.label, "label");
-    const line2 = second ? small.measure(second, "file") + GAP + small.measure(parts.tag, "tag") : 0;
+    const quietWords = [whole.source, whole.readOnly && READ_ONLY_WORDS].filter(Boolean).map((w) => QUIET_SEPARATOR + w).join("");
+    const line2 = !tags
+      ? measureQuiet(whole.first ?? "", "first") + (quietWords ? measureQuiet(quietWords, "words") : 0)
+      : second
+        ? measureSecond(second, "label") + (tag ? GAP + measureSecond(tag, "tag") : 0)
+        : 0;
     onNeeds(Math.ceil(Math.max(line1, line2)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [parts.label, second, parts.tag, onNeeds]);
+  }, [parts.label, second, tag, tags, whole.first, whole.source, whole.readOnly, onNeeds]);
 
-  const shown = fitted ?? { label: parts.label, second, tag: parts.tag };
+  const shown = fitted ?? { label: parts.label, second, tag, quiet: whole };
+  const firstStyle = secondKind === "file" ? { ...STYLE.label, ...SMALL.label } : { ...STYLE.folder, ...SMALL.folder };
+  const quietWords: CSSProperties = { ...ONE_LINE, whiteSpace: "pre", ...STYLE.folder, ...SMALL.folder, color: "var(--pnv-text-hint)" };
   const tooltip = identityTooltip(id, bundleOrigin);
 
   return (
-    <span ref={wrapRef} style={{ position: "relative", display: "flex", minWidth: 0, overflow: "visible" }}>
+    <span ref={wrapRef} data-testid={readOnly ? "model-read-only" : undefined} onClick={onCardClick} style={{ position: "relative", display: "flex", minWidth: 0, overflow: "visible" }}>
       {big.node}
       {small.node}
       <button
@@ -177,10 +212,14 @@ export function ModelTitle({
         data-testid="model-title"
         data-model-source={id.source}
         data-model-file={id.file}
-        aria-label={`${id.title ? `${id.title}, ${id.file}` : id.file} (${SOURCE_TAG[id.source]}): model details`}
+        aria-label={
+          `${id.title ? `${id.title}, ${id.file}` : id.file}` +
+          `${bundleOrigin ? " (Project bundle)" : identity ? ` (${SOURCE_TAG[id.source]})` : ""}` +
+          `${readOnly ? ", read only" : ""}: model details`
+        }
         aria-expanded={cardOpen}
         aria-haspopup="dialog"
-        onClick={() => setCardOpen((o) => !o)}
+        onClick={() => setCardOpen(!cardOpen)}
         data-tip={tooltip}
         style={{
           display: "flex",
@@ -202,19 +241,28 @@ export function ModelTitle({
         <span style={{ display: "flex", alignItems: "center", lineHeight: `${TITLE_LINE_HEIGHT}px`, height: TITLE_LINE_HEIGHT, flexShrink: 0 }}>
           <span data-testid="model-title-label" style={{ ...ONE_LINE, ...STYLE.label }}>{shown.label}</span>
         </span>
-        {(shown.second || shown.tag) && (
-          <span style={{ display: "flex", gap: GAP, alignItems: "center", lineHeight: `${CHIP_HEIGHT}px`, height: CHIP_HEIGHT, flexShrink: 0 }}>
-            {shown.second && (
-              <span
-                data-testid={`model-title-${secondKind}`}
-                style={{ ...ONE_LINE, ...(secondKind === "file" ? { ...STYLE.label, ...SMALL.label } : { ...STYLE.folder, ...SMALL.folder }) }}
-              >
-                {shown.second}
-              </span>
+        {tags ? (
+          (shown.second || shown.tag) && (
+            <span style={{ ...SECOND_LINE, gap: GAP }}>
+              {shown.second && (
+                <span data-testid={`model-title-${secondKind}`} style={{ ...ONE_LINE, ...firstStyle }}>{shown.second}</span>
+              )}
+              {shown.tag && (
+                <span data-testid="model-title-source" style={{ ...ONE_LINE, ...STYLE.tag, ...SMALL.tag }}>{shown.tag}</span>
+              )}
+            </span>
+          )
+        ) : (
+          <span data-testid="model-title-line" style={SECOND_LINE}>
+            {shown.quiet.first && (
+              <span data-testid={`model-title-${secondKind}`} style={{ ...ONE_LINE, ...firstStyle }}>{shown.quiet.first}</span>
             )}
-            {shown.tag && (
-              <span data-testid="model-title-source" style={{ ...ONE_LINE, ...STYLE.tag, ...SMALL.tag }}>
-                {shown.tag}
+            {identity && shown.quiet.source && (
+              <span data-testid="model-title-source" style={quietWords}>{QUIET_SEPARATOR + shown.quiet.source}</span>
+            )}
+            {shown.quiet.readOnly && (
+              <span data-testid="model-title-read-only" style={quietWords}>
+                {(shown.quiet.first ? QUIET_SEPARATOR : "") + READ_ONLY_WORDS}
               </span>
             )}
           </span>
@@ -222,105 +270,5 @@ export function ModelTitle({
       </button>
       {cardOpen && <ModelCard identity={id} bundleOrigin={bundleOrigin} onClose={() => setCardOpen(false)} />}
     </span>
-  );
-}
-
-function Row({ name, children, testId }: { name: string; children: React.ReactNode; testId?: string }) {
-  return (
-    <div data-testid={testId} style={{ display: "grid", gridTemplateColumns: "96px 1fr", gap: 8, alignItems: "baseline" }}>
-      <span style={{ color: "var(--pnv-text-hint)" }}>{name}</span>
-      <span style={{ wordBreak: "break-all" }}>{children}</span>
-    </div>
-  );
-}
-
-/** The model card: everything about the open model, in full (#422). */
-function ModelCard({
-  identity,
-  bundleOrigin,
-  onClose,
-}: {
-  identity: ModelIdentity;
-  bundleOrigin?: string | null;
-  onClose: () => void;
-}) {
-  const [pnl, setPnl] = useState<PsyNeuLinkInfo | null>(null);
-  const [copied, setCopied] = useState(false);
-  // Whether the file is in the standard format (#523): the open model's text.
-  const source = useModelStore((s) => s.source);
-  const starConverted = useModelStore((s) => s.starImportConverted);
-  const openPath = useModelStore((s) => s.filePath);
-  const format = modelFormat(source, starConverted);
-  useEffect(() => {
-    let live = true;
-    fetch("/api/settings/info")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => live && d && setPnl(d.psyneulink ?? null))
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, []);
-  const path = bundleOrigin ?? identity.path;
-  const copy = () => {
-    void navigator.clipboard?.writeText(path);
-    setCopied(true);
-  };
-  return (
-    <div
-      role="dialog"
-      aria-labelledby="model-card-title"
-      data-testid="model-card"
-      style={{
-        position: "absolute",
-        top: "calc(100% + 6px)",
-        left: 0,
-        zIndex: Z_MENU,
-        width: 420,
-        display: "flex",
-        flexDirection: "column",
-        background: "var(--pnv-surface)",
-        border: "1px solid var(--pnv-border)",
-        borderRadius: 6,
-        boxShadow: "var(--pnv-shadow-popover)",
-        whiteSpace: "normal",
-        textAlign: "left",
-      }}
-    >
-      <DialogHeader title="This model" titleId="model-card-title" onClose={onClose} compact />
-      <div style={{ padding: "10px 12px", display: "flex", flexDirection: "column", gap: 6, fontSize: "var(--pnv-fs-12)", color: "var(--pnv-text)" }}>
-        <Row name="Name" testId="model-card-label">{identity.title ?? identity.file}</Row>
-        <Row name="File"><span style={{ fontFamily: "var(--pnv-font-mono)" }}>{identity.file}</span></Row>
-        <Row name="From" testId="model-card-source">{SOURCE_DESCRIPTION[identity.source]}</Row>
-        {format && (
-          <Row name="Format" testId="model-card-format">
-            <strong style={{ fontWeight: 600 }}>{FORMAT_NAME[format]}</strong>
-            <span style={{ display: "block", marginTop: 2, color: "var(--pnv-text-secondary)", wordBreak: "normal", lineHeight: 1.45 }}>
-              {FORMAT_EXPLANATION[format]}
-            </span>
-            {format !== "standard" && openPath && (
-              <span style={{ display: "block", marginTop: 6 }}>
-                <ConvertButton filePath={openPath} compact />
-              </span>
-            )}
-          </Row>
-        )}
-        <Row name="Full path" testId="model-card-path">{abbreviateHome(path)}</Row>
-        {identity.workingCopy && identity.original && (
-          <Row name="Working copy" testId="model-card-working-copy">
-            Your editable copy, in {abbreviateHome(identity.path.replace(/\/[^/]*$/, ""))}. Made from{" "}
-            {abbreviateHome(identity.original)}.
-          </Row>
-        )}
-        <Row name="PsyNeuLink" testId="model-card-pnl">
-          {pnl ? `${pnl.version ?? "unknown version"}${pnlSourceName(pnl) ? `, ${pnlSourceName(pnl)}` : ""}` : "…"}
-        </Row>
-      </div>
-      <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, padding: "0 12px 12px" }}>
-        <Button kind="secondary" size="compact" data-testid="model-card-copy-path" onClick={copy}>
-          {copied ? "Copied" : "Copy path"}
-        </Button>
-      </div>
-    </div>
   );
 }

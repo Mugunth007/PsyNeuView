@@ -9,9 +9,10 @@
  * PsyNeuView can't follow its code is an edit from the graph or the
  * Inspector view only (Model Diagnostics lists those). This used to be an
  * orange FREE-FORM tag in the toolbar, which read like a warning and said
- * nothing until hovered. Now the toolbar's badge says it in words ("Python
- * script · not standard format"), a click on it explains it and offers
- * Convert, and the model card has the same line.
+ * nothing until hovered. Now the model card says it in words, explains it and
+ * offers Convert where the file can be changed. It is information, not an
+ * alert, so the toolbar's tag for it ("Python script · not standard format")
+ * shows only with Show tags beside the model name on (#599).
  */
 
 export type ModelFormat = "standard" | "script" | "converted";
@@ -39,7 +40,7 @@ export const FORMAT_BADGE: Record<ModelFormat, { text: string; short: string }> 
   converted: { text: "Python script · not standard format", short: "Python script" },
 };
 
-/** What it means, and what to do. */
+/** What it means. What to do about a Python script is `convertNote`. */
 export const FORMAT_EXPLANATION: Record<ModelFormat, string> = {
   standard:
     "This file is in PsyNeuView's standard format: it starts with the \"# PsyNeuLink Model File\" header " +
@@ -47,11 +48,19 @@ export const FORMAT_EXPLANATION: Record<ModelFormat, string> = {
   script:
     "An ordinary PsyNeuLink Python script, not in PsyNeuView's standard format. It opens, runs and edits as " +
     "usual. Where PsyNeuView can't follow its code, an edit from the graph or the Inspector may be view " +
-    "only; Model Diagnostics, under the toolbar, lists any. Convert to Standard Format reorganises the " +
-    "file into sections and keeps your original as .original.py.",
+    "only; Model Diagnostics, under the toolbar, lists any.",
   converted:
     "An ordinary PsyNeuLink Python script, not in PsyNeuView's standard format. Its \"from psyneulink " +
     "import *\" was changed to \"import psyneulink as pnl\" when it opened, so PsyNeuView can follow its " +
-    "names. Convert to Standard Format reorganises the file into sections and keeps your original as " +
-    ".original.py.",
+    "names.",
 };
+
+/**
+ * What Convert to Standard Format does, or, for a file that can't be changed,
+ * where it is (#599): the button isn't there, since the server would refuse.
+ */
+export function convertNote(readOnly: boolean): string {
+  return readOnly
+    ? "This file is read only, so it can't be converted. Save a copy as… gives you a copy that can."
+    : "Convert to Standard Format reorganizes the file into sections and keeps your original as .original.py.";
+}

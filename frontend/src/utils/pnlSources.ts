@@ -216,6 +216,13 @@ export function pnlSourceName(pnl: PsyNeuLinkInfo | null | undefined): string | 
   }
 }
 
+/** "0.20.2.0 from PyPI": the version once, and where it came from (#599). */
+export function pnlVersionAndSource(pnl: PsyNeuLinkInfo): string {
+  const version = pnl.version ?? "unknown version";
+  const name = pnl.source === "pypi" ? "PyPI" : pnlSourceName(pnl);
+  return name ? `${version} from ${name}` : version;
+}
+
 /** The secondary text on a PsyNeuLink section's heading: "from …". */
 export function pnlSourceLabel(pnl: PsyNeuLinkInfo | null | undefined): string | null {
   const name = pnlSourceName(pnl);

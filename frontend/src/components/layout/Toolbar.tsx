@@ -8,7 +8,7 @@ import { Z_MENU, DIALOG_SCRIM_BOTTOM } from "@/constants/zLayers";
 import { Fragment, useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from "react";
 import { ModelTitle } from "./ModelTitle";
 import { BADGE_ROWS, BadgeCompactContext, TITLE_BLOCK_HEIGHT, chip, useBadgesCompact } from "./badgeChip";
-import { FORMAT_BADGE, FORMAT_EXPLANATION, FORMAT_NAME, modelFormat } from "@/utils/modelFormat";
+import { FORMAT_BADGE, FORMAT_EXPLANATION, FORMAT_NAME, convertNote, modelFormat } from "@/utils/modelFormat";
 import { ConvertButton } from "@/components/common/DiagnosticPanel";
 import { useLayoutUpdateStore } from "@/stores/layoutUpdateStore";
 import { useModelIdentityStore } from "@/stores/modelIdentityStore";
@@ -120,6 +120,9 @@ import { saveButtonState, useSaveButtonStore } from "@/stores/saveButtonStore";
 import { useAutosaveStore } from "@/stores/autosaveStore";
 import { stripProtectionLine } from "@/utils/protectionLine";
 import { AutosaveStatus } from "./AutosaveStatus";
+import { EditingPsyNeuLinkMark } from "./EditingPsyNeuLinkMark";
+import { useAskModelAccess, useModelAccess } from "@/hooks/useModelAccess";
+import { useModelTagsStore } from "@/stores/modelTagsStore";
 import { appendModelView, modelViewOptions, showGraphLoadRequest } from "@/utils/showGraphLoadRequest";
 import { beginModelOpen, isNewestModelOpen, reportFailedOpen } from "@/utils/modelOpenSequence";
 import { ioRowViolations } from "@/utils/ioRows";
@@ -3037,6 +3040,15 @@ function FilePathChip({
   const titleRef = useRef<HTMLSpanElement | null>(null);
   const [available, setAvailable] = useState(0);
 
+  // Which rule makes the model read only, if one does: asked once, here.
+  useAskModelAccess(filePath);
+  // The tags beside the name are off by default (#599); what needs attention
+  // is there either way. The model card has the rest, and opens from the name
+  // or from one of the attention marks.
+  const tags = useModelTagsStore((s) => s.shown);
+  const [cardOpen, setCardOpen] = useState(false);
+  const toggleCard = () => setCardOpen((o) => !o);
+
   const badgesRef = useRef<HTMLSpanElement | null>(null);
   // The model's name wins the space (#522). The width the title needs in
   // full comes from ModelTitle. While the badges after it, in their full
@@ -3048,10 +3060,22 @@ function FilePathChip({
   const [compact, setCompact] = useState(false);
   // The badges' width in full words, as last seen: compact, they can't be measured.
   const fullWidth = useRef(0);
+  const badgeCount = useRef(0);
+  // The dot and the attention marks in full, with their gaps (#599).
+  const [marksNeed, setMarksNeed] = useState(0);
   useLayoutEffect(() => {
     const chip = chipRef.current;
     if (!chip) return;
     const update = () => {
+      // One came or went while they were compact: draw them in full once, to
+      // know the width they ask for now.
+      const shown = badgesRef.current?.childElementCount ?? 0;
+      const changed = shown !== badgeCount.current;
+      badgeCount.current = shown;
+      if (changed && compact) {
+        setCompact(false);
+        return;
+      }
       let others = 0;
       let count = 0;
       let badges = 0;
@@ -3064,6 +3088,7 @@ function FilePathChip({
       const gaps = 6 * Math.max(0, count - 1);
       const room = chip.clientWidth - others - gaps;
       if (!compact) fullWidth.current = badges;
+      setMarksNeed(Math.ceil(fullWidth.current > 0 ? others + fullWidth.current + gaps : 0));
       const want = needs > 0 && room - fullWidth.current < needs;
       if (want !== compact) setCompact(want);
       // Until the compact words are drawn, the room they leave is a guess:
@@ -3101,7 +3126,13 @@ function FilePathChip({
         // a little fuller, and a basis of the title alone let a short title
         // stay up and be shortened to make room for its badges, where it
         // should move down whole.
-        flex: `1 1 ${Math.min(CHIP_BASIS_MAX, Math.max(CHIP_BASIS_MIN, needs + (needs > 0 ? fullWidth.current : 0)))}px`,
+        // What needs attention is never cut off (#599): while there are marks,
+        // the chip asks for them and the title's least width, whatever the
+        // upper bound, and moves down whole where the row hasn't that room.
+        flex: `1 1 ${Math.max(
+          Math.min(CHIP_BASIS_MAX, Math.max(CHIP_BASIS_MIN, needs + (needs > 0 ? fullWidth.current : 0))),
+          !tags && marksNeed > 0 ? MIN_TITLE_WIDTH + marksNeed : 0,
+        )}px`,
         minWidth: 0,
       }}
     >
@@ -3114,7 +3145,10 @@ function FilePathChip({
           onClick={showChangesSinceSave}
           style={{
             color: "var(--pnv-unsaved)", fontSize: "var(--pnv-fs-14)", lineHeight: 1, flexShrink: 0,
-            background: "none", border: "none", padding: "0 2px", cursor: "pointer",
+            background: "none", border: "none", cursor: "pointer",
+            // 24 px to press (#599), in the room the dot had: the margins take
+            // back what the button gained, short of its neighbors.
+            width: 24, height: 24, padding: 0, margin: "0 -4px",
           }}
           data-tip="Unsaved changes: click to see them"
           aria-label="Unsaved changes: click to see them"
@@ -3122,7 +3156,7 @@ function FilePathChip({
           ●
         </button>
       )}
-      {bundleOrigin && (
+      {tags && bundleOrigin && (
         <span
           style={{
             flexShrink: 0,
@@ -3141,13 +3175,18 @@ function FilePathChip({
         </span>
       )}
       <span ref={titleRef} style={{ display: "flex", flex: "0 0 auto" }}>
-        <ModelTitle filePath={filePath} bundleOrigin={bundleOrigin} available={available} onNeeds={setNeeds} />
+        <ModelTitle
+          filePath={filePath}
+          bundleOrigin={bundleOrigin}
+          available={available}
+          onNeeds={setNeeds}
+          cardOpen={cardOpen}
+          setCardOpen={setCardOpen}
+        />
       </span>
-      {/* Cut off at the right when the window is too narrow for them and the
-          title's least width; clipped across only, so a badge's pop-up
-          below still shows. */}
-      {/* Two rows beside the title's two lines, one badge to a row, each
-          centred on its line; a third badge starts a second column (#522).
+      {/* The attention marks, side by side; or, with the tags on (#599), two
+          rows beside the title's two lines, one badge to a row, each
+          centered on its line; a third badge starts a second column (#522).
           Cut off at the right when the window is too narrow for them and the
           title's least width; clipped across only, so a badge's pop-up
           below still shows. */}
@@ -3157,7 +3196,7 @@ function FilePathChip({
         data-compact={compact ? "true" : undefined}
         style={{
           display: "grid",
-          gridTemplateRows: BADGE_ROWS,
+          gridTemplateRows: tags ? BADGE_ROWS : "100%",
           height: TITLE_BLOCK_HEIGHT,
           gridAutoFlow: "column",
           gridAutoColumns: "max-content",
@@ -3171,10 +3210,11 @@ function FilePathChip({
         }}
       >
         <BadgeCompactContext.Provider value={compact}>
-          <FormatBadge />
-          <EditModeBadge />
-          <PnlSourceBadge />
-          <AutosaveStatus />
+          {tags && <FormatBadge />}
+          {tags && <EditModeBadge />}
+          {tags ? <PnlSourceBadge /> : <EditingPsyNeuLinkMark cardOpen={cardOpen} onToggleCard={toggleCard} />}
+          {/* Always here, shown or not: it runs autosave's timer. */}
+          <AutosaveStatus cardOpen={cardOpen} onToggleCard={toggleCard} />
         </BadgeCompactContext.Provider>
       </span>
     </span>
@@ -3183,6 +3223,8 @@ function FilePathChip({
 
 /**
  * The "view only" tag: shown only while the model is locked. (#1116, #1309)
+ * Like the two below, only with Show tags beside the model name on (#599);
+ * without it the title's second line says "read only" and the model card why.
  *
  * The lock lives in the model's layout file rather than in a user preference,
  * so a curated model can ship locked and stay locked for whoever opens it. The
@@ -3200,26 +3242,13 @@ function FilePathChip({
  */
 function EditModeBadge() {
   const filePath = useModelStore((s) => s.filePath);
-  // The text on disk as last loaded or saved: when it changes, a protection
-  // line may have come or gone (#1346), so the rule is asked for again.
-  const savedSource = useModelStore((s) => s.savedSource);
   const pnlProtected = usePnlSourceStore((s) => isProtected(s.status));
   const inCheckout = usePnlSourceStore((s) => isOwnCheckout(s.status));
   const mode = useEditLockStore((s) => s.mode);
   const rule = useEditLockStore((s) => s.rule);
-  const refresh = useEditLockStore((s) => s.refresh);
-  const recheck = useEditLockStore((s) => s.recheck);
   const setMode = useEditLockStore((s) => s.setMode);
   const addNotification = useNotificationStore((s) => s.addNotification);
   const compact = useBadgesCompact();
-
-  useEffect(() => {
-    void refresh(filePath);
-  }, [filePath, refresh]);
-
-  useEffect(() => {
-    void recheck();
-  }, [savedSource, recheck]);
 
   if (!filePath || mode !== "viewOnly" || pnlProtected) return null;
 
@@ -3411,21 +3440,15 @@ function modelRuleNote(rule: string | null, checkoutProtected: boolean): string 
 }
 
 function PnlSourceBadge() {
-  const filePath = useModelStore((s) => s.filePath);
   const status = usePnlSourceStore((s) => s.status);
   // The per-model lock, for the tooltip only (#1346): which of the two rules
   // applies to this model, and what allowing edits will and won't undo.
   const locked = useEditLockStore((s) => s.mode === "viewOnly");
   // ...and, since #1346 part 2, whether that is the lock or a protection line.
   const rule = useEditLockStore((s) => s.rule);
-  const refresh = usePnlSourceStore((s) => s.refresh);
   const setProtected = usePnlSourceStore((s) => s.setProtected);
   const addNotification = useNotificationStore((s) => s.addNotification);
   const compact = useBadgesCompact();
-
-  useEffect(() => {
-    void refresh(filePath);
-  }, [filePath, refresh]);
 
   if (!status?.owned) return null;
 
@@ -3586,6 +3609,7 @@ function FormatBadge() {
   const source = useModelStore((s) => s.source);
   const filePath = useModelStore((s) => s.filePath);
   const starConverted = useModelStore((s) => s.starImportConverted);
+  const { readOnly } = useModelAccess();
   const compact = useBadgesCompact();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLSpanElement | null>(null);
@@ -3664,10 +3688,11 @@ function FormatBadge() {
           <DialogHeader title={FORMAT_NAME[format]} titleId="format-note-title" onClose={() => setOpen(false)} compact />
           <div style={{ padding: "10px 12px", fontSize: "var(--pnv-fs-12)", lineHeight: 1.5, color: "var(--pnv-text)" }}>
             {FORMAT_EXPLANATION[format]}
+            {!standard && ` ${convertNote(readOnly)}`}
           </div>
-          {!standard && filePath && (
+          {!standard && filePath && !readOnly && (
             <div style={{ display: "flex", justifyContent: "flex-end", padding: "0 12px 12px" }}>
-              <ConvertButton filePath={filePath} compact />
+              <ConvertButton filePath={filePath} compact testId="format-note-convert" />
             </div>
           )}
         </div>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  pnlVersionAndSource,
   expectedWait,
   formatCurrentInstall,
   formFromSourceEntry,
@@ -555,5 +556,16 @@ describe("an empty folder under Another local checkout… (#1342)", () => {
       download_repo: "PrincetonUniversity/PsyNeuLink", download_ref: "devel",
     });
     expect(installRequestBody(into())).toEqual({ source: "local", path: "~/Documents/PNV--my-local-PNL-repo" });
+  });
+});
+
+describe("the version and where it came from, the version once (#599)", () => {
+  const pnl = { version: "0.20.2.0", source: "pypi", branch: null, repo: null, commit: null, path: null } as const;
+  it("says each thing once", () => {
+    expect(pnlVersionAndSource(pnl)).toBe("0.20.2.0 from PyPI");
+    expect(pnlVersionAndSource({ ...pnl, version: "0.21.1.0+23.g535ac960", source: "github", repo: "o/PsyNeuLink", branch: "devel" })).toBe(
+      "0.21.1.0+23.g535ac960 from o/PsyNeuLink @ devel",
+    );
+    expect(pnlVersionAndSource({ ...pnl, version: null, source: "unknown" })).toBe("unknown version");
   });
 });
