@@ -30,6 +30,7 @@ import {
   type Proposal,
   type SandboxStatus,
 } from "./assistantTypes";
+import { mcpClient } from "@/utils/mcpClients";
 
 export type TurnState = "idle" | "running" | "stopping";
 
@@ -134,7 +135,7 @@ interface AssistantState {
   approveReviewed: () => Promise<void>;
   dismissReview: () => void;
 
-  /** Claude over MCP (#201): the setup text with the token; null until fetched. */
+  /** A subscription over MCP (#201, #745): the chosen one's setup text with its token; null until fetched. */
   mcpSetup: McpSetup | null;
   mcpSetupError: string | null;
   mcpStatus: McpStatus | null;
@@ -142,9 +143,9 @@ interface AssistantState {
   /** A new connection token: clients set up with the old one are refused from now on. */
   replaceMcpToken: () => Promise<void>;
   loadMcpStatus: () => Promise<McpStatus | null>;
-  /** Share the open model, as far as visibility allows, for Claude's read_open_model. */
+  /** Share the open model, as far as visibility allows, for the connected program's read_open_model. */
   shareMcpContext: () => Promise<void>;
-  /** While the agent is Claude over MCP: follow its session's tool calls and proposals. Returns a stop function. */
+  /** While the agent is a subscription over MCP: follow its session's tool calls and proposals. Returns a stop function. */
   watchMcp: () => () => void;
 }
 
@@ -530,9 +531,13 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
   mcpStatus: null,
 
   loadMcpSetup: async () => {
+    const client = get().settings.agent.type;
+    if (get().mcpSetup?.agent !== client) set({ mcpSetup: null });
     try {
-      const resp = await assistantFetch("/api/assistant/mcp/setup");
+      const resp = await assistantFetch(`/api/assistant/mcp/setup?client=${client}`);
       const body = await readJson(resp);
+      // Another agent was chosen meanwhile: this one's setup isn't shown as the other's.
+      if (get().settings.agent.type !== client) return;
       if (!resp.ok) {
         const detail = body.detail;
         set({ mcpSetupError: typeof detail === "string" ? detail : `The setup couldn't be fetched (HTTP ${resp.status})` });
@@ -545,8 +550,9 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
   },
 
   replaceMcpToken: async () => {
-    const resp = await assistantFetch("/api/assistant/mcp/token", { method: "POST" });
-    if (resp.ok) {
+    const client = get().settings.agent.type;
+    const resp = await assistantFetch(`/api/assistant/mcp/token?client=${client}`, { method: "POST" });
+    if (resp.ok && get().settings.agent.type === client) {
       set({ mcpSetup: (await readJson(resp)) as unknown as McpSetup, mcpSetupError: null });
       record("assistant", "MCP connection token replaced");
     }
@@ -566,7 +572,7 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
 
   shareMcpContext: async () => {
     const { settings } = get();
-    if (!settings.enabled || settings.agent.type !== "claude_mcp") return;
+    if (!settings.enabled || !mcpClient(settings.agent.type)) return;
     const model = useModelStore.getState();
     const context = contextFor(settings, {
       filePath: model.filePath,
@@ -613,7 +619,7 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
   },
 }));
 
-/** How often the Assistant tab asks for Claude's tool calls and proposals while Claude over MCP is the agent. */
+/** How often the Assistant tab asks for the program's tool calls and proposals while a subscription over MCP is the agent. */
 const MCP_POLL_MS = 1500;
 
 /** The settings as the backend sent them, without what it adds to a GET (`available`). */

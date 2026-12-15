@@ -5,6 +5,7 @@
  */
 
 import type { AssistantContext, AssistantSettings, Proposal } from "@/stores/assistantTypes";
+import { mcpClient, mcpDestination, type McpClient } from "./mcpClients";
 
 /**
  * What in `next` needs the user's consent before it is saved (#369): turning
@@ -15,7 +16,7 @@ import type { AssistantContext, AssistantSettings, Proposal } from "@/stores/ass
 export function needsConsent(prev: AssistantSettings, next: AssistantSettings): string[] {
   if (!prev.enabled && next.enabled) return ["turning the assistant on", `sending messages to ${destination(next.agent)}`];
   const moved = next.agent.type !== prev.agent.type || next.agent.base_url !== prev.agent.base_url;
-  const sends = next.agent.type === "anthropic" || next.agent.type === "claude_mcp" || Boolean(next.agent.base_url);
+  const sends = next.agent.type === "anthropic" || mcpClient(next.agent.type) !== null || Boolean(next.agent.base_url);
   if (prev.enabled && next.enabled && moved && sends) {
     return [`sending messages to ${destination(next.agent)} instead of ${destination(prev.agent)}`];
   }
@@ -33,7 +34,8 @@ export function modelLabel(
   defaultId = "",
 ): string {
   if (settings.agent.type === "none") return "";
-  if (settings.agent.type === "claude_mcp") return "Claude, via Claude Desktop or Claude Code";
+  const subscription = mcpClient(settings.agent.type);
+  if (subscription) return `${subscription.name}, via ${subscription.programs}`;
   const id = settings.agent.model || (settings.agent.type === "anthropic" ? defaultId || ANTHROPIC_DEFAULT_MODEL : "");
   if (!id) return "the server's default model";
   const alias = settings.model_aliases[id];
@@ -44,10 +46,11 @@ export function modelLabel(
 /** The backend's default Claude model when none is chosen (agents.DEFAULT_ANTHROPIC_MODEL). */
 export const ANTHROPIC_DEFAULT_MODEL = "claude-opus-5-5";
 
-/** The host messages go to, for a short summary: "api.anthropic.com", "localhost:11434". */
+/** Who messages go to, for a short summary: "api.anthropic.com", "localhost:11434", "OpenAI, through Codex on this machine". */
 export function destinationHost(agent: AssistantSettings["agent"]): string | null {
   if (agent.type === "none") return null;
-  if (agent.type === "claude_mcp") return "Claude Desktop or Claude Code on this machine";
+  const subscription = mcpClient(agent.type);
+  if (subscription) return `${subscription.company}, through ${subscription.programs} on this machine`;
   const where = destination(agent);
   try {
     return new URL(where).host || where;
@@ -118,19 +121,22 @@ export async function sha256Hex(text: string): Promise<string> {
 
 export const ANTHROPIC_URL = "https://api.anthropic.com";
 
-/** Where messages go with Claude over MCP (#201); the backend's settings.MCP_DESTINATION. */
-export const MCP_DESTINATION = "Claude Desktop or Claude Code on this machine, under your Claude subscription";
-
 /** The real address messages go to for `agent`, as the backend sees it. */
 export function destination(agent: AssistantSettings["agent"]): string {
   if (agent.type === "anthropic") return agent.base_url || ANTHROPIC_URL;
   if (agent.type === "openai_compatible") return agent.base_url || "(no server address yet)";
-  if (agent.type === "claude_mcp") return MCP_DESTINATION;
+  const subscription = mcpClient(agent.type);
+  if (subscription) return mcpDestination(subscription);
   return "nowhere (no agent)";
 }
 
 /** Where a message goes, for the chosen agent: said in Settings, in plain words, with the real address. */
 export function whereDataGoes(agent: AssistantSettings["agent"]): string {
+  const subscription = mcpClient(agent.type);
+  if (subscription) {
+    const { name, programs, company, note } = subscription;
+    return `You talk to ${name} in ${programs}, under your own ${subscription.subscription} and ${company}'s terms. When ${name} asks, PsyNeuView gives it the context you allow below through its tools, so that context goes to ${company}, and its changes come here as proposals for you to accept or reject. No API key is kept in PsyNeuView.${note}`;
+  }
   switch (agent.type) {
     case "anthropic":
       return agent.base_url
@@ -140,25 +146,24 @@ export function whereDataGoes(agent: AssistantSettings["agent"]): string {
       return agent.base_url
         ? `Messages and the context you allow are sent to ${agent.base_url}. If that is on this machine, nothing leaves it; otherwise it goes wherever that server is.`
         : "Messages and the context you allow are sent to the server address you give below.";
-    case "claude_mcp":
-      return "You talk to Claude in Claude Desktop or Claude Code, under your own Claude subscription and Anthropic's terms. When Claude asks, PsyNeuView gives it the context you allow below through its tools, and its changes come here as proposals for you to accept or reject. No API key is kept in PsyNeuView.";
     default:
       return "No agent is chosen, so nothing is sent anywhere.";
   }
 }
 
-/** The status line for Claude over MCP (#201): connected, when last heard from, or how to connect. */
+/** The status line for a subscription over MCP (#201): connected, when last heard from, or how to connect. */
 export function mcpConnectionWords(
+  who: McpClient,
   status: { connected: boolean; seconds_ago: number | null; client: string } | null,
   { inSettings = false }: { inSettings?: boolean } = {},
 ): string {
-  if (!status || status.seconds_ago === null) return inSettings ? "No Claude client has connected yet." : "No Claude client has connected yet. The setup is in Settings ▸ AI assistant.";
-  const who = status.client ? ` (${status.client})` : "";
+  if (!status || status.seconds_ago === null) return `No ${who.client} has connected yet.${inSettings ? "" : " The setup is in Settings ▸ AI assistant."}`;
+  const called = status.client ? ` (${status.client})` : "";
   const when = status.seconds_ago < 5 ? "just now" : status.seconds_ago < 120 ? `${status.seconds_ago} seconds ago` : `${Math.round(status.seconds_ago / 60)} minutes ago`;
-  return status.connected ? `Claude is connected${who}, last heard from ${when}.` : `Not connected. A Claude client${who} was last heard from ${when}.`;
+  return status.connected ? `${who.name} is connected${called}, last heard from ${when}.` : `Not connected. A ${who.client}${called} was last heard from ${when}.`;
 }
 
-/** How many tool calls Claude has made in the current limit window (#201), or null before any client has connected. */
+/** How many tool calls have been made in the current limit window (#201), or null before any client has connected. */
 export function mcpToolCallWords(
   status: { seconds_ago: number | null; tool_calls?: { used: number; limit: number; minutes: number } } | null,
 ): string | null {

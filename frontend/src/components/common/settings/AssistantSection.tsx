@@ -12,11 +12,11 @@
  *
  * The API key is write-only: the page learns only whether one is set.
  *
- * Claude over MCP (#201) is one more agent choice: the user's own Claude
- * subscription, through Claude Desktop or Claude Code, which connect to
- * PsyNeuView's MCP server. Choosing it shows the setup to copy (with the
- * connection token) and whether a client is connected, instead of the model
- * and the API key.
+ * A subscription over MCP is one more agent choice each: Claude, through
+ * Claude Desktop or Claude Code (#201), and ChatGPT, through Codex (#745),
+ * which connect to PsyNeuView's MCP server. Choosing one shows the setup to
+ * copy (with its connection token) and whether a client is connected, instead
+ * of the model and the API key.
  */
 
 import { useEffect, useState, type ReactNode } from "react";
@@ -24,6 +24,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { agentKey, useAssistantStore, type ConnectionTest } from "@/stores/assistantStore";
 import type { AssistantSettings, Autonomy, AgentType, FolderAccess, SandboxStatus, Saving } from "@/stores/assistantTypes";
 import { ANTHROPIC_DEFAULT_MODEL, destinationHost, mcpConnectionWords, mcpToolCallWords, sharedWords, whereDataGoes } from "@/utils/assistantProposals";
+import { MCP_CLIENTS, mcpChoice, mcpClient, type McpClient } from "@/utils/mcpClients";
 import { copyToClipboard } from "@/utils/revealPath";
 import { Button } from "../Button";
 import { Group, SettingLabel, errorStyle, inputStyle, mutedStyle, selectStyle } from "./shared";
@@ -32,7 +33,8 @@ const AGENT_LABELS: Record<AgentType, string> = {
   none: "None (off)",
   anthropic: "Anthropic (Claude), with your API key",
   openai_compatible: "An OpenAI-compatible server (local or remote)",
-  claude_mcp: "Claude (your subscription, via Claude Desktop or Claude Code)",
+  claude_mcp: mcpChoice(MCP_CLIENTS.claude_mcp),
+  chatgpt_mcp: mcpChoice(MCP_CLIENTS.chatgpt_mcp),
 };
 
 /** Why Test connection and the model list wait (#369): the backend says the same. */
@@ -57,6 +59,7 @@ export function AssistantSection() {
   const pendingRaise = useAssistantStore((s) => s.pendingRaise);
   const sandbox = useAssistantStore((s) => s.sandbox);
 
+  const subscription = mcpClient(settings.agent.type);
   const change = (patch: Partial<AssistantSettings>) => void save({ ...settings, ...patch });
   const visibility = (key: keyof AssistantSettings["visibility"], value: boolean) =>
     change({ visibility: { ...settings.visibility, [key]: value } });
@@ -106,7 +109,7 @@ export function AssistantSection() {
             </option>
           ))}
         </select>
-        {settings.agent.type === "claude_mcp" ? <McpSetupPanel /> : <ModelChoice settings={settings} disabled={saving} onChange={change} />}
+        {subscription ? <McpSetupPanel key={settings.agent.type} agent={settings.agent.type} client={subscription} /> : <ModelChoice settings={settings} disabled={saving} onChange={change} />}
         {settings.agent.type === "openai_compatible" && (
           <div style={{ marginTop: 12 }}>
             <SettingLabel title="Server address" htmlFor="setting-assistant-agent-base-url">
@@ -122,7 +125,7 @@ export function AssistantSection() {
             />
           </div>
         )}
-        {settings.agent.type !== "claude_mcp" && <ApiKeySetting />}
+        {!subscription && <ApiKeySetting />}
       </Group>
 
       <Group id="assistant-permissions" title="What it may do">
@@ -411,13 +414,14 @@ function TurnOnConsent({ next }: { next: AssistantSettings }) {
   const confirmRaise = useAssistantStore((s) => s.confirmRaise);
   const cancelRaise = useAssistantStore((s) => s.cancelRaise);
   const host = destinationHost(next.agent);
+  const subscription = mcpClient(next.agent.type);
   return (
     <div data-testid="assistant-raise-confirm" data-kind="turn-on" style={{ ...consentBoxStyle, marginBottom: 14 }}>
       <div style={{ fontWeight: 600 }}>Turn on the AI assistant? Privacy and permissions</div>
       <ul style={{ margin: "6px 0 8px 18px", padding: 0, lineHeight: 1.5 }}>
         <li>
           <b>What is shared:</b> {sharedWords(next)},{" "}
-          {next.agent.type === "claude_mcp" ? "when Claude asks for it through PsyNeuView's tools." : "with each message you send in the Assistant tab."}
+          {subscription ? `when ${subscription.name} asks for it through PsyNeuView's tools.` : "with each message you send in the Assistant tab."}
         </li>
         <li>
           <b>With whom:</b>{" "}
@@ -589,7 +593,7 @@ export function AssistantModelIdSetting() {
         id="setting-assistant-agent-model-id"
         data-testid="setting-assistant-agent-model-id"
         value={settings.agent.model}
-        disabled={saving || settings.agent.type === "none" || settings.agent.type === "claude_mcp"}
+        disabled={saving || settings.agent.type === "none" || mcpClient(settings.agent.type) !== null}
         placeholder={settings.agent.type === "none" ? "Choose an agent in AI assistant first" : "claude-opus-5-5"}
         onCommit={(model) => void save({ ...settings, agent: { ...settings.agent, model } })}
       />
@@ -598,14 +602,16 @@ export function AssistantModelIdSetting() {
 }
 
 /**
- * Claude over MCP (#201): the two setups to copy, the connection token they
- * carry, and whether a client is connected. Claude Desktop and Claude Code
- * are signed in with the user's subscription; PsyNeuView keeps no API key.
+ * A subscription over MCP (#201, #745): the setups to copy, the connection
+ * token they carry, and whether a client is connected. The program is signed
+ * in with the user's subscription; PsyNeuView keeps no API key. One panel for
+ * every entry of `MCP_CLIENTS`.
  */
-function McpSetupPanel() {
-  const setup = useAssistantStore((s) => s.mcpSetup);
+function McpSetupPanel({ agent, client }: { agent: AgentType; client: McpClient }) {
+  // Only this choice's own: a setup or a status fetched for another isn't shown as this one's.
+  const setup = useAssistantStore((s) => (s.mcpSetup?.agent === agent ? s.mcpSetup : null));
   const setupError = useAssistantStore((s) => s.mcpSetupError);
-  const status = useAssistantStore((s) => s.mcpStatus);
+  const status = useAssistantStore((s) => (s.mcpStatus?.agent === agent ? s.mcpStatus : null));
   const loadMcpSetup = useAssistantStore((s) => s.loadMcpSetup);
   const loadMcpStatus = useAssistantStore((s) => s.loadMcpStatus);
   const replaceMcpToken = useAssistantStore((s) => s.replaceMcpToken);
@@ -637,8 +643,8 @@ function McpSetupPanel() {
         style={{ color: status?.connected ? "var(--pnv-success)" : "var(--pnv-text-hint)" }}
       >
         {status?.connected ? "● " : "○ "}
-        {mcpConnectionWords(status, { inSettings: true })}
-        {!assistantOn && " Claude can connect only while the assistant is on."}
+        {mcpConnectionWords(client, status, { inSettings: true })}
+        {!assistantOn && ` ${client.name} can connect only while the assistant is on.`}
       </div>
       {mcpToolCallWords(status) && (
         <div data-testid="assistant-mcp-tool-calls" style={{ ...mutedStyle, marginTop: 2 }}>
@@ -647,35 +653,29 @@ function McpSetupPanel() {
       )}
       {setupError && <div style={{ ...errorStyle, marginTop: 6 }}>{setupError}</div>}
 
-      <div style={{ marginTop: 12 }}>
-        <SettingLabel title="Claude Code">Run this once in Terminal. It adds PsyNeuView for every project.</SettingLabel>
-      </div>
-      <SetupText testId="assistant-mcp-claude-code" text={setup?.claude_code ?? "…"} />
-      <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 4 }}>
-        <Button kind="small" data-testid="assistant-mcp-copy-claude-code" disabled={!setup} onClick={() => setup && void copy("claude-code", setup.claude_code)}>
-          Copy
-        </Button>
-        <CopiedNote which="claude-code" copied={copied} />
-      </div>
-
-      <div style={{ marginTop: 12 }}>
-        <SettingLabel title="Claude Desktop">
-          In Claude Desktop, open Settings ▸ Developer ▸ Edit Config. Add this to claude_desktop_config.json (inside an
-          existing "mcpServers", add only the "psyneuview" entry), save, and restart Claude Desktop.
-        </SettingLabel>
-      </div>
-      <SetupText testId="assistant-mcp-claude-desktop" text={setup?.claude_desktop ?? "…"} />
-      <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 4 }}>
-        <Button kind="small" data-testid="assistant-mcp-copy-claude-desktop" disabled={!setup} onClick={() => setup && void copy("claude-desktop", setup.claude_desktop)}>
-          Copy
-        </Button>
-        <CopiedNote which="claude-desktop" copied={copied} />
-      </div>
+      {client.setups.map(({ id, title, how, text }) => {
+        const value = setup && text(setup);
+        return (
+          <div key={id}>
+            <div style={{ marginTop: 12 }}>
+              <SettingLabel title={title}>{how}</SettingLabel>
+            </div>
+            <SetupText testId={`assistant-mcp-${id}`} text={value ?? "…"} />
+            <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 4 }}>
+              <Button kind="small" data-testid={`assistant-mcp-copy-${id}`} disabled={!value} onClick={() => value && void copy(id, value)}>
+                Copy
+              </Button>
+              <CopiedNote which={id} copied={copied} />
+            </div>
+          </div>
+        );
+      })}
 
       <div style={{ ...mutedStyle, marginTop: 12 }}>
         Both include a connection token, kept in your Keychain, that lets the command in; without it PsyNeuView refuses
-        the connection. Treat it like a password. Claude can read the open model and the files you allow, and propose
-        changes; it can't change these settings, accept its own proposals, or run anything you haven't reviewed.{" "}
+        the connection. Treat it like a password. With PsyNeuView's tools, {client.name} can read the open model and the
+        files you allow, and propose changes; it can't change these settings, accept its own proposals, or run anything
+        you haven't reviewed. Don't let it control PsyNeuView's window or browser tab: a click there counts as yours.{" "}
         <Button kind="link" data-testid="assistant-mcp-replace-token" onClick={() => void replaceMcpToken()}>
           Make a new token
         </Button>{" "}

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { DEFAULT_ASSISTANT_SETTINGS, type Proposal } from "@/stores/assistantTypes";
 import { contextFor, destinationHost, mcpConnectionWords, mcpToolCallWords, modelLabel, needsConsent, pendingProposals, setProposalState, sharedWords, whereDataGoes, withProposal } from "./assistantProposals";
+import { MCP_CLIENTS } from "./mcpClients";
 
 const base = DEFAULT_ASSISTANT_SETTINGS;
 
@@ -87,27 +88,38 @@ describe("modelLabel (#370)", () => {
   });
 });
 
-describe("Claude over MCP (#201)", () => {
-  const mcp = { type: "claude_mcp" as const, model: "", base_url: "" };
+describe.each([
+  ["claude_mcp", "Claude", "Claude Desktop or Claude Code", "Anthropic", "Claude subscription", "Claude client"],
+  ["chatgpt_mcp", "ChatGPT", "Codex", "OpenAI", "ChatGPT plan", "Codex client"],
+] as const)("a subscription over MCP (#201, #745): %s", (type, name, programs, company, plan, client) => {
+  const mcp = { type, model: "", base_url: "" };
+  const who = MCP_CLIENTS[type];
 
-  it("asks before switching to it while on, naming Claude Desktop or Claude Code", () => {
-    const on = { ...base, enabled: true, agent: { type: "anthropic" as const, model: "", base_url: "" } };
+  it("asks before switching to it while on, naming the company and the program", () => {
+    const on = { ...base, enabled: true, agent: { type: "openai_compatible" as const, model: "", base_url: "http://localhost:1" } };
     const raised = needsConsent(on, { ...on, agent: mcp });
     expect(raised).toHaveLength(1);
-    expect(raised[0]).toContain("Claude Desktop or Claude Code");
+    expect(raised[0]).toContain(`${company}, through ${programs}`);
+  });
+
+  it("asks before switching from one subscription to the other", () => {
+    const other = type === "claude_mcp" ? "chatgpt_mcp" : "claude_mcp";
+    const on = { ...base, enabled: true, agent: { ...mcp, type: other as typeof type } };
+    expect(needsConsent(on, { ...on, agent: mcp })).toHaveLength(1);
   });
 
   it("says where messages go and that no key is kept", () => {
-    expect(destinationHost(mcp)).toBe("Claude Desktop or Claude Code on this machine");
-    expect(whereDataGoes(mcp)).toContain("your own Claude subscription");
+    expect(destinationHost(mcp)).toBe(`${company}, through ${programs} on this machine`);
+    expect(whereDataGoes(mcp)).toContain(`your own ${plan} and ${company}'s terms`);
+    expect(whereDataGoes(mcp)).toContain(`that context goes to ${company}`);
     expect(whereDataGoes(mcp)).toContain("No API key is kept in PsyNeuView");
-    expect(modelLabel({ ...base, agent: mcp }, [])).toBe("Claude, via Claude Desktop or Claude Code");
+    expect(modelLabel({ ...base, agent: mcp }, [])).toBe(`${name}, via ${programs}`);
   });
 
   it("words the connection status", () => {
-    expect(mcpConnectionWords(null)).toContain("No Claude client has connected yet");
-    expect(mcpConnectionWords({ connected: true, seconds_ago: 2, client: "claude-code 2.1" })).toBe("Claude is connected (claude-code 2.1), last heard from just now.");
-    expect(mcpConnectionWords({ connected: false, seconds_ago: 600, client: "" })).toBe("Not connected. A Claude client was last heard from 10 minutes ago.");
+    expect(mcpConnectionWords(who, null)).toContain(`No ${client} has connected yet`);
+    expect(mcpConnectionWords(who, { connected: true, seconds_ago: 2, client: "tool 2.1" })).toBe(`${name} is connected (tool 2.1), last heard from just now.`);
+    expect(mcpConnectionWords(who, { connected: false, seconds_ago: 600, client: "" })).toBe(`Not connected. A ${client} was last heard from 10 minutes ago.`);
   });
 
   it("words the tool calls in the current limit window", () => {

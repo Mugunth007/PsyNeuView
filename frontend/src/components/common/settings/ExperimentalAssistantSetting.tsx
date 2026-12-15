@@ -52,8 +52,8 @@ export function ExperimentalAssistantSetting() {
         />
         <SettingLabel title="AI assistant (experimental, not yet security-reviewed)" htmlFor="experimental-assistant-toggle">
           <p style={{ margin: 0 }}>
-            Adds the AI assistant: an Assistant tab and an AI assistant section in Settings, where you connect Claude
-            or another model. Off by default; while it is off, none of it is there.
+            Adds the AI assistant: an Assistant tab and an AI assistant section in Settings, where you connect Claude,
+            ChatGPT or another model. Off by default; while it is off, none of it is there.
           </p>
         </SettingLabel>
       </div>

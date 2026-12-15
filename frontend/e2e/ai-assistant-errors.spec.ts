@@ -23,7 +23,7 @@ import path from "path";
 
 type Page = import("@playwright/test").Page;
 
-const NO_KEY = "No API key is set for the assistant. Add one in Settings ▸ AI assistant, or connect Claude instead.";
+const NO_KEY = "No API key is set for the assistant. Add one in Settings ▸ AI assistant, or connect your Claude or ChatGPT subscription instead.";
 
 async function shot(page: Page, name: string) {
   const dir = process.env.SHOTS_DIR;

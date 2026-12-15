@@ -7,11 +7,12 @@
  */
 
 /**
- * `claude_mcp` (#201): no agent is called from PsyNeuView. Claude Desktop or
- * Claude Code, signed in with the user's subscription, connects to
- * PsyNeuView's MCP server and uses the same tools; proposals still come here.
+ * `claude_mcp` (#201) and `chatgpt_mcp` (#745): no agent is called from
+ * PsyNeuView. A program signed in with the user's subscription (Claude Desktop
+ * or Claude Code; Codex) connects to PsyNeuView's MCP server and uses the same
+ * tools; proposals still come here. Their words are in `utils/mcpClients.ts`.
  */
-export type AgentType = "none" | "anthropic" | "openai_compatible" | "claude_mcp";
+export type AgentType = "none" | "anthropic" | "openai_compatible" | "claude_mcp" | "chatgpt_mcp";
 export type Autonomy = "answer" | "suggest" | "app_edits";
 export type Saving = "always_ask" | "structured_without_asking";
 export type FolderAccess = "read" | "read_write";
@@ -85,8 +86,10 @@ export interface SandboxStatus {
   forced: "on" | "off" | null;
 }
 
-/** GET /api/assistant/mcp/setup (#201): what to paste into Claude Code and Claude Desktop. */
+/** GET /api/assistant/mcp/setup?client= (#201, #745): what to paste into that subscription's programs. */
 export interface McpSetup {
+  /** The choice it is for: the token in it opens only that one. */
+  agent: AgentType;
   /** This backend's address, for information: the setup itself names none, since the command finds the backend through the discovery file. */
   url: string;
   command: string;
@@ -94,21 +97,27 @@ export interface McpSetup {
   env_names: string[];
   /** Where this backend writes its discovery file. */
   discovery_file: string;
-  /** The `claude mcp add …` line, token included. */
-  claude_code: string;
-  /** The `mcpServers` JSON for claude_desktop_config.json, token included. */
-  claude_desktop: string;
+  /** claude_mcp: the `claude mcp add …` line, token included. */
+  claude_code?: string;
+  /** claude_mcp: the `mcpServers` JSON for claude_desktop_config.json, token included. */
+  claude_desktop?: string;
+  /** chatgpt_mcp: the `codex mcp add …` line, token included. */
+  codex_cli?: string;
+  /** chatgpt_mcp: the `[mcp_servers.psyneuview]` tables for ~/.codex/config.toml, token included. */
+  codex_config?: string;
   token: string;
 }
 
 /** GET /api/assistant/mcp/status (#201). */
 export interface McpStatus {
+  /** The choice it is about. */
+  agent: AgentType;
   connected: boolean;
   /** Seconds since the epoch, or null when no client has been heard from. */
   last_seen: number | null;
   seconds_ago: number | null;
   client: string;
-  /** The assistant is on with Claude over MCP chosen. */
+  /** The assistant is on with a subscription over MCP chosen. */
   active: boolean;
   /** The MCP session the page polls for tool calls and proposals; null unless active. */
   session_id: string | null;

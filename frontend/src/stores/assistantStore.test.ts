@@ -184,7 +184,7 @@ describe("assistantStore (#179)", () => {
   });
 
   it("a message refused before sending says why in the conversation, not as an HTTP status (#586)", async () => {
-    const message = "No API key is set for the assistant. Add one in Settings ▸ AI assistant, or connect Claude instead.";
+    const message = "No API key is set for the assistant. Add one in Settings ▸ AI assistant, or connect your Claude or ChatGPT subscription instead.";
     answers["POST /api/assistant/sessions"] = () => json({ id: "s1" });
     answers["POST /api/assistant/sessions/s1/messages"] = () => json({ detail: { reason: "no_key", message } }, 400);
     await useAssistantStore.getState().send("hello");

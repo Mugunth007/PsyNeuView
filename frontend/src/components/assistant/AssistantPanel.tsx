@@ -15,6 +15,7 @@ import { useShortcutKeys } from "@/shortcuts/useAppShortcuts";
 import { useAssistantStore } from "@/stores/assistantStore";
 import type { AssistantEvent, Proposal } from "@/stores/assistantTypes";
 import { mcpConnectionWords, modelLabel, pendingProposals } from "@/utils/assistantProposals";
+import { mcpClient } from "@/utils/mcpClients";
 import { Button } from "../common/Button";
 import { openSettings } from "../common/settings/sections";
 import { SafeText } from "./SafeText";
@@ -44,14 +45,15 @@ export function AssistantPanel() {
   const rejectProposal = useAssistantStore((s) => s.rejectProposal);
   const reviewOffer = useAssistantStore((s) => s.reviewOffer);
   const watchMcp = useAssistantStore((s) => s.watchMcp);
-  const mcpStatus = useAssistantStore((s) => s.mcpStatus);
-  const viaMcp = settings.agent.type === "claude_mcp";
+  // Only the chosen one's: a status fetched for another isn't shown as this one's.
+  const mcpStatus = useAssistantStore((s) => (s.mcpStatus?.agent === s.settings.agent.type ? s.mcpStatus : null));
+  const viaMcp = mcpClient(settings.agent.type);
   const visibilityKey = JSON.stringify(settings.visibility);
   const [draft, setDraft] = useState("");
 
-  // Claude over MCP: follow the connection, and share the open model as it
-  // changes. Again when what may be shared changes.
-  useEffect(() => (viaMcp ? watchMcp() : undefined), [viaMcp, visibilityKey, watchMcp]);
+  // A subscription over MCP: follow the connection, and share the open model
+  // as it changes. Again when what may be shared, or which one, changes.
+  useEffect(() => (viaMcp ? watchMcp() : undefined), [viaMcp?.name, visibilityKey, watchMcp]);
   const listRef = useRef<HTMLDivElement>(null);
 
   // The Stop shortcut (Mod+.) reaches here; it declines when nothing runs.
@@ -118,9 +120,9 @@ export function AssistantPanel() {
 
       {viaMcp ? (
         <div data-testid="assistant-mcp-note" style={{ padding: "8px 12px", borderTop: "1px solid var(--pnv-border-faint)", background: "var(--pnv-surface-muted)", fontSize: "var(--pnv-fs-12)", lineHeight: 1.4 }}>
-          Use Claude Desktop or Claude Code to talk to the assistant; proposals appear here for you to accept or reject.
+          Use {viaMcp.programs} to talk to the assistant; proposals appear here for you to accept or reject.
           <span data-testid="assistant-mcp-connection" style={{ display: "block", marginTop: 2, color: mcpStatus?.connected ? "var(--pnv-success)" : "var(--pnv-text-hint)" }}>
-            {mcpConnectionWords(mcpStatus)}
+            {mcpConnectionWords(viaMcp, mcpStatus)}
           </span>
         </div>
       ) : (
