@@ -228,7 +228,7 @@ export async function detectEngine(): Promise<Detection> {
     }
     return {
       reason: "mac-unavailable",
-      message: "Voice input isn't available: this Mac can't recognise English speech on the Mac itself.",
+      message: "Voice input isn't available: this Mac can't recognize English speech on the Mac itself.",
     };
   }
   const SR = standardRecognition();
