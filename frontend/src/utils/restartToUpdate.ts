@@ -1,0 +1,71 @@
+/**
+ * Installing an app update from the page (PsyNeuView-MacApp#130): Install and
+ * restart, Restart to update, Cancel and Try again, the same from the notice,
+ * Settings and the PsyNeuView menu.
+ *
+ * Restart to update asks about unsaved edits first: Save, Don't save, or
+ * Cancel. Always, even with Versions on: the restart can come minutes after
+ * the click, in the middle of other work.
+ */
+
+import { useAppUpdateProgressStore } from "@/stores/appUpdateProgressStore";
+import { useNotificationStore } from "@/stores/notificationStore";
+import { cancelUpdateRestart, dismissUpdateFailure, installAndRelaunch, installMacAppUpdate, retryUpdate } from "./macAppSettings";
+import type { UpdateStep } from "./appUpdateNotice";
+import { hasUnsavedEdits, useRestartPromptStore } from "./restartPsyNeuView";
+
+const say = (what: string) => (e: unknown) =>
+  useNotificationStore.getState().addNotification("error", `${what}: ${(e as Error)?.message ?? e}`);
+
+/** Restart to update: at once with nothing unsaved, otherwise ask first. */
+export async function restartToUpdate(): Promise<void> {
+  if (hasUnsavedEdits()) {
+    useRestartPromptStore.getState().show("update");
+    return;
+  }
+  await installAndRelaunch().catch(say("Couldn't restart"));
+}
+
+/**
+ * Install and restart. The app downloads the update if it isn't here yet and
+ * answers with its progress. An app from before #130 doesn't, so the page
+ * says what that app will do.
+ */
+export async function installUpdate(version: string | undefined, autoInstall: boolean): Promise<void> {
+  const store = useAppUpdateProgressStore.getState();
+  // With automatic install on, the older app is downloading what it found;
+  // with it off, its own window opens.
+  if (!store.progress && autoInstall && version) store.setOlderAppAsked(version);
+  await installMacAppUpdate().catch(say("Couldn't start the update"));
+}
+
+/** Do what a button or menu item offers. */
+export function runUpdateStep(step: UpdateStep, version: string | undefined, autoInstall: boolean): void {
+  switch (step) {
+    case "restart":
+      void restartToUpdate();
+      break;
+    case "install":
+    case "restartWhenReady":
+      void installUpdate(version, autoInstall);
+      break;
+    case "cancelRestart":
+      cancelUpdateRestart().catch(say("Couldn't cancel"));
+      break;
+    case "retry":
+      retryUpdate().catch(say("Couldn't try again"));
+      break;
+    case "dismiss":
+      dismissUpdateFailure().catch(() => {});
+      break;
+  }
+}
+
+/** Tell the Mac app, for its other windows, whether a restart would lose edits. */
+export function reportUnsavedWork(): () => void {
+  const w = window as Window & { __pnvHasUnsavedWork?: () => boolean };
+  w.__pnvHasUnsavedWork = hasUnsavedEdits;
+  return () => {
+    delete w.__pnvHasUnsavedWork;
+  };
+}

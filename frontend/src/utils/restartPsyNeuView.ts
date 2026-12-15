@@ -10,6 +10,9 @@
  * - Otherwise it asks: Save, Don't save, or Cancel (RestartPsyNeuViewDialog).
  *
  * A version that can't be kept falls back to asking.
+ *
+ * The same question stands before a restart to update the app
+ * (utils/restartToUpdate.ts, PsyNeuView-MacApp#130), which always asks.
  */
 
 import { create } from "zustand";
@@ -20,7 +23,7 @@ import { useNotificationStore } from "@/stores/notificationStore";
 import { isProtected, usePnlSourceStore } from "@/stores/pnlSourceStore";
 import { record } from "./activityLog";
 import { createCheckpoint, editorBuilt } from "./checkpoints";
-import { runMacAppAction } from "./macAppSettings";
+import { installAndRelaunch, runMacAppAction } from "./macAppSettings";
 import { requestSave } from "./saveRequest";
 
 export type RestartPlan = "restart" | "keep-version" | "ask";
@@ -40,11 +43,15 @@ export function hasUnsavedEdits(): boolean {
   return true;
 }
 
+/** What the restart is for: the server and this page, or an app update. */
+export type RestartPurpose = "restart" | "update";
+
 interface PromptState {
   open: boolean;
+  purpose: RestartPurpose;
   busy: boolean;
   error: string | null;
-  show: () => void;
+  show: (purpose?: RestartPurpose) => void;
   hide: () => void;
   set: (patch: Partial<Pick<PromptState, "busy" | "error">>) => void;
 }
@@ -52,16 +59,18 @@ interface PromptState {
 /** The Save / Don't save / Cancel question. */
 export const useRestartPromptStore = create<PromptState>((set) => ({
   open: false,
+  purpose: "restart",
   busy: false,
   error: null,
-  show: () => set({ open: true, busy: false, error: null }),
+  show: (purpose = "restart") => set({ open: true, purpose, busy: false, error: null }),
   hide: () => set({ open: false, busy: false, error: null }),
   set: (patch) => set(patch),
 }));
 
-async function restartNow(): Promise<boolean> {
+async function restartNow(purpose: RestartPurpose = "restart"): Promise<boolean> {
   try {
-    await runMacAppAction("restartPsyNeuView");
+    if (purpose === "update") await installAndRelaunch();
+    else await runMacAppAction("restartPsyNeuView");
     return true;
   } catch (e) {
     useNotificationStore.getState().addNotification("error", `PsyNeuView couldn't restart: ${(e as Error).message}`);
@@ -95,7 +104,7 @@ export async function restartPsyNeuView(): Promise<void> {
 /** The dialog's answers. */
 export async function answerRestartPrompt(answer: "save" | "dont-save" | "cancel"): Promise<void> {
   const prompt = useRestartPromptStore.getState();
-  record("menu", `Restart PsyNeuView: ${answer === "save" ? "Save" : answer === "dont-save" ? "Don't save" : "Cancel"}`);
+  record("menu", `${prompt.purpose === "update" ? "Restart to update" : "Restart PsyNeuView"}: ${answer === "save" ? "Save" : answer === "dont-save" ? "Don't save" : "Cancel"}`);
   if (answer === "cancel") {
     prompt.hide();
     return;
@@ -110,7 +119,7 @@ export async function answerRestartPrompt(answer: "save" | "dont-save" | "cancel
     }
   }
   prompt.set({ busy: true });
-  const ok = await restartNow();
+  const ok = await restartNow(prompt.purpose);
   if (ok) prompt.hide();
   else prompt.set({ busy: false });
 }

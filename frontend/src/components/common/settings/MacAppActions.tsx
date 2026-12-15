@@ -17,7 +17,9 @@ import { useState, type ReactNode } from "react";
 import { useUIStore } from "@/stores/uiStore";
 import { hasSettingsBridge, macAppCan, runMacAppAction, type MacAppAction } from "@/utils/macAppSettings";
 import { checkForAppUpdatesNow, useAppUpdateCheckStore } from "@/stores/appUpdateCheckStore";
-import { checkResultSentence } from "@/utils/appUpdateNotice";
+import { useAppUpdateProgressStore } from "@/stores/appUpdateProgressStore";
+import { checkResultSentence, progressSteps, progressText, updateMenuItem, type UpdateStep } from "@/utils/appUpdateNotice";
+import { runUpdateStep } from "@/utils/restartToUpdate";
 import { DeveloperBadge } from "../DeveloperBadge";
 import { Button } from "../Button";
 import { useMacAppSettings } from "../MacAppSettingsSection";
@@ -57,14 +59,21 @@ function Message({ message, testId }: { message: { text: string; error: boolean 
  * it finds shows here and in the update notice (#739): "Checking…", "You're
  * up to date (X)", "Found X: …" or what went wrong. An app from before #739
  * says it in its own window instead, and nothing shows here.
+ *
+ * Under it, the update itself, with the notice's own buttons, so Later in the
+ * notice never hides the way to install it (PsyNeuView-MacApp#130).
  */
 export function CheckNowButton() {
   const { settings } = useMacAppSettings();
   const [asking, setAsking] = useState(false);
   const check = useAppUpdateCheckStore((s) => s.result);
+  const progress = useAppUpdateProgressStore((s) => s.progress);
   if (!macAppCan(settings, "checkNow")) return null;
   const checking = asking || check?.state === "checking";
-  const said = check && check.state !== "checking" ? checkResultSentence(check, !!settings?.autoInstallUpdates) : null;
+  const downloading = progressText(progress);
+  const offer = downloading ? null : updateMenuItem(progress, settings?.appUpdate);
+  const steps: { step: UpdateStep; label: string; tip?: string }[] = downloading ? progressSteps(progress) : offer ? [offer] : [];
+  const said = !downloading && check && check.state !== "checking" ? checkResultSentence(check, !!settings?.autoInstallUpdates) : null;
   return (
     <div style={{ marginTop: 8 }}>
       <Button
@@ -81,6 +90,19 @@ export function CheckNowButton() {
         {checking ? "Checking…" : "Check now"}
       </Button>
       {said && <Message message={{ text: said, error: check?.state === "error" }} testId="check-now-message" />}
+      {downloading && (
+        <Message message={{ text: downloading, error: progress?.state === "failed" }} testId="update-progress-in-settings" />
+      )}
+      {steps.length > 0 && (
+        <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
+          {steps.map((s) => (
+            <Button key={s.step} data-testid={`update-step-${s.step}`} kind="small" size="slim" data-tip={s.tip}
+              onClick={() => runUpdateStep(s.step, settings?.appUpdate?.version, !!settings?.autoInstallUpdates)}>
+              {s.label}
+            </Button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

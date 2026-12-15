@@ -5,7 +5,7 @@
 // for that version for a day; a newer version shows again at once. In a
 // browser there is no app and no notice.
 
-import type { MacAppInfo, MacAppSettings, MacAppUpdate, UpdateCheckResult } from "./macAppSettings";
+import type { MacAppInfo, MacAppSettings, MacAppUpdate, UpdateCheckResult, UpdateProgress } from "./macAppSettings";
 import { ago } from "./runningFrom";
 
 export const UPDATE_NOTICE_DISMISS_KEY = "psyneuview.appUpdate.dismissed";
@@ -176,6 +176,100 @@ export function psyneuviewVersionLine(
   const released = releasedPhrase(install.includedReleasedAt, now);
   return released ? `${version}, ${released}` : version;
 }
+
+// ── A download under way (PsyNeuView-MacApp#130) ────────────────────────────
+// "Downloading 0.6.22… 40%", then Restart to update to 0.6.22. Install and
+// restart clicked meanwhile is remembered: "PsyNeuView will restart when
+// 0.6.22 has downloaded", with Cancel. Slow, stuck and failed say so.
+
+/** What a button or menu item does about an update. */
+export type UpdateStep = "restart" | "install" | "restartWhenReady" | "cancelRestart" | "retry" | "dismiss";
+
+const named = (p: UpdateProgress) => p.version ?? "the update";
+
+/** What the notice and Settings say about a download; null when there is none. */
+export function progressText(p: UpdateProgress | null): string | null {
+  if (!p || p.state === "idle") return null;
+  if (p.state === "failed") return p.message ?? "The update didn't download.";
+  if (p.state === "checking") return "Getting the update…";
+  if (p.state === "preparing") {
+    return p.restartWhenReady ? `Preparing ${named(p)}. PsyNeuView will restart when it's ready.` : `Preparing ${named(p)}…`;
+  }
+  const how = p.percent == null ? "" : `${p.percent}%`;
+  const trouble = p.stalled
+    ? " Nothing is arriving; still trying."
+    : p.slow && p.minutesLeft !== null
+      ? ` Slow connection: about ${p.minutesLeft} min left.`
+      : "";
+  if (p.restartWhenReady) {
+    return `PsyNeuView will restart when ${named(p)} has downloaded${how ? ` (${how})` : ""}.${trouble}`;
+  }
+  const head = `Downloading ${named(p)}…${how ? ` ${how}` : ""}`;
+  return trouble ? `${head}${how ? "." : ""}${trouble}` : head;
+}
+
+/** The notice's tooltip for a download: what happens next. */
+export function progressTip(p: UpdateProgress, autoInstall: boolean): string {
+  const next =
+    p.state === "failed"
+      ? (p.message ?? "")
+      : p.restartWhenReady
+        ? "You'll be asked about unsaved changes before it restarts."
+        : autoInstall
+          ? "It installs when you quit, or restart to update as soon as it's ready."
+          : "";
+  return p.startedOver && p.state === "downloading"
+    ? `PsyNeuView quit before the last download finished, so it starts over. ${next}`.trim()
+    : next;
+}
+
+/** A download's buttons, the main one first. */
+export function progressSteps(p: UpdateProgress | null): { step: UpdateStep; label: string; tip: string }[] {
+  if (!p || p.state === "idle") return [];
+  if (p.state === "failed") {
+    return [
+      { step: "retry", label: "Try again", tip: "Download the update again" },
+      { step: "dismiss", label: "OK", tip: "Hide this" },
+    ];
+  }
+  if (p.restartWhenReady) {
+    return [{ step: "cancelRestart", label: "Cancel", tip: "Don't restart when the update has downloaded" }];
+  }
+  return [{ step: "restartWhenReady", label: "Restart when ready", tip: `Restart as soon as ${named(p)} has downloaded` }];
+}
+
+/**
+ * Whether the download takes the notice's place. Later, for this version,
+ * hides a download that goes on by itself, not one the person is waiting for.
+ */
+export function showsProgress(p: UpdateProgress | null, dismissal: Dismissal | null, now: number): boolean {
+  if (!p || p.state === "idle") return false;
+  if (p.restartWhenReady) return true;
+  return shouldShowUpdateNotice({ available: true, version: named(p) }, dismissal, now);
+}
+
+/** The one thing the PsyNeuView menu offers about an update, as the Mac app's own menu does; null for none. */
+export function updateMenuItem(
+  p: UpdateProgress | null,
+  update: MacAppUpdate | null | undefined,
+): { step: UpdateStep; label: string } | null {
+  const version = p?.version ?? update?.version ?? "the update";
+  const done = p?.percent == null ? "" : ` (${p.percent}% downloaded)`;
+  if (p && p.state !== "idle") {
+    if (p.state === "failed") return { step: "retry", label: `Try again to download ${version}` };
+    return p.restartWhenReady
+      ? { step: "cancelRestart", label: `Cancel the restart to update to ${version}${done}` }
+      : { step: "restartWhenReady", label: `Restart when ${version} has downloaded${done}` };
+  }
+  if (!update?.available || !update.version) return null;
+  return update.readyToInstall
+    ? { step: "restart", label: restartLabel(update) }
+    : { step: "install", label: `Install ${update.version} and restart` };
+}
+
+/** After Install and restart in an app from before #130, which answers nothing while it downloads. */
+export const olderAppText = (version: string): string =>
+  `PsyNeuView ${version} is still downloading. Restart to update appears here when it's ready.`;
 
 // ── Check for Updates' result (#739, PsyNeuView-MacApp#120) ─────────────────
 // PsyNeuView ▸ Check for Updates… and Settings ▸ Updates ▸ Check now answer in

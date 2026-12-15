@@ -48,6 +48,16 @@ come to show different things. These rules keep that from happening again
    app sends `pnv:app-update-check` (`onUpdateCheckResult` in
    `utils/macAppSettings.ts`); the page sets `__pnvHandlesUpdateCheck`, and
    the app's own window or alert answers only when no page takes it.
+   **An update's download** shows there too (PsyNeuView-MacApp#130):
+   "Downloading 0.6.22… 40%", Install and restart remembered while it
+   downloads ("PsyNeuView will restart when 0.6.22 has downloaded", with
+   Cancel), and slow, stuck or failed downloads in plain words with Try again.
+   The app sends `pnv:app-update-progress` and keeps `updateProgress` in its
+   snapshot; Settings and the PsyNeuView menu offer the same step
+   (`utils/restartToUpdate.ts`). When the update is ready after a click, the
+   app sends `pnv:restart-to-update` and the page asks about unsaved changes
+   before it calls `installAndRelaunch`. An app from before this sends none of
+   it, and the page says so in its own words after a click.
 3. **React detects the bridge** and shows Mac-only parts only when it is
    present. In a browser they are absent and nothing else differs.
 4. **Native windows are exceptions** for what must work before React exists or

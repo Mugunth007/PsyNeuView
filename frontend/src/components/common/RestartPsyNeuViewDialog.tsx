@@ -5,6 +5,9 @@
  * save, or Cancel. Nothing is lost without that answer
  * (utils/restartPsyNeuView.ts).
  *
+ * The same question, in its own words, comes before a restart to update the
+ * app (PsyNeuView-MacApp#130).
+ *
  * Closes the shared ways (#1289): the × in its header, Escape and a click
  * outside, all of which are Cancel.
  */
@@ -24,6 +27,7 @@ export function RestartPsyNeuViewDialog() {
 }
 
 function RestartPrompt() {
+  const update = useRestartPromptStore((s) => s.purpose === "update");
   const busy = useRestartPromptStore((s) => s.busy);
   const error = useRestartPromptStore((s) => s.error);
   const filePath = useModelStore((s) => s.filePath);
@@ -53,11 +57,13 @@ function RestartPrompt() {
           background: "var(--pnv-surface)", borderRadius: 8, boxShadow: "var(--pnv-shadow-dialog)", overflow: "hidden",
         }}
       >
-        <DialogHeader title="Save your changes before restarting?" titleId="restart-psyneuview-title" onClose={cancel} />
+        <DialogHeader title={update ? "Save your changes before updating?" : "Save your changes before restarting?"} titleId="restart-psyneuview-title" onClose={cancel} />
         <div style={{ padding: "10px 16px", fontSize: "var(--pnv-fs-13)", lineHeight: 1.5, color: "var(--pnv-text-body)" }}>
           <div data-testid="restart-psyneuview-explain">
-            <strong>{name}</strong> has changes that aren&apos;t saved. Restarting PsyNeuView restarts its server and
-            reloads this window, so unsaved changes would be lost.
+            <strong>{name}</strong> has changes that aren&apos;t saved.{" "}
+            {update
+              ? "The update is ready. PsyNeuView closes to install it and opens again, so unsaved changes would be lost."
+              : "Restarting PsyNeuView restarts its server and reloads this window, so unsaved changes would be lost."}
           </div>
           {error && (
             <div data-testid="restart-psyneuview-error" style={{ marginTop: 8, color: "var(--pnv-danger)" }}>

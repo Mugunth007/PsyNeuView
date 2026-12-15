@@ -17,7 +17,13 @@
 //   postMessage({ op: "checkInstall",  choice, path? }) -> InstallVerdict
 //   postMessage({ op: "switchInstall", choice, path? }) -> InstallVerdict
 //   postMessage({ op: "installUpdate" })               -> MacAppSettings
-//     (opens the app's own update window; PsyNeuView-MacApp#6)
+//     (Install and restart: downloads the update if needed, then sends
+//      "pnv:restart-to-update"; PsyNeuView-MacApp#130. Apps before it open
+//      their own update window, or do nothing while a download runs.)
+//   postMessage({ op: "cancelUpdateRestart" })         -> MacAppSettings
+//   postMessage({ op: "retryUpdate" })                 -> MacAppSettings
+//   postMessage({ op: "dismissUpdateFailure" })        -> MacAppSettings
+//     (Cancel, Try again and OK on a download; PsyNeuView-MacApp#130)
 //   postMessage({ op: "set", key: "autoInstallUpdates", value }) -> MacAppSettings
 //   postMessage({ op: "set", key: "checkForUpdates", value }) -> MacAppSettings
 //     (install updates automatically when you quit; PsyNeuView-MacApp#79)
@@ -52,6 +58,11 @@
 // Updates the person asked for found (#739, PsyNeuView-MacApp#120): the page's
 // update notice shows it. The page sets `window.__pnvHandlesUpdateCheck`; an
 // app whose page doesn't answers in its own window or a short alert instead.
+
+// "pnv:app-update-progress" (detail: UpdateProgress) says where an update's
+// download is (PsyNeuView-MacApp#130). The page sets
+// `window.__pnvHandlesUpdateProgress`; for one that doesn't, the app says it
+// in a short alert.
 
 import { record, recordSettingChanged } from "./activityLog";
 
@@ -98,6 +109,8 @@ export interface MacAppSettings {
    */
   appUpdate?: MacAppUpdate;
   app?: MacAppInfo;
+  /** Where a download is (PsyNeuView-MacApp#130). Absent from apps before it. */
+  updateProgress?: UpdateProgress;
   /**
    * The app's record of where PsyNeuLink comes from (PsyNeuView-MacApp#9):
    * "github:<branch>", "pypi" or "local:<path>". It decides what a later
@@ -224,6 +237,24 @@ export interface MacAppUpdate {
   readyToInstall?: boolean;
 }
 
+/** Where an app update's download is (PsyNeuView-MacApp#130). */
+export interface UpdateProgress {
+  state: "idle" | "checking" | "downloading" | "preparing" | "failed";
+  version: string | null;
+  /** Null when the app can't tell: the page then shows no number. */
+  percent: number | null;
+  slow: boolean;
+  minutesLeft: number | null;
+  /** Nothing has arrived for a while. */
+  stalled: boolean;
+  /** Install and restart was clicked: it restarts once downloaded. */
+  restartWhenReady: boolean;
+  /** Why it failed, in plain words. */
+  message: string | null;
+  /** PsyNeuView quit during the last download, so this one starts over. */
+  startedOver: boolean;
+}
+
 export type ReportSendWith = "ask" | "mail" | "outlook" | "gmail";
 
 export type MacAppSwitchKey =
@@ -249,6 +280,7 @@ export const OPEN_SETTINGS = "pnv:open-settings";
 export const APP_UPDATE_READY = "pnv:app-update-ready";
 export const OPEN_ABOUT = "pnv:open-about";
 export const APP_UPDATE_CHECK = "pnv:app-update-check";
+export const APP_UPDATE_PROGRESS = "pnv:app-update-progress";
 
 /**
  * What a Check for Updates found (#739). "checking" first, then one of the
@@ -358,7 +390,7 @@ export const syncMacAppPnlSource = async (): Promise<MacAppSettings | null> => {
   }
 };
 
-/** Open the app's own update window for the waiting update (PsyNeuView-MacApp#6). */
+/** Install and restart: download the update if needed, then restart (PsyNeuView-MacApp#130). */
 export const installMacAppUpdate = () => {
   record("menu", "Mac app: install the waiting update");
   return post<MacAppSettings>({ op: "installUpdate" });
@@ -375,6 +407,39 @@ export const installAndRelaunch = () => {
   record("menu", "Mac app: install the ready update and restart");
   return post<MacAppSettings>({ op: "installAndRelaunch" });
 };
+
+/** Take back Install and restart while the update downloads (PsyNeuView-MacApp#130). */
+export const cancelUpdateRestart = () => {
+  record("menu", "Mac app: cancel the restart to update");
+  return post<MacAppSettings>({ op: "cancelUpdateRestart" });
+};
+
+/** Try a failed download again (PsyNeuView-MacApp#130). */
+export const retryUpdate = () => {
+  record("menu", "Mac app: try the update again");
+  return post<MacAppSettings>({ op: "retryUpdate" });
+};
+
+/** The failure was read; the app stops reporting it (PsyNeuView-MacApp#130). */
+export const dismissUpdateFailure = () => post<MacAppSettings>({ op: "dismissUpdateFailure" });
+
+/**
+ * Call `listener` as an update's download moves, and mark the page as showing
+ * it, so the app doesn't say it in an alert (PsyNeuView-MacApp#130).
+ */
+export function onUpdateProgress(listener: (p: UpdateProgress) => void): () => void {
+  const w = window as any;
+  const handler = (e: Event) => {
+    const detail = (e as CustomEvent).detail;
+    if (typeof detail?.state === "string") listener(detail as UpdateProgress);
+  };
+  window.addEventListener(APP_UPDATE_PROGRESS, handler);
+  w.__pnvHandlesUpdateProgress = true;
+  return () => {
+    window.removeEventListener(APP_UPDATE_PROGRESS, handler);
+    w.__pnvHandlesUpdateProgress = false;
+  };
+}
 
 /** Hide "Updated to X" in every window (#79). Harmless with an older app. */
 export const dismissJustUpdated = () => post<MacAppSettings>({ op: "dismissJustUpdated" }).catch(() => null);

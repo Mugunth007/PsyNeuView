@@ -11,12 +11,17 @@
  * `window.__pnvMenuHandles[event]`, and the app's script reads that back: a
  * page from before this doesn't, and the app does the native thing instead
  * (Restart PsyNeuView then restarts directly, as its menu item always did).
+ *
+ * `restartToUpdate` comes the same way (PsyNeuView-MacApp#130): the update the
+ * person chose to install is ready, and the page asks about unsaved changes
+ * before the app restarts.
  */
 
 export const MAC_MENU_COMMANDS = {
   restartPsyNeuView: "pnv:restart-psyneuview",
   restartEngine: "pnv:restart-engine",
   openTutorials: "pnv:open-tutorials",
+  restartToUpdate: "pnv:restart-to-update",
 } as const;
 
 export type MacMenuCommand = (typeof MAC_MENU_COMMANDS)[keyof typeof MAC_MENU_COMMANDS];
