@@ -3,8 +3,9 @@
  *
  * The backend keeps the setting and enforces it: with it off, nothing
  * PsyNeuView does reaches GitHub (docs/github-connection.md). The page loads
- * it at the start and each time Settings shows it, so each GitHub feature can say it is off before anything is
- * tried, and hands it to the Mac app, which acts on it before the page loads.
+ * it at the start and each time Settings shows it, so each GitHub feature can
+ * say it is off before anything is tried, and hands it to the Mac app, which
+ * acts on it before the page loads.
  */
 
 import { create } from "zustand";

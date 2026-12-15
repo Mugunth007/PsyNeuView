@@ -3,8 +3,8 @@
  *
  * The setting is stored by the backend in the app preferences, beside the
  * sidecar-placement default (Settings ▸ General ▸ Model files), and loaded
- * when the page starts and each time Settings shows it. The rules are in utils/autosave.ts and the
- * timer in hooks/useAutosave.ts.
+ * when the page starts and each time Settings shows it. The rules are in
+ * utils/autosave.ts and the timer in hooks/useAutosave.ts.
  */
 
 import { create } from "zustand";
