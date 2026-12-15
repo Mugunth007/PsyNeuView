@@ -103,7 +103,7 @@ describe("exportAndTell", () => {
   it("offers to copy text in an app too old to save it, and not a zip", async () => {
     app(() => ({ path: null }));
     await exportAndTell("the results", "a.csv", "1");
-    await exportAndTell("the copy", "a.pnlproject", new Blob(["PK"]));
+    expect(await exportAndTell("the copy", "a.pnlproject", new Blob(["PK"]))).toEqual({ status: "unsupported" });
     const [text, zip] = useNotificationStore.getState().notifications;
     expect(text.message).toContain("Update the PsyNeuView app to export.");
     expect(text.action?.label).toBe("Copy it instead");

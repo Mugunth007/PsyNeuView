@@ -1691,7 +1691,8 @@ export function Toolbar() {
         // A copy starts unprotected (#1346), as a copy saved to a folder does.
         const source = stripProtectionLine(useModelStore.getState().source);
         const out = await exportAndTell("the copy", fname, source, "text/x-python");
-        // Cancel and a failure leave the dialog, to try again.
+        // Cancel and a failure leave the dialog, to try again. An app too old
+        // to save closes it: the notice with the way out is behind it.
         if (out && out.status !== "canceled") setSaveAsOpen(false);
         return;
       }

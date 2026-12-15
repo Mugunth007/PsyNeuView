@@ -280,7 +280,12 @@ test("a failure is said in the app's words, and an older Mac app keeps the page 
     await e.press(page);
     const said = page.getByTestId("notification").filter({ hasText: "can't save exported files" });
     await expect(said, e.what).toHaveCount(1, { timeout: 60_000 });
-    await e.after?.(page); // a dialog covers the notice's ×
+    if (e.what.startsWith("copy")) {
+      // The dialog is out of the notice's way: a retry can't help here.
+      await expect(page.getByTestId("save-copy-dialog")).toBeHidden();
+      await expect(said.getByTestId("export-copy-instead")).toHaveCount(e.what === "copy pnlproject" ? 0 : 1);
+    }
+    await e.after?.(page);
     await said.getByTestId("notification-dismiss").click();
   }
   // Not one click: in such an app it would open the file over the page.

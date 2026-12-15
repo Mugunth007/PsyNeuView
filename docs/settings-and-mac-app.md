@@ -228,8 +228,8 @@ its key to the Mac app's `SettingsBridge.macAppKeys` and the copy in
 
 ### The `pnvFile` contract
 
-The file bridge (`utils/fileBridge.ts`) has three ops about paths, and two
-about exports (below). `open` and `saveAs` reply `{path}` (null when
+The file bridge (`utils/fileBridge.ts`) has three operations on paths, and
+two for exports (below). `open` and `saveAs` reply `{path}` (null when
 cancelled). `reveal` (#1295) shows a folder or
 file in Finder:
 

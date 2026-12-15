@@ -9,14 +9,15 @@ import { copyToClipboard } from "./revealPath";
 
 /**
  * `what` names it in a failure: "the trained weights", "the diary". Returns
- * null when it failed, which the user has then been told.
+ * null when it failed, and "unsupported" when the Mac app is too old to save
+ * it, where trying again can't help. The user has been told either way.
  */
 export async function exportAndTell(
   what: string,
   name: string,
   contents: string | Blob,
   mime?: string,
-): Promise<ExportOutcome | null> {
+): Promise<ExportOutcome | { status: "unsupported" } | null> {
   const tell = useNotificationStore.getState().addNotification;
   try {
     const outcome = await exportFile(name, contents, mime);
@@ -43,6 +44,6 @@ export async function exportAndTell(
             },
           },
     );
-    return null;
+    return e instanceof ExportUnsupported ? { status: "unsupported" } : null;
   }
 }
