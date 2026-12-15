@@ -39,6 +39,14 @@ come to show different things. These rules keep that from happening again
 7. **One home for About** (#729): the app's About PsyNeuView opens Settings ▸
    About whenever the server is up; the native About window is the fallback
    when it isn't, or when an older page doesn't take the event.
+8. **Check for Updates answers in the page** (#739, PsyNeuView-MacApp#120):
+   PsyNeuView ▸ Check for Updates… (native or the page's) and Settings ▸
+   General ▸ Updates ▸ Check now show "Checking…" and then the result in the
+   update notice: "You're up to date (0.6.21-rc4)", "Found 0.6.21-rc6:" with
+   Restart to update to 0.6.21-rc6, or what went wrong in plain words. The
+   app sends `pnv:app-update-check` (`onUpdateCheckResult` in
+   `utils/macAppSettings.ts`); the page sets `__pnvHandlesUpdateCheck`, and
+   the app's own window or alert answers only when no page takes it.
 3. **React detects the bridge** and shows Mac-only parts only when it is
    present. In a browser they are absent and nothing else differs.
 4. **Native windows are exceptions** for what must work before React exists or

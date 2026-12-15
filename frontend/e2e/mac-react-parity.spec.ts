@@ -301,12 +301,14 @@ test.describe("Mac ↔ React parity: one home for About (#729)", { tag: "@ci" },
 });
 
 test.describe("Mac ↔ React parity: Settings actions (#729)", { tag: "@ci" }, () => {
-  test("Updates ▸ Check now asks the app, and says what happens next", async ({ page }) => {
+  test("Updates ▸ Check now asks the app", async ({ page }) => {
     await stubMacApp(page);
     await openSection(page, "general");
     const group = page.getByTestId("settings-group-updates");
     await group.getByTestId("setting-check-now").click();
-    await expect(page.getByTestId("check-now-message")).toContainText("The app's update window says what it finds.");
+    // What the app finds shows under the button and in the update notice
+    // (#739; mac-update-check-result.spec.ts). This stub sends no result.
+    await expect(group.getByTestId("setting-check-now")).toHaveText("Check now");
     expect(await ops(page)).toContain("checkNow");
     await shot(page, "03-settings-updates-check-now");
   });
