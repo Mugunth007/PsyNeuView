@@ -28,9 +28,10 @@ anchored to the button that opens it: that button toggles it, Escape and a
 click outside close it, and there is no × (a × inside a menu would be odd;
 the button is in view by construction). A *notice* has the shared × and takes
 no Escape: it asks nothing, and it must never take the key from whatever
-dialog is open. The one exception is the failed-open strip (#401), which
-closes on its × and on Escape (through `useDismiss`, so a dialog opened after
-it still gets Escape first). It is a strip in the layout rather than a layer
+dialog is open. Two do close on Escape as well as on their ×, through
+`useDismiss`, so a dialog opened after them still gets Escape first: the code
+editor's read-only box (#767), which answers the key just pressed, and the
+failed-open strip (#401). The strip is one in the layout rather than a layer
 on top, so nothing on the graph is hidden under it; the guard test lets a
 notice be either.
 
@@ -140,6 +141,7 @@ Escape, which every row has.
 | Trained weights saved on … | notice | `graph/SavedWeightsNotice.tsx` | `saved-weights-dismiss` | opening a model with a `<model>.weights.yaml` beside it whose saved weights haven't been answered for this session (#672). A strip between the graph toolbar and the canvas, never over the graph | the × (until the next open), Use trained weights, Start from the code's weights, opening any model | none |
 | Keep automatic versions? (the one-time question) | notice | `common/VersionsPrompts.tsx` | `versions-consent-dismiss` | the first edit in a model while automatic versions are off and the question hasn't been answered (#722). A card at the bottom right that never takes the keyboard, so typing carries on | the × (asked again next launch), Yes, Not now; no Escape: it must not take the key from the editor | none |
 | Recover unsaved changes from …? | notice | `common/VersionsPrompts.tsx` | `versions-recovery-dismiss` | opening a model whose newest version holds unsaved edits newer than its file (#722). A card at the bottom right | the × (until the model is next opened), Recover, Show differences, Keep the file as is; no Escape | none |
+| This model is read only | notice | `editor/ReadOnlyBox.tsx` | `read-only-box-dismiss` | typing, pasting, cutting or deleting in the code editor while the model is read only, whatever the reason (#767). Over the code, at the top, or at the foot when the line being edited is at the top, so the code doesn't move; read out by screen readers | the ×, Escape, its button (Unlock this model, Allow edits to this checkout or Save a copy as…), opening any model; the next try brings it back | none |
 | Toasts | notice | `common/NotificationBar.tsx` | `notification-dismiss` | an error, warning or message; one with a `key` replaces the last with that key in place, so a burst (undo, #1377) is one notice | the × on each; no Escape, on purpose | none |
 
 ## Drawn on top, but not a dialog
