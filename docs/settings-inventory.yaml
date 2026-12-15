@@ -675,10 +675,10 @@ settings:
     control: setting-orientation-reminder
     notes: >-
       The first-launch offer's answer (#1310): offer again next launch
-      (nothing stored), remind in the Tutorials menu ("later"), or don't
-      remind ("never"); "started" shows once a part has begun. The Tutorials
-      menu's own Don't remind me writes the same key, so this is where that
-      is undone.
+      (nothing stored), remind with a dot on the Help menu ("later"; on the
+      Tutorials menu while that is shown, #772), or don't remind ("never");
+      "started" shows once a part has begun. The tutorials list's own Don't
+      remind me writes the same key, so this is where that is undone.
 
   - id: hide-course
     label: Tutorials and Voice ▸ Tutorials ▸ Hide the Cognitive Neuroscience Course
@@ -688,7 +688,7 @@ settings:
     control: setting-hide-course
     notes: >-
       On by default (DEFAULT_HIDE_COURSE in stores/tutorialsMenuStore.ts), so
-      the course's section is left out of the Tutorials menu (#136); someone
+      the course's section is left out of Help ▸ Tutorials (#136); someone
       taking the course unticks it. It hides that one section and nothing
       else: a course walkthrough opened by link (?tour=…) still runs, and the
       other sections are untouched. Its description links to the course's
@@ -970,18 +970,31 @@ settings:
       (#593); a place it was dragged to is remembered by the legend
       (psyneuview.graph.legendAnchor) until View ▸ Reset panel layout.
 
+  - id: tutorials-menu
+    label: Appearance ▸ Toolbar ▸ Show Tutorials menu
+    keywords: ["tutorials", "walkthroughs", "first steps", "tutorials menu", "tutorials button", "toolbar", "hide"]
+    home: settings
+    section: appearance
+    storage: browser localStorage (psyneuview.toolbar.tutorialsMenu); inside the Mac app, the app keeps it (PagePreferences, #218)
+    control: setting-tutorials-menu
+    notes: >-
+      Off by default (#772). On, the toolbar has a Tutorials ▾ button after
+      View ▾, and the Mac app its own Tutorials menu, which the page tells it
+      about (showTutorialsMenu in the menuState message). The same list is in
+      Help ▾ ▸ Tutorials and PsyNeuView ▾ ▸ Tutorials whatever this says.
+
   - id: save-button
     label: Appearance ▸ Toolbar ▸ Show Save button
     keywords: ["save", "save button", "toolbar", "autosave", "hide"]
     home: settings
     section: appearance
-    storage: browser localStorage (psyneuview.toolbar.saveButton)
+    storage: browser localStorage (psyneuview.toolbar.saveButton); inside the Mac app, the app keeps it (PagePreferences, #218)
     control: setting-save-button
     notes: >-
-      Automatic (default), Always or Never (#722). Automatic hides the
-      toolbar's Save button while autosave is on and shows it otherwise;
-      hidden, it takes no room (owner decision 2), and the row changes only
-      when this or autosave is changed in Settings, never while working.
+      Off by default (#772). It was Automatic, Always or Never until then
+      (#722), and the stored words are still "always" and "never": someone who
+      chose Always keeps the button. Hidden, it takes no room, and the row
+      changes only when this is changed in Settings, never while working.
       File ▸ Save, ⌘S and the unsaved ● always remain.
 
   - id: model-tags

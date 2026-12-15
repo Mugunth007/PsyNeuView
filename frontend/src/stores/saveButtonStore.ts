@@ -1,15 +1,13 @@
 /**
- * Settings ▸ Appearance ▸ Toolbar ▸ Show Save button (#722).
+ * Settings ▸ Appearance ▸ Toolbar ▸ Show Save button (#722, #772).
  *
- * - "auto" (default): hidden while autosave is on, since the model is saved
- *   for you; shown otherwise. Hidden, it takes no room (owner decision 2):
- *   the toolbar changes only when this setting or autosave is changed in
- *   Settings, never while working.
- * - "always": always shown, as before.
- * - "never": never shown.
- *
+ * Off by default: the toolbar has no Save button, and hidden it takes no room.
  * File ▸ Save, ⌘S and the unsaved ● beside the model name are there in every
  * case, so hiding the button never hides unsaved changes.
+ *
+ * Until #772 this was Automatic (hidden while autosave is on), Always or
+ * Never, and the stored words are still those: someone who chose Always keeps
+ * the button, and everything else is off.
  *
  * Remembered per browser; inside the Mac app the app keeps `psyneuview.`
  * keys. Storage can be blocked, so every access is wrapped.
@@ -17,51 +15,32 @@
 import { create } from "zustand";
 import { recordSettingChanged } from "@/utils/activityLog";
 
-export type SaveButtonMode = "auto" | "always" | "never";
-
 export const SAVE_BUTTON_KEY = "psyneuview.toolbar.saveButton";
-export const DEFAULT_SAVE_BUTTON: SaveButtonMode = "auto";
 
-export const SAVE_BUTTON_MODES: { id: SaveButtonMode; label: string }[] = [
-  { id: "auto", label: "Automatic: hidden while autosave is on" },
-  { id: "always", label: "Always" },
-  { id: "never", label: "Never" },
-];
-
-export function isSaveButtonMode(v: unknown): v is SaveButtonMode {
-  return v === "auto" || v === "always" || v === "never";
-}
-
-export function loadSaveButtonMode(): SaveButtonMode {
+export function loadSaveButton(): boolean {
   try {
-    const stored = localStorage.getItem(SAVE_BUTTON_KEY);
-    return isSaveButtonMode(stored) ? stored : DEFAULT_SAVE_BUTTON;
+    return localStorage.getItem(SAVE_BUTTON_KEY) === "always";
   } catch {
-    return DEFAULT_SAVE_BUTTON;
+    return false;
   }
 }
 
-/** Whether the toolbar shows the button: "shown", or "gone" (taking no room). */
-export function saveButtonState(mode: SaveButtonMode, autosaveOn: boolean): "shown" | "gone" {
-  if (mode === "always") return "shown";
-  if (mode === "never") return "gone";
-  return autosaveOn ? "gone" : "shown";
-}
-
 interface State {
-  mode: SaveButtonMode;
-  setMode: (mode: SaveButtonMode) => void;
+  /** The toolbar has the Save button. */
+  shown: boolean;
+  setShown: (shown: boolean) => void;
 }
 
 export const useSaveButtonStore = create<State>((set) => ({
-  mode: loadSaveButtonMode(),
-  setMode: (mode) => {
+  shown: loadSaveButton(),
+  setShown: (shown) => {
+    const stored = shown ? "always" : "never";
     try {
-      localStorage.setItem(SAVE_BUTTON_KEY, mode);
+      localStorage.setItem(SAVE_BUTTON_KEY, stored);
     } catch {
       // Storage blocked: kept for this session only.
     }
-    recordSettingChanged("save-button", mode);
-    set({ mode });
+    recordSettingChanged("save-button", stored);
+    set({ shown });
   },
 }));

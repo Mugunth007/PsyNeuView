@@ -56,13 +56,18 @@ const REMAINING_RAW_BUTTONS: Record<string, { count: number; what: string }> = {
       "the Show N warnings fold on a failed run; a trial card's ×N steps fold; a debugger-snapshot category chip",
   },
   "components/layout/Toolbar.tsx": {
-    count: 20,
+    count: 15,
     what:
-      "toolbar-sized buttons and the menu bar's triggers (⚙, File ▾, Edit ▾, View ▾, Tutorials ▾, Save: 6; #712); " +
+      "toolbar-sized buttons and the menu bar's triggers (⚙, File ▾, Edit ▾, View ▾, Save: 5; #712); " +
       "File ▸ Open's catalog rows (catalog models, a folder heading: 7) and a section's fold heading and ⇅ reorder (2); " +
-      "the Tutorials menu's rows (a walkthrough, Stop the current walkthrough: 2) and a Tutorials section's fold heading (1); " +
-      "the unsaved dot beside the model name (1; the badges beside the name are chips styled by layout/badgeChip.ts, #522); " +
-      "the reminder's quiet Don't remind me (1). The File, Edit and View menus' rows are menuBar.tsx's MenuItem",
+      "the unsaved dot beside the model name (1; the badges beside the name are chips styled by layout/badgeChip.ts, #522). " +
+      "The File, Edit and View menus' rows are menuBar.tsx's MenuItem",
+  },
+  "components/layout/TutorialsMenu.tsx": {
+    count: 5,
+    what:
+      "the optional Tutorials ▾ trigger (1; #772); the tutorials list's rows (a walkthrough, Stop the current walkthrough: 2), " +
+      "a section's fold heading (1) and the reminder's quiet Don't remind me (1)",
   },
   "components/layout/menuBar.tsx": {
     count: 2,

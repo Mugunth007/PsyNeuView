@@ -38,7 +38,8 @@
  * only style is the other choice for someone who wants nothing moving.
  */
 
-import { DEFAULT_SAVE_BUTTON, SAVE_BUTTON_MODES, isSaveButtonMode, useSaveButtonStore } from "@/stores/saveButtonStore";
+import { useSaveButtonStore } from "@/stores/saveButtonStore";
+import { useTutorialsMenuStore } from "@/stores/tutorialsMenuStore";
 import { useModelTagsStore } from "@/stores/modelTagsStore";
 import { LEGEND_STARTS, isLegendStart, useGraphLegendStore } from "@/stores/graphLegendStore";
 import { DEFAULT_LEGEND_START_CORNER, LEGEND_START_CORNERS, useLegendAnchorStore } from "@/stores/legendAnchorStore";
@@ -125,6 +126,7 @@ import { DEFAULT_REDUCE_MOTION, REDUCE_MOTION_CHOICES, isReduceMotion } from "@/
 import { Group, SettingLabel, mutedStyle } from "./shared";
 import { useT } from "@/i18n/language";
 import { useShortcutKeys } from "@/shortcuts/useAppShortcuts";
+import { hasSettingsBridge } from "@/utils/macAppSettings";
 import { windowZoomKeys } from "@/shortcuts/keyLabels";
 
 export function AppearanceSection() {
@@ -134,7 +136,10 @@ export function AppearanceSection() {
         <TextSizeRow />
       </Group>
       <Group id="toolbar" title="Toolbar">
-        <SaveButtonRow />
+        <TutorialsMenuRow />
+        <div style={{ marginTop: 14 }}>
+          <SaveButtonRow />
+        </div>
         <div style={{ marginTop: 14 }}>
           <ModelTagsRow />
         </div>
@@ -875,31 +880,52 @@ function ReduceMotionRow() {
   );
 }
 
-/** Show Save button: Automatic (hidden while autosave is on), Always, Never (#722). */
-function SaveButtonRow() {
-  const mode = useSaveButtonStore((s) => s.mode);
-  const setMode = useSaveButtonStore((s) => s.setMode);
+/** Show Tutorials menu, off by default (#772). */
+function TutorialsMenuRow() {
+  const shown = useTutorialsMenuStore((s) => s.showMenu);
+  const setShown = useTutorialsMenuStore((s) => s.setShowMenu);
   return (
-    <div style={{ fontSize: "var(--pnv-fs-13)" }}>
-      <SettingLabel title="Show Save button" htmlFor="setting-save-button">
-        The Save button in the toolbar. Automatic hides it while autosave is on, since your model is saved for you.
-        File ▸ Save, ⌘S and the unsaved ● beside the model name are there whatever this says.
-      </SettingLabel>
-      <select
-        id="setting-save-button"
+    <label style={{ fontSize: "var(--pnv-fs-13)", display: "flex", gap: 8, alignItems: "flex-start" }}>
+      <input
+        type="checkbox"
+        data-testid="setting-tutorials-menu"
+        checked={shown}
+        onChange={(e) => setShown(e.target.checked)}
+        style={{ marginTop: 3 }}
+      />
+      <span>
+        Show Tutorials menu
+        <span style={{ ...mutedStyle, display: "block" }}>
+          A Tutorials menu of its own in the toolbar{hasSettingsBridge() ? " and at the top of the screen" : ""}. The
+          walkthroughs are in the Help and PsyNeuView menus whatever this says.
+        </span>
+      </span>
+    </label>
+  );
+}
+
+/** Show Save button, off by default (#722, #772). */
+function SaveButtonRow() {
+  const shown = useSaveButtonStore((s) => s.shown);
+  const setShown = useSaveButtonStore((s) => s.setShown);
+  const saveKeys = useShortcutKeys("model.save");
+  return (
+    <label style={{ fontSize: "var(--pnv-fs-13)", display: "flex", gap: 8, alignItems: "flex-start" }}>
+      <input
+        type="checkbox"
         data-testid="setting-save-button"
-        value={mode}
-        onChange={(e) => isSaveButtonMode(e.target.value) && setMode(e.target.value)}
-        style={selectStyle}
-      >
-        {SAVE_BUTTON_MODES.map((o) => (
-          <option key={o.id} value={o.id}>
-            {o.label}
-            {o.id === DEFAULT_SAVE_BUTTON ? " (default)" : ""}
-          </option>
-        ))}
-      </select>
-    </div>
+        checked={shown}
+        onChange={(e) => setShown(e.target.checked)}
+        style={{ marginTop: 3 }}
+      />
+      <span>
+        Show Save button
+        <span style={{ ...mutedStyle, display: "block" }}>
+          A Save button in the toolbar. File ▸ Save, {saveKeys} and the unsaved ● beside the model name are
+          there whatever this says.
+        </span>
+      </span>
+    </label>
   );
 }
 

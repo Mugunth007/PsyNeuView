@@ -22,7 +22,9 @@ import {
   COURSE_GROUP_ID,
   DEFAULT_HIDE_COURSE,
   HIDE_COURSE_KEY,
+  SHOW_TUTORIALS_MENU_KEY,
   loadHideCourse,
+  loadShowTutorialsMenu,
   useTutorialsMenuStore,
   visibleMenuGroups,
 } from "./tutorialsMenuStore";
@@ -38,6 +40,16 @@ describe("tutorialsMenuStore", () => {
     expect(DEFAULT_HIDE_COURSE).toBe(true);
     expect(loadHideCourse()).toBe(DEFAULT_HIDE_COURSE);
     expect(useTutorialsMenuStore.getState().hideCourse).toBe(DEFAULT_HIDE_COURSE);
+  });
+
+  it("keeps the Tutorials button off the bar until it is asked for, and remembers (#772)", () => {
+    expect(loadShowTutorialsMenu()).toBe(false);
+    useTutorialsMenuStore.getState().setShowMenu(true);
+    expect(localStorage.getItem(SHOW_TUTORIALS_MENU_KEY)).toBe("shown");
+    expect(loadShowTutorialsMenu()).toBe(true);
+    useTutorialsMenuStore.getState().setShowMenu(false);
+    expect(loadShowTutorialsMenu()).toBe(false);
+    expect(SHOW_TUTORIALS_MENU_KEY.startsWith("psyneuview.")).toBe(true);
   });
 
   it("remembers the choice under a psyneuview.* key", () => {

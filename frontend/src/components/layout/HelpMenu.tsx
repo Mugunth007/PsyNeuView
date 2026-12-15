@@ -3,7 +3,13 @@
  * and Help ▾ on the right, matching the Mac app's own menus item for item
  * (PsyNeuView-MacApp#121), as the owner decided on 2026-12-11:
  *
- *   PsyNeuView ▾  ⚙  File ▾  Edit ▾  View ▾  Tutorials ▾•          Help ▾
+ *   PsyNeuView ▾  ⚙  File ▾  Edit ▾  View ▾          Help ▾•
+ *
+ * Tutorials ▸, the same list in both (TutorialsMenu.tsx), is how the
+ * walkthroughs are reached (#772). Settings ▸ Appearance ▸ Toolbar ▸ Show
+ * Tutorials menu adds a Tutorials ▾ button after View as well, off by default.
+ * The dot is the orientation's reminder: on Help ▾, or on that button while it
+ * is shown.
  *
  * PsyNeuView ▾, in order:
  *   About PsyNeuView        Settings ▸ About, with the versions on a second line
@@ -13,12 +19,14 @@
  *                           try again, whichever fits (PsyNeuView-MacApp#130)
  *   Settings…               ⌘, (in the Mac app; the ⚙ beside it stays as a one-click way in)
  *   ─────
+ *   Tutorials ▸             the walkthroughs
+ *   ─────
  *   Restart PsyNeuView      the Mac app only: the server and this page, asking
  *                           first about unsaved changes
  *   Restart model engine
  *
  * Help ▾, in order:
- *   Tutorials and walkthroughs   opens the Tutorials menu (first: tutorials matter)
+ *   Tutorials ▸                  the walkthroughs (first: tutorials matter)
  *   ─────
  *   Keyboard Shortcuts           the read-only reference (also ⌘/ and "?")
  *   View Logs                    the Mac app's Logs window; in a browser,
@@ -34,7 +42,10 @@
  */
 
 import { useEffect, useState, type CSSProperties } from "react";
-import { MENU_PANEL_STYLE, MenuItem, MenuSeparator, useMenuBarMenu } from "./menuBar";
+import { MENU_PANEL_STYLE, MenuItem, MenuSeparator, SubmenuScope, useMenuBarMenu } from "./menuBar";
+import { ReminderDot, TutorialsSubmenu, useTutorialsReminder } from "./TutorialsMenu";
+import { useMenuBarStore } from "@/stores/menuBarStore";
+import { useTutorialsMenuStore } from "@/stores/tutorialsMenuStore";
 import { toggleColours } from "@/components/common/toolbarStyles";
 import { openSettings } from "@/components/common/settings/sections";
 import { checkForAppUpdatesNow } from "@/stores/appUpdateCheckStore";
@@ -54,9 +65,6 @@ import { useMacAppSettings } from "@/components/common/MacAppSettingsSection";
 import { useServerLogStore } from "@/components/common/ServerLogDialog";
 import { useNotificationStore } from "@/stores/notificationStore";
 import type { SettingsInfo } from "@/components/common/settings/types";
-
-/** Asks the Tutorials menu to open, for Help ▸ Tutorials and walkthroughs. */
-export const OPEN_TUTORIALS_MENU = "psyneuview:open-tutorials-menu";
 
 /** `/api/settings/info`, read the first time a menu opens (for the versions and the deployment). */
 function useServerInfo(open: boolean): SettingsInfo | null {
@@ -85,7 +93,7 @@ const PANEL: CSSProperties = { ...MENU_PANEL_STYLE, position: "absolute", top: "
 
 /** PsyNeuView ▾, the app menu: what used to be the toolbar's "PsyNeuView" word. */
 export function AppMenu() {
-  const { open, setOpen, ref, triggerProps, onMenuKeyDown } = useMenuBarMenu("app", () =>
+  const { open, setOpen, close, ref, triggerProps, onMenuKeyDown } = useMenuBarMenu("app", () =>
     recordActivity("menu", "PsyNeuView menu opened"),
   );
   const inMacApp = hasSettingsBridge();
@@ -133,6 +141,7 @@ export function AppMenu() {
           onKeyDown={onMenuKeyDown}
           style={{ ...PANEL, left: 0 }}
         >
+          <SubmenuScope>
           <MenuItem
             testId="app-menu-about"
             label={
@@ -173,6 +182,8 @@ export function AppMenu() {
             onSelect={choose("Settings…", () => openSettings())}
           />
           <MenuSeparator />
+          <TutorialsSubmenu menu="PsyNeuView" testId="app-menu-tutorials" onDone={close} />
+          <MenuSeparator />
           {macAppCan(mac, "restartPsyNeuView") && (
             <MenuItem
               testId="app-menu-restart-psyneuview"
@@ -187,6 +198,7 @@ export function AppMenu() {
             tip="Start the processes that build and run models afresh, if a model error seems stuck"
             onSelect={choose("Restart model engine", () => void restartModelEngine())}
           />
+          </SubmenuScope>
         </div>
       )}
     </div>
@@ -194,14 +206,20 @@ export function AppMenu() {
 }
 
 export function HelpMenu() {
-  // The last of the menu bar's menus (#712): hovering from Tutorials opens it,
+  // The last of the menu bar's menus (#712): hovering from another opens it,
   // and the arrow keys reach it.
-  const { open, setOpen, ref, triggerProps, onMenuKeyDown } = useMenuBarMenu("help", () =>
+  const { open, setOpen, close, ref, triggerProps, onMenuKeyDown } = useMenuBarMenu("help", () =>
     recordActivity("menu", "Help menu opened"),
   );
   const inMacApp = hasSettingsBridge();
   const { settings: mac } = useMacAppSettings();
   const info = useServerInfo(open);
+  // "Maybe later" on the first-launch offer leaves its dot here (#1310, #772),
+  // unless the Tutorials ▾ button is shown to carry it.
+  const tutorialsButton = useTutorialsMenuStore((s) => s.showMenu);
+  const dot = useTutorialsReminder() && !tutorialsButton;
+  // Opened for its Tutorials by the Mac app's menu item.
+  const startSubmenu = useMenuBarStore((s) => (s.open === "help" ? s.startSubmenu : null));
   const hosted = info?.deployment?.mode === "hosted";
   const showServerLog = useServerLogStore((st) => st.show);
 
@@ -234,10 +252,16 @@ export function HelpMenu() {
           ...toggleColours(open),
           borderRadius: 4,
         }}
-        data-tip="Tutorials, keyboard shortcuts, logs and reporting a problem"
+        data-reminder={dot ? "true" : undefined}
+        data-tip={
+          dot
+            ? "Tutorials (the orientation is waiting for you), keyboard shortcuts, logs and reporting a problem"
+            : "Tutorials, keyboard shortcuts, logs and reporting a problem"
+        }
         data-testid="help-menu-button"
       >
         Help {"▾"}
+        {dot && <ReminderDot />}
       </button>
       {open && (
         <div
@@ -249,12 +273,9 @@ export function HelpMenu() {
           // Right-aligned: the button sits at the toolbar's right-hand end.
           style={{ ...PANEL, right: 0 }}
         >
-          <MenuItem
-            testId="help-menu-tutorials"
-            label="Tutorials and walkthroughs"
-            tip="Guided walkthroughs (also the Tutorials menu)"
-            onSelect={choose("Tutorials and walkthroughs", () => window.dispatchEvent(new CustomEvent(OPEN_TUTORIALS_MENU)))}
-          />
+          <SubmenuScope key={startSubmenu ?? ""} start={startSubmenu}>
+          {/* To the left: Help is at the window's right edge. */}
+          <TutorialsSubmenu menu="Help" testId="help-menu-tutorials" side="left" dot={dot} onDone={close} />
           <MenuSeparator />
           <MenuItem
             testId="help-menu-shortcuts"
@@ -274,6 +295,7 @@ export function HelpMenu() {
             }
             onSelect={choose("Report a Problem…", () => openSettings(inMacApp ? "reports" : "about"))}
           />
+          </SubmenuScope>
         </div>
       )}
     </div>

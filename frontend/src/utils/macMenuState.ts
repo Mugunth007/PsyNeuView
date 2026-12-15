@@ -41,13 +41,15 @@ export interface MacMenuState {
   items: Partial<Record<MacMenuCommand, MacMenuItemState>>;
   recent: MacMenuEntry[];
   tutorials: MacMenuGroup[];
+  /** Whether the app's own Tutorials menu is shown, as the page's button is (#772). */
+  showTutorialsMenu: boolean;
   /** The focus is in a text field: Undo and Redo are the field's own there. */
   textField: boolean;
   /** The open model's file name while it has unsaved changes, else null. */
   unsaved: string | null;
 }
 
-const state: MacMenuState = { items: {}, recent: [], tutorials: [], textField: false, unsaved: null };
+const state: MacMenuState = { items: {}, recent: [], tutorials: [], showTutorialsMenu: false, textField: false, unsaved: null };
 let modalOpen = false;
 let scheduled = false;
 let refused = false;
@@ -111,7 +113,7 @@ export function setMacMenuModal(open: boolean): void {
 
 /** Test seam only. */
 export function resetMacMenuState(): void {
-  Object.assign(state, { items: {}, recent: [], tutorials: [], textField: false, unsaved: null });
+  Object.assign(state, { items: {}, recent: [], tutorials: [], showTutorialsMenu: false, textField: false, unsaved: null });
   modalOpen = scheduled = refused = false;
   lastSent = "";
 }

@@ -4,12 +4,12 @@
  * Shown once, the first time PsyNeuView opens in this browser, a moment after
  * the page is up so it never lands over a model still loading. Three answers,
  * all remembered per browser (`utils/orientationOffer.ts` decides; this only
- * draws): Start part 1; Maybe later, which leaves a reminder in the Tutorials
- * menu; No thanks. Escape and the × mean Maybe later: nothing is lost, and the
+ * draws): Start part 1; Maybe later, which leaves a reminder in Help ▾ ▸
+ * Tutorials; No thanks. Escape and the × mean Maybe later: nothing is lost, and the
  * reminder stays. Clicking outside also closes it the same way.
  *
  * Deliberately not a native window and not a second settings surface: the
- * walkthroughs stay in the Tutorials menu either way, and nothing here is a
+ * walkthroughs stay in Help ▾ ▸ Tutorials either way, and nothing here is a
  * setting (docs/settings-and-mac-app.md).
  */
 
@@ -19,7 +19,8 @@ import { DialogHeader } from "@/components/common/dialog/DialogHeader";
 import { useDismiss } from "@/components/common/dialog/useDismiss";
 import { useTourStore } from "@/stores/tourStore";
 import { chooseTutorialStart } from "@/utils/tutorialGuard";
-import { readOfferChoice, shouldOfferOrientation, writeOfferChoice } from "@/utils/orientationOffer";
+import { useOrientationOfferStore } from "@/stores/orientationOfferStore";
+import { readOfferChoice, shouldOfferOrientation } from "@/utils/orientationOffer";
 import { orientationWalkthroughs } from "@/utils/tourStep";
 import { Button } from "@/components/common/Button";
 import { DIALOG_SCRIM_BOTTOM } from "@/constants/zLayers";
@@ -30,6 +31,7 @@ const OFFER_DELAY_MS = 1500;
 export function OrientationOffer() {
   const [show, setShow] = useState(false);
   const activeTourId = useTourStore((s) => s.activeTourId);
+  const choose = useOrientationOfferStore((s) => s.choose);
   const parts = orientationWalkthroughs();
 
   useEffect(() => {
@@ -42,15 +44,15 @@ export function OrientationOffer() {
   }, []);
 
   const later = () => {
-    writeOfferChoice("later");
+    choose("later");
     setShow(false);
   };
   const never = () => {
-    writeOfferChoice("never");
+    choose("never");
     setShow(false);
   };
   const start = () => {
-    writeOfferChoice("started");
+    choose("started");
     setShow(false);
     if (parts[0]) void chooseTutorialStart(parts[0].id);
   };
@@ -114,7 +116,7 @@ export function OrientationOffer() {
             ))}
           </ol>
           <p style={{ margin: "10px 0 0", fontSize: "var(--pnv-fs-12)", color: "var(--pnv-text-muted)" }}>
-            They're always in the <strong>Tutorials ▾</strong> menu, so there's no need to take them now.
+            They're always in <strong>Help ▾ ▸ Tutorials</strong>, so there's no need to take them now.
           </p>
         </div>
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", padding: "12px 20px 16px", borderTop: "1px solid var(--pnv-border-faint)" }}>

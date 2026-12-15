@@ -9,13 +9,13 @@
  *
  * Tutorials: the walkthrough choices that used to have no way back, such as
  * "Don't remind me" on the orientation reminder, and which sections the
- * Tutorials menu lists (#136).
+ * tutorials list has (#136).
  */
 
 import { useEffect, useRef, useState } from "react";
 import { recordSettingChanged } from "@/utils/activityLog";
 import { NARRATION_RATES, loadNarrationRate, narrationAvailable, saveNarrationRate } from "@/utils/narration";
-import { readOfferChoice, writeOfferChoice, clearOfferChoice, type OfferChoice } from "@/utils/orientationOffer";
+import { useOrientationOfferStore } from "@/stores/orientationOfferStore";
 import {
   RING_COLORS,
   RING_PULSES,
@@ -86,22 +86,21 @@ type ReminderValue = "ask" | "later" | "never" | "started";
 
 /**
  * The first-launch offer of PsyNeuView First Steps (#1310) and its reminder.
- * "Don't remind me" on the Tutorials menu used to be final; here it can be
+ * "Don't remind me" in the tutorials list used to be final; here it can be
  * undone, and the offer can be made again.
  */
 function OrientationReminderSetting() {
-  const [choice, setChoice] = useState<OfferChoice | null>(() => readOfferChoice());
+  const choice = useOrientationOfferStore((s) => s.choice);
+  const remember = useOrientationOfferStore((s) => s.choose);
   const value: ReminderValue = choice ?? "ask";
   const choose = (next: ReminderValue) => {
-    if (next === "ask") clearOfferChoice();
-    else writeOfferChoice(next);
-    setChoice(next === "ask" ? null : next);
+    remember(next === "ask" ? null : next);
     recordSettingChanged("orientation-reminder", next);
   };
   return (
     <div style={{ fontSize: "var(--pnv-fs-13)" }}>
       <SettingLabel title="PsyNeuView First Steps reminder" htmlFor="setting-orientation-reminder">
-        The eight short walkthroughs of the app itself. They are always in the Tutorials menu; this is only whether
+        The eight short walkthroughs of the app itself. They are always in Help ▸ Tutorials; this is only whether
         PsyNeuView reminds you about them.
       </SettingLabel>
       <select
@@ -112,7 +111,7 @@ function OrientationReminderSetting() {
         style={{ ...selectStyle, marginTop: 6 }}
       >
         <option value="ask">Offer them the next time PsyNeuView opens</option>
-        <option value="later">Remind me in the Tutorials menu</option>
+        <option value="later">Remind me with a dot on the Help menu</option>
         <option value="never">Don't remind me</option>
         {value === "started" && <option value="started">Started — no reminder needed</option>}
       </select>
@@ -126,9 +125,9 @@ const COURSE_SOURCE_URL =
   "https://github.com/PrincetonUniversity/PsyNeuLink/tree/docs/refactor-documentation/docs/source/tutorials/cognitive_neuroscience_course";
 
 /**
- * Whether the Tutorials menu lists the Cognitive Neuroscience Course (#136).
+ * Whether the tutorials list has the Cognitive Neuroscience Course (#136).
  * On by default, so the course is hidden until someone taking it unticks the
- * box. Hiding it is about the menu only: a course walkthrough opened by link
+ * box. Hiding it is about the list only: a course walkthrough opened by link
  * still runs. The attribution says where the course comes from.
  */
 
@@ -147,7 +146,7 @@ function HideCourseSetting() {
       <span>
         Hide the Cognitive Neuroscience Course
         <span style={{ ...mutedStyle, display: "block" }}>
-          Leaves the course's walkthroughs out of the Tutorials menu; untick it to take the course. A course
+          Leaves the course's walkthroughs out of Help ▸ Tutorials; untick it to take the course. A course
           walkthrough opened by link still runs. Remembered in this browser.
           <span style={{ display: "block", marginTop: 4 }} data-testid="course-attribution">
             Based on the{" "}

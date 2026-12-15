@@ -1,7 +1,8 @@
 /**
- * The toolbar as a menu bar: File ▾ · Edit ▾ · View ▾ · Tutorials ▾ … Help ▾ (#712).
+ * The toolbar as a menu bar: PsyNeuView ▾ · File ▾ · Edit ▾ · View ▾ … Help ▾ (#712),
+ * and Tutorials ▾ after View when Settings shows it (#772).
  *
- * What makes it behave like an app's menu bar, shared by the five menus:
+ * What makes it behave like an app's menu bar, shared by its menus:
  *
  *  - a click on a menu's button opens it, and a second click closes it;
  *  - while one menu is open, hovering another's button opens that one instead
@@ -20,8 +21,8 @@
  * row that can't be used right now stays focusable and says why in its
  * tooltip (aria-disabled, not disabled), as the Layout menu's rows did.
  *
- * Submenus (Open ▸, Open Recent ▸, Import ▸, Layouts ▸) fly out to the right
- * of their row. They open on hover, a click, or Right; hovering another row
+ * Submenus (Open ▸, Open Recent ▸, Import ▸, Layouts ▸, Tutorials ▸) fly out to
+ * the right of their row, or to the left in Help ▾, at the window's right edge. They open on hover, a click, or Right; hovering another row
  * of the same menu closes them after a short pause, so the pointer can cross
  * a row on its way into the submenu.
  */
@@ -30,6 +31,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -101,8 +103,13 @@ function panelIn(root: HTMLElement | null): HTMLElement | null {
 
 /** Open the menu `step` places along the bar, focusing its first row, or just its button. */
 function moveAlongBar(from: MenuBarId, step: 1 | -1, openIt: boolean) {
-  const next = neighbourMenu(from, step);
-  const trigger = document.querySelector<HTMLElement>(`[data-menubar="${next}"]`);
+  // A menu that isn't on the bar (Tutorials, unless Settings shows it) is passed over.
+  let next = neighbourMenu(from, step);
+  let trigger = document.querySelector<HTMLElement>(`[data-menubar="${next}"]`);
+  while (!trigger && next !== from) {
+    next = neighbourMenu(next, step);
+    trigger = document.querySelector<HTMLElement>(`[data-menubar="${next}"]`);
+  }
   if (openIt) {
     focusFirstOnOpen.add(next);
     useMenuBarStore.getState().setOpen(next);
@@ -267,10 +274,11 @@ const SubmenuScopeContext = createContext<SubmenuScopeValue | null>(null);
 /**
  * Which submenu of one menu is open: at most one. Wrap a menu's rows in it.
  * `gutter` for a menu with rows that tick (View's panels): every row then
- * keeps the tick's column, so the labels line up.
+ * keeps the tick's column, so the labels line up. `start` is the submenu the
+ * menu opens with, if any.
  */
-export function SubmenuScope({ children, gutter = false }: { children: ReactNode; gutter?: boolean }) {
-  const [active, setActive] = useState<string | null>(null);
+export function SubmenuScope({ children, gutter = false, start = null }: { children: ReactNode; gutter?: boolean; start?: string | null }) {
+  const [active, setActive] = useState<string | null>(start);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cancel = () => {
     if (timer.current) clearTimeout(timer.current);
@@ -401,15 +409,27 @@ export interface SubmenuProps {
   panelClassName?: string;
   /** Runs when the submenu opens. */
   onOpen?: () => void;
+  /** Drawn after the label: a dot that says something waits inside. */
+  mark?: ReactNode;
+  /** Which side of the row it opens on; left for a menu at the window's right edge. */
+  side?: "left" | "right";
+  /** Keep the box inside the window, scrolling a list longer than that. */
+  fitWindow?: boolean;
   /** Told whenever the submenu opens or closes. */
   onOpenChange?: (open: boolean) => void;
 }
 
+/** The room left under a submenu's box, at the window's foot. */
+const FIT_MARGIN = 12;
+
 /**
- * A row that opens a submenu to its right: "Open ▸". Hover, a click or Right
- * opens it; Left or Escape closes it, and so does hovering another row.
+ * A row that opens a submenu beside it: "Open ▸". Hover, a click, Enter or
+ * Right opens it, the keys putting the focus on its first row; Left or Escape
+ * closes it, and so does hovering another row.
  */
-export function Submenu({ id, label, testId, listTestId, tip, children, panelStyle, panelClassName, onOpen, onOpenChange }: SubmenuProps) {
+export function Submenu({
+  id, label, testId, listTestId, tip, children, panelStyle, panelClassName, onOpen, onOpenChange, mark, side = "right", fitWindow = false,
+}: SubmenuProps) {
   const scope = useContext(SubmenuScopeContext);
   const open = scope?.active === id;
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -443,7 +463,21 @@ export function Submenu({ id, label, testId, listTestId, tip, children, panelSty
     return () => panel.removeEventListener("pnv-submenu-close", onClose);
   }, [open, hide]);
 
-  // Opened with Right: its first row gets the focus.
+  // As tall as the window allows below where it opens: how far down that is
+  // depends on the rows above it.
+  const [maxHeight, setMaxHeight] = useState<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (!open || !fitWindow) return;
+    const fit = () => {
+      const top = panelRef.current?.getBoundingClientRect().top;
+      if (top !== undefined) setMaxHeight(Math.max(0, Math.floor(window.innerHeight - top - FIT_MARGIN)));
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [open, fitWindow]);
+
+  // Opened with a key: its first row gets the focus.
   useEffect(() => {
     const trigger = triggerRef.current;
     if (!open || !trigger || trigger.dataset.focusSubmenu !== "true") return;
@@ -463,7 +497,18 @@ export function Submenu({ id, label, testId, listTestId, tip, children, panelSty
         data-testid={testId}
         data-tip={tip}
         className="pnv-menu-row"
-        onClick={show}
+        onClick={(e) => {
+          // detail 0: a key, not the pointer. Already open (the pointer rests
+          // on the row, say), only the focus is left to move.
+          const byKey = e.detail === 0;
+          if (byKey && open) {
+            delete e.currentTarget.dataset.focusSubmenu;
+            focusRow(panelRef.current, 0);
+          } else if (byKey) {
+            e.currentTarget.dataset.focusSubmenu = "true";
+          }
+          show();
+        }}
         style={{
           ...menuRowStyle(false),
           display: "flex",
@@ -476,6 +521,7 @@ export function Submenu({ id, label, testId, listTestId, tip, children, panelSty
         <span style={{ display: "inline-flex", alignItems: "center", gap: 6, whiteSpace: "nowrap" }}>
           {scope?.gutter && <Tick on={false} />}
           {label}
+          {mark}
         </span>
         <span aria-hidden="true" style={{ fontSize: "var(--pnv-fs-11)", color: "var(--pnv-text-faint)" }}>
           ▸
@@ -492,11 +538,11 @@ export function Submenu({ id, label, testId, listTestId, tip, children, panelSty
           onKeyDown={(e) => menuKeyDown(e, (useMenuBarStore.getState().open ?? "file") as MenuBarId)}
           style={{
             position: "absolute",
-            left: "100%",
+            ...(side === "left" ? { right: "100%", marginRight: 4 } : { left: "100%", marginLeft: 4 }),
             top: -5,
-            marginLeft: 4,
             minWidth: 200,
             ...MENU_PANEL_STYLE,
+            ...(fitWindow ? { maxHeight, overflowY: "auto" as const } : undefined),
             ...panelStyle,
           }}
         >

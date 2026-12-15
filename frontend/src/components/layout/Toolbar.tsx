@@ -15,16 +15,13 @@ import { useModelIdentityStore } from "@/stores/modelIdentityStore";
 import { errorDetail } from "@/utils/errorDetail";
 import { Button } from "@/components/common/Button";
 import { resetPanelLayout } from "@/utils/resetPanelLayout";
-import { MENU_ROW_HOVER, toggleColours } from "@/components/common/toolbarStyles";
+import { toggleColours } from "@/components/common/toolbarStyles";
 import { useModelStore } from "@/stores/modelStore";
 import { useGraphSettings } from "@/stores/graphSettingsStore";
 import { useTourStore } from "@/stores/tourStore";
 import { useCatalogOpener } from "@/stores/catalogOpenerStore";
-import { getWalkthrough, menuGroups, orientationWalkthroughs, type Walkthrough } from "@/utils/tourStep";
+import { getWalkthrough } from "@/utils/tourStep";
 import { useHistoryStore } from "@/stores/historyStore";
-import { useTutorialsMenuStore, visibleMenuGroups } from "@/stores/tutorialsMenuStore";
-import { loadFoldedSections, saveFoldedSections, toggleFolded, unfoldActive } from "@/utils/tutorialsMenuFold";
-import { readOfferChoice, shouldRemindFromMenu, writeOfferChoice } from "@/utils/orientationOffer";
 import { useNotificationStore } from "@/stores/notificationStore";
 import { PresenceIndicator } from "@/components/common/PresenceIndicator";
 import { AppUpdateNotice } from "@/components/common/AppUpdateNotice";
@@ -55,7 +52,8 @@ import {
 import { SettingsPanel } from "@/components/common/SettingsPanel";
 import { DeveloperBadge } from "@/components/common/DeveloperBadge";
 import { DeveloperModeIndicator } from "./DeveloperModeIndicator";
-import { AppMenu, HelpMenu, OPEN_TUTORIALS_MENU } from "./HelpMenu";
+import { AppMenu, HelpMenu } from "./HelpMenu";
+import { TutorialsMenu, openTutorialsList } from "./TutorialsMenu";
 import { MAC_MENU_COMMANDS, onMacMenuCommand } from "@/utils/macMenuCommands";
 import { restartToUpdate } from "@/utils/restartToUpdate";
 import { setMacMenuPart } from "@/utils/macMenuState";
@@ -104,7 +102,6 @@ import { causedBy } from "@/utils/waitLog";
 import { noteModelOrigin } from "@/utils/diagnostics";
 import { windowRequest } from "@/utils/appWindow";
 import {
-  chooseTutorialStart,
   discardIsApproved,
   followSavedCopy,
   guardOpen,
@@ -122,7 +119,7 @@ import { OPEN_PATH_EVENT } from "@/utils/openRequest";
 import { HOSTED_NOTE, useCheckpointsStore } from "@/stores/checkpointsStore";
 import { DIARY_HOSTED_NOTE, useDiaryStore } from "@/stores/diaryStore";
 import { DiaryRecordingPill } from "./DiaryRecordingPill";
-import { saveButtonState, useSaveButtonStore } from "@/stores/saveButtonStore";
+import { useSaveButtonStore } from "@/stores/saveButtonStore";
 import { useAutosaveStore } from "@/stores/autosaveStore";
 import { stripProtectionLine } from "@/utils/protectionLine";
 import { AutosaveStatus } from "./AutosaveStatus";
@@ -340,7 +337,7 @@ export function Toolbar() {
       // The update is ready and the person chose to restart (PsyNeuView-MacApp#130).
       onMacMenuCommand(MAC_MENU_COMMANDS.restartToUpdate, () => void restartToUpdate()),
       onMacMenuCommand(MAC_MENU_COMMANDS.restartEngine, () => void restartModelEngine()),
-      onMacMenuCommand(MAC_MENU_COMMANDS.openTutorials, () => window.dispatchEvent(new CustomEvent(OPEN_TUTORIALS_MENU))),
+      onMacMenuCommand(MAC_MENU_COMMANDS.openTutorials, openTutorialsList),
     ];
     return () => offs.forEach((off) => off());
   }, []);
@@ -1875,11 +1872,12 @@ export function Toolbar() {
     useSyncStore.getState().setPaused(!useSyncStore.getState().paused),
   );
 
-  // Show Save button (#722): Automatic hides it while autosave is on.
-  const saveButton = saveButtonState(
-    useSaveButtonStore((s) => s.mode),
-    useAutosaveStore((s) => s.enabled),
-  );
+  // Show Save button (#722), off by default (#772).
+  const saveButton = useSaveButtonStore((s) => s.shown);
+  // Said aloud as a model gets unsaved changes; not while autosave is on,
+  // which writes them by itself every few seconds.
+  const autosaveOn = useAutosaveStore((s) => s.enabled);
+  const sayUnsaved = !!filePath && source !== savedSource && !autosaveOn;
 
   // Group user models by folder
   const modelsByFolder = userModels.reduce<Record<string, UserModel[]>>((acc, m) => {
@@ -2609,11 +2607,14 @@ export function Toolbar() {
       {/* View ▾: the Layout menu until #712. */}
       <LayoutMenu />
 
-      <WalkthroughMenu />
+      {/* Tutorials ▾, only when Settings shows it (#772): the same list is in
+          PsyNeuView ▾ and Help ▾. */}
+      <TutorialsMenu />
 
-      {/* One click each, as before the menus (#712): also in Edit and File. */}
+      {/* One click each, as before the menus (#712): also in Edit and, for
+          Save, which is hidden by default (#772), in File. */}
       <UndoRedoButtons />
-      {saveButton !== "gone" && (
+      {saveButton && (
       <button
         onClick={handleSave}
         data-testid="toolbar-save"
@@ -2716,6 +2717,10 @@ export function Toolbar() {
           dirty={source !== savedSource}
         />
       )}
+      {/* Always here, so that its words are read out as they arrive (#772). */}
+      <span role="status" className="pnv-sr-only" data-testid="unsaved-announce">
+        {sayUnsaved ? `${filePath.split("/").pop()} has unsaved changes. ${saveKeys} to save.` : ""}
+      </span>
 
       {/* An app update is waiting (PsyNeuView-MacApp#6). Inside the Mac app
           only; renders nothing otherwise. */}
@@ -3116,6 +3121,7 @@ function FilePathChip({
   dirty: boolean;
 }) {
   const showChangesSinceSave = useChangesSinceSaveStore((s) => s.show);
+  const unsavedTip = `Not saved yet: ${useShortcutKeys("model.save")} to save. Click to see the changes.`;
   const chipRef = useRef<HTMLSpanElement | null>(null);
   const titleRef = useRef<HTMLSpanElement | null>(null);
   const [available, setAvailable] = useState(0);
@@ -3218,7 +3224,8 @@ function FilePathChip({
     >
       {dirty && (
         // A real button: clicking the dot shows what the unsaved changes are,
-        // against the file on disk (#1348).
+        // against the file on disk (#1348). With the Save button hidden (#772)
+        // it is the bar's only sign of unsaved work, so it says how to save.
         <button
           type="button"
           data-testid="unsaved-dot"
@@ -3230,8 +3237,8 @@ function FilePathChip({
             // back what the button gained, short of its neighbors.
             width: 24, height: 24, padding: 0, margin: "0 -4px",
           }}
-          data-tip="Unsaved changes: click to see them"
-          aria-label="Unsaved changes: click to see them"
+          data-tip={unsavedTip}
+          aria-label={unsavedTip}
         >
           ●
         </button>
@@ -3832,270 +3839,6 @@ const LAYOUT_PRESETS: { id: LayoutPreset; label: string; title: string }[] = [
   { id: "graph-inspector", label: "Graph + Inspector", title: "Graph above the inspector/run tabs" },
   { id: "everything", label: "Everything", title: "Show all panels (code, graph, tabs, palette)" },
 ];
-
-/** A walkthrough's name in the Tutorials menu, with its place in its series. */
-function walkthroughRowTitle(w: Walkthrough): string {
-  const place = w.orientation ?? w.psyneulink;
-  return place !== undefined ? `${place}. ${w.title}` : w.title;
-}
-
-/**
- * Entry point to the guided walkthroughs (#1181).
- *
- * Until this existed the only way to start one was `?tour=<id>` on the URL,
- * which meant nobody found them without being told. The list comes straight
- * from the walkthrough registry, so adding a YAML file under
- * `src/walkthroughs/` puts it in this menu — no second place to keep in sync.
- */
-function WalkthroughMenu() {
-  const activeTourId = useTourStore((s) => s.activeTourId);
-  const stopTour = useTourStore((s) => s.stopTour);
-
-  // One of the menu bar's menus (#712): hovering from View opens it.
-  const menu = useMenuBarMenu("tutorials", () => recordActivity("menu", "Tutorials menu opened"));
-  const open = menu.open;
-  const setOpen = menu.setOpen;
-  const ref = menu.ref;
-  // Help ▸ Tutorials and walkthroughs opens this menu (#292).
-  useEffect(() => {
-    const show = () => setOpen(true);
-    window.addEventListener(OPEN_TUTORIALS_MENU, show);
-    return () => window.removeEventListener(OPEN_TUTORIALS_MENU, show);
-  }, [setOpen]);
-
-  // #136: the course's section can be hidden from Settings; hidden means
-  // left out of the menu, nothing more (a course walkthrough still opens
-  // by link).
-  const hideCourse = useTutorialsMenuStore((s) => s.hideCourse);
-  const groups = visibleMenuGroups(menuGroups(), hideCourse);
-  // #8: section headings fold, like the Open menu's. Remembered; the running
-  // walkthrough's section opens whenever the menu does.
-  const [folded, setFolded] = useState<Set<string>>(() => loadFoldedSections());
-  useEffect(() => {
-    if (!open) return;
-    setFolded((prev) => {
-      const next = unfoldActive(prev, groups, activeTourId);
-      if (next !== prev) saveFoldedSections(next);
-      return next;
-    });
-    // Re-checked each time the menu opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, activeTourId]);
-  const toggleGroup = (id: string) =>
-    setFolded((prev) => {
-      const next = toggleFolded(prev, id);
-      saveFoldedSections(next);
-      return next;
-    });
-  // #1310: "Maybe later" on the first-launch offer puts a reminder here, until
-  // a part of the orientation is started or the reminder is dismissed.
-  const [offerChoice, setOfferChoice] = useState(readOfferChoice());
-  useEffect(() => {
-    if (open) setOfferChoice(readOfferChoice());
-  }, [open]);
-  const remind = shouldRemindFromMenu(offerChoice);
-  const orientationParts = orientationWalkthroughs();
-  const firstPart = orientationParts[0];
-  const orientationMinutes = orientationParts.reduce((sum, w) => sum + (w.minutes ?? 3), 0);
-  const start = (id: string) => {
-    // Starting any part of the orientation answers the offer.
-    if (orientationWalkthroughs().some((w) => w.id === id) && readOfferChoice() !== "never") {
-      writeOfferChoice("started");
-      setOfferChoice("started");
-    }
-    void chooseTutorialStart(id);
-    setOpen(false);
-  };
-
-  // The Mac app's native Tutorials menu lists the same walkthroughs, under the
-  // same headings (PsyNeuView-MacApp#110).
-  useMacMenuCommand(MAC_MENU_COMMANDS.startWalkthrough, { enabled: true }, (id) => {
-    if (id && getWalkthrough(id)) start(id);
-  });
-  useMacMenuCommand(MAC_MENU_COMMANDS.stopWalkthrough, { enabled: !!activeTourId }, () => stopTour());
-  useEffect(() => {
-    setMacMenuPart({
-      tutorials: visibleMenuGroups(menuGroups(), hideCourse).map((group) => ({
-        title: group.title,
-        entries: group.walkthroughs.map((w) => ({
-          which: w.id,
-          title: walkthroughRowTitle(w),
-          checked: w.id === activeTourId,
-        })),
-      })),
-    });
-  }, [hideCourse, activeTourId]);
-
-  return (
-    <div ref={ref} style={{ position: "relative", display: "inline-block" }}>
-      <button
-        {...menu.triggerProps}
-        data-testid="walkthrough-menu"
-        data-reminder={remind ? "true" : undefined}
-        style={{
-          fontSize: "var(--pnv-fs-13)",
-          padding: "4px 10px",
-          cursor: "pointer",
-          ...toggleColours(!!(open || activeTourId)),
-          borderRadius: 4,
-        }}
-        data-tip={remind ? "Guided walkthroughs — the orientation is waiting for you" : "Guided walkthroughs"}
-      >
-        Tutorials {"\u25be"}
-        {remind && (
-          <span
-            aria-hidden="true"
-            style={{ display: "inline-block", width: 7, height: 7, borderRadius: "50%", background: "var(--pnv-warning)", marginLeft: 6, verticalAlign: "middle" }}
-          />
-        )}
-      </button>
-      {open && (
-        <div
-          role="menu"
-          aria-label="Tutorials"
-          data-testid="walkthrough-menu-list"
-          data-pnv-menu="Tutorials"
-          onKeyDown={menu.onMenuKeyDown}
-          style={{
-            position: "absolute",
-            top: "calc(100% + 4px)",
-            left: 0,
-            // Above the panel dividers (panel-edge handles, z-index 35), like the Open menu (#1391).
-            zIndex: Z_MENU,
-            minWidth: 340,
-            // The list outgrows a short window; scroll inside the window instead of off its bottom.
-            maxHeight: "calc(100vh - 56px)",
-            overflowY: "auto",
-            background: "var(--pnv-surface)",
-            border: "1px solid var(--pnv-border)",
-            borderRadius: 6,
-            boxShadow: "var(--pnv-shadow-popover)",
-            padding: 4,
-          }}
-        >
-          {remind && firstPart && (
-            <div
-              data-testid="walkthrough-offer-reminder"
-              style={{ margin: 4, padding: "6px 8px", fontSize: "var(--pnv-fs-12)", color: "var(--pnv-warning-text-on-tint)", background: "var(--pnv-warning-tint)", border: "1px solid var(--pnv-warning-border)", borderRadius: 5 }}
-            >
-              You put off the orientation. It's {orientationParts.length} short parts, about {orientationMinutes} minutes in all.{" "}
-              <Button
-                kind="link"
-                data-testid="walkthrough-offer-reminder-start"
-                onClick={() => start(firstPart.id)}
-              >
-                Start part 1
-              </Button>
-              {" · "}
-              <button
-                type="button"
-                data-testid="walkthrough-offer-reminder-dismiss"
-                onClick={() => {
-                  writeOfferChoice("never");
-                  setOfferChoice("never");
-                }}
-                style={{ border: "none", background: "none", color: "var(--pnv-warning-tag-text)", cursor: "pointer", padding: 0, font: "inherit" }}
-              >
-                Don't remind me
-              </button>
-            </div>
-          )}
-          {groups.map((group) => (
-            <div
-              key={group.title}
-              data-testid={`walkthrough-group-${group.id}`}
-            >
-              <button
-                type="button"
-                data-testid={`tutorials-section-${group.id}`}
-                aria-expanded={!folded.has(group.id)}
-                onClick={() => toggleGroup(group.id)}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 6,
-                  width: "100%",
-                  border: "none",
-                  background: "none",
-                  cursor: "pointer",
-                  textAlign: "left",
-                  fontSize: "var(--pnv-fs-10)",
-                  fontWeight: 600,
-                  color: "var(--pnv-text-faint)",
-                  padding: "4px 8px 2px",
-                  textTransform: "uppercase",
-                  letterSpacing: 0.5,
-                  fontFamily: "inherit",
-                  lineHeight: "inherit",
-                }}
-              >
-                {/* The one row arrow (#418), as in the Open menu's section headings. */}
-                <DisclosureArrow open={!folded.has(group.id)} small />
-                <span>{group.title}</span>
-                {folded.has(group.id) && (
-                  <span style={{ marginLeft: "auto", fontWeight: 400, textTransform: "none", letterSpacing: 0 }}>
-                    {group.walkthroughs.length}
-                  </span>
-                )}
-              </button>
-              {!folded.has(group.id) && group.walkthroughs.map((w) => (
-                <button
-                  key={w.id}
-                  data-testid={`walkthrough-${w.id}`}
-                  onClick={() => start(w.id)}
-                  data-tip={
-                    w.model
-                      ? `Runs against ${w.model}`
-                      : "Builds its own model — start from anywhere"
-                  }
-                  style={{
-                    ...menuRowStyle(activeTourId === w.id),
-                    display: "flex",
-                    alignItems: "baseline",
-                    justifyContent: "space-between",
-                    gap: 10,
-                  }}
-                  onMouseEnter={(e) => {
-                    if (activeTourId !== w.id) e.currentTarget.style.background = MENU_ROW_HOVER;
-                  }}
-                  onMouseLeave={(e) => {
-                    if (activeTourId !== w.id) e.currentTarget.style.background = "transparent";
-                  }}
-                >
-                  <span>
-                    {walkthroughRowTitle(w)}
-                  </span>
-                  <span style={{ fontSize: "var(--pnv-fs-10)", color: "var(--pnv-text-faint)", whiteSpace: "nowrap" }}>
-                    {w.course ? `${w.course} · ` : ""}
-                    {w.steps.length} step{w.steps.length === 1 ? "" : "s"}
-                    {w.minutes !== undefined ? ` · ~${w.minutes} min` : ""}
-                  </span>
-                </button>
-              ))}
-            </div>
-          ))}
-          {activeTourId && (
-            <>
-              <span style={{ display: "block", height: 1, background: "var(--pnv-border-faint)", margin: "4px 4px" }} />
-              <button
-                data-testid="walkthrough-stop"
-                onClick={() => {
-                  stopTour();
-                  setOpen(false);
-                }}
-                style={menuRowStyle(false)}
-                onMouseEnter={(e) => (e.currentTarget.style.background = MENU_ROW_HOVER)}
-                onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
-              >
-                Stop the current walkthrough
-              </button>
-            </>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
 
 /** A menu bar button (File ▾, Edit ▾, View ▾, Tutorials ▾): the size Layout ▾ always had. */
 function menuTriggerStyle(open: boolean): React.CSSProperties {

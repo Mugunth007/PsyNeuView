@@ -6,9 +6,9 @@
  * made once, and what the person chose is remembered per browser:
  *
  *  - **Start** begins part 1; the offer is over.
- *  - **Maybe later** closes it; the Tutorials menu then carries a reminder
- *    until a part is started or the reminder is dismissed.
- *  - **No thanks** closes it for good. The walkthroughs stay in the menu.
+ *  - **Maybe later** closes it; the tutorials list then carries a reminder, with
+ *    a dot on Help ▾ (or on Tutorials ▾ while that button is shown, #772), until a part is started or the reminder is dismissed.
+ *  - **No thanks** closes it for good. The walkthroughs stay in the list.
  *
  * It is never shown over a walkthrough that is already starting (`?tour=`),
  * and the e2e harness seeds the choice so no test meets it by surprise; a test
@@ -64,7 +64,7 @@ export function shouldOfferOrientation(choice: OfferChoice | null, search: strin
   return true;
 }
 
-/** Whether the Tutorials menu should carry the "maybe later" reminder. */
+/** Whether the tutorials list should carry the "maybe later" reminder. */
 export function shouldRemindFromMenu(choice: OfferChoice | null): boolean {
   return choice === "later";
 }

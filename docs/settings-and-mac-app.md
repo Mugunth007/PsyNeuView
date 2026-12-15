@@ -28,12 +28,15 @@ come to show different things. These rules keep that from happening again
    shows the server's own log; Open API docs; Copy backend URL), and on a
    hosted PsyNeuView none of the server's log.
 6. **The menu bars match** (owner, 2026-12-11): the page's toolbar reads
-   `PsyNeuView ▾ ⚙ File ▾ Edit ▾ View ▾ Tutorials ▾ … Help ▾`. PsyNeuView ▾ is
+   `PsyNeuView ▾ ⚙ File ▾ Edit ▾ View ▾ … Help ▾`. PsyNeuView ▾ is
    About PsyNeuView (with the versions), Check for Updates… (Mac app),
-   Settings… ⌘,, a divider, Restart PsyNeuView (Mac app; asks first about
-   unsaved changes) and Restart model engine; Help ▾ is Tutorials and
-   walkthroughs, a divider, Keyboard Shortcuts, View Logs, Report a
-   Problem…. The Mac app's native PsyNeuView, File, Edit, View, Tutorials and
+   Settings… ⌘,, a divider, Tutorials ▸, a divider, Restart PsyNeuView (Mac app; asks first about
+   unsaved changes) and Restart model engine; Help ▾ is Tutorials ▸,
+   a divider, Keyboard Shortcuts, View Logs, Report a
+   Problem…. Both Tutorials ▸ are one list (#772). A Tutorials ▾ menu of its
+   own, after View ▾, is off by default (Settings ▸ Appearance ▸ Toolbar ▸ Show
+   Tutorials menu), and the Mac app's native Tutorials menu follows the same
+   setting. The Mac app's native PsyNeuView, File, Edit, View, Tutorials and
    Help menus mirror them (PsyNeuView-MacApp#110). The items that are the
    page's commands reach it as window events (`utils/macMenuCommands.ts`), and
    the page tells the app how each one looks: greyed out, ticked, its key
@@ -137,6 +140,8 @@ How the app looks and feels, remembered per browser:
   - a bend handle or attachment dot shows the arrow (or the crosshair or circle) rather than the hand, so the exact point is clear
 - **Pointer size** — Small, Medium (default), Large, Extra large, covering the arrow, the hand, the crosshair, the circle and the grabbing hand while dragging (#40), with a preview. Window zoom doesn't scale cursors
   - this is the one control for the size; it is switched off under System arrow and hand, whose pointers the computer sizes
+- **Show Tutorials menu** (#772) — off by default: the walkthroughs are in Help ▾ ▸ Tutorials and PsyNeuView ▾ ▸ Tutorials; on, the toolbar also has Tutorials ▾, and the Mac app its own Tutorials menu
+- **Show Save button** (#722, #772) — off by default: File ▸ Save, ⌘S and the unsaved dot beside the model's name are always there; on, the toolbar also has Save
 - **Show tags beside the model name** (#599) — off by default: the toolbar shows the model's name and one quiet line (file, source, "read only"), and a click on the name shows the rest; on, the format, the lock, the PsyNeuLink source and autosave are tags beside the name
   - the unsaved dot, "read only", autosave that isn't saving and editing your own PsyNeuLink checkout show either way
 - **Node tags** — whether a node whose declaration can't be edited shows its small "view only" tag: Hidden, as in show_graph (default) or Shown (#211)
@@ -161,8 +166,8 @@ How the app looks and feels, remembered per browser:
 #### Tutorials and Voice (#1404, #1407)
 
 - **Voice**: the **Narration voice** that reads walkthrough captions — Automatic (the best English voice installed) or any installed English voice, with ▶ Play sample and how to download a free Premium voice — and the **Speaking rate**
-- **Tutorials**: the **PsyNeuView First Steps reminder** (offer again, remind in the Tutorials menu, or don't)
-- **Hide the Cognitive Neuroscience Course** (on by default; leaves the course's section out of the Tutorials menu until unticked, while a course walkthrough opened by link still runs; links to the course's source, #136)
+- **Tutorials**: the **PsyNeuView First Steps reminder** (offer again, remind with a dot on the Help menu, or don't)
+- **Hide the Cognitive Neuroscience Course** (on by default; leaves the course's section out of Help ▸ Tutorials until unticked, while a course walkthrough opened by link still runs; links to the course's source, #136)
   - Narration on/off stays on the walkthrough bar
 
 #### Open menu
@@ -242,7 +247,7 @@ its key to the Mac app's `SettingsBridge.macAppKeys` and the copy in
 | `{op: "switchInstall", …same}` | the same; when it is a switch, the app then stops, switches and starts again |
 | `{op: <action>}` — `checkNow`, `restartPsyNeuView`, `openLogs`, `startReport`, `runSetupWizard`; in developer mode, `switchBranch`, `pullCheckout`, `runSelfCheck`, `openAPIDocs`, `copyBackendURL`, `revealRepo`, `openRepoInEditor`, `copyDiagnostics` (#729, PsyNeuView-MacApp#121) | `{op, started: true}`, and the app runs its menu item; refused with the reason when it can't now. The settings' `actions` lists the ones the app answers |
 | `{op: "versionReport"}` | `{text, lines, details: {testBuild, buildCommit, otherPsyNeuLinkSources, runningFrom, dataFolder, settingsDomain}}`: the native About's text and its parts |
-| `{op: "menuState", state}` (PsyNeuView-MacApp#110), sent whenever it changes: `{items: {<event>: {enabled, checked?, title?, keys?}}, recent: [{which, title, detail}], tutorials: [{title, entries: [{which, title, checked}]}], textField, unsaved}` | `{ok: true}`; an app from before it refuses the op, and the page stops sending |
+| `{op: "menuState", state}` (PsyNeuView-MacApp#110), sent whenever it changes: `{items: {<event>: {enabled, checked?, title?, keys?}}, recent: [{which, title, detail}], tutorials: [{title, entries: [{which, title, checked}]}], showTutorialsMenu, textField, unsaved}` (`showTutorialsMenu`, #772: whether the app's own Tutorials menu is shown; a page from before it doesn't say, and the app shows the menu) | `{ok: true}`; an app from before it refuses the op, and the page stops sending |
 | `{op: "startupTimesSummary"}` | `{summary}`: "Startup: usually 6.1 s on this Mac (30 starts)", or null before any start |
 
 ### The `pnvFile` contract
