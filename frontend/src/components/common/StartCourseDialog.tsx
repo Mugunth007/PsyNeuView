@@ -165,8 +165,8 @@ function StartCourse() {
               <Fact head="What you will hand in:">
                 one zip with two files and nothing else: <code>report.html</code>, a page to read or print, and{" "}
                 <code>record.yaml</code>, the same record as data. They hold the two names above, what is ticked above and your
-                notes, each with its time and the model's name and folder (your home folder as ~), and PsyNeuView's version. Your
-                own name isn't added. You read all of it first, and can add notes but not delete entries.
+                notes, each with its time and the model's name and folder, and PsyNeuView's version. Your
+                own name isn't added, and a path to a home folder is written as ~, also in the code. You read all of it first, and can add notes but not delete entries.
               </Fact>
               <Fact head="The AI assistant is off">until you stop the session, also while it is paused.</Fact>
               <Fact head="What it shows:">

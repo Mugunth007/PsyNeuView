@@ -39,6 +39,8 @@ export interface HandIn {
   /** False until the session is stopped. */
   ready: boolean;
   files: { name: string; bytes: number; text: string }[];
+  /** Saves whose code holds a home folder, which the hand-in writes as ~. */
+  hidden_homes: { entry: number; file: string; lines: string }[];
 }
 
 export interface DiaryActive {

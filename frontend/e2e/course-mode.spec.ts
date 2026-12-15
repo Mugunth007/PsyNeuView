@@ -275,6 +275,29 @@ test.describe("course mode (#741)", { tag: "@ci" }, () => {
     expect(id).toBeTruthy();
   });
 
+  test("code that holds a home folder is shown with ~, and the review tells the student where", async ({ page }) => {
+    const id = await startByRequest(page);
+    const model = path.join(mkdtempSync(path.join(tmpdir(), "course741-")), "paths.py");
+    writeFileSync(model, `${BASE}\nDATA = '/home/jroe/x.csv'\nMORE = r'C:\\Users\\jroe\\y.csv'\n`);
+    const saved = await page.request.post("/api/diary/entries", { data: { kind: "save", file_path: model } });
+    expect((await saved.json()).recorded).toBe(true);
+    await page.goto("/");
+    await page.getByTestId("diary-pill-open").click();
+    await page.getByTestId("diary-panel-hand-in").click();
+    const told = page.getByTestId("hand-in-hidden-homes");
+    await expect(told).toContainText(/paths\.py, lines \d+ and \d+ \(entry 2\)/);
+    await expect(told).toContainText("Your own file isn't changed");
+    const report = page.frameLocator('[data-testid="hand-in-report"]').locator("body");
+    await expect(report).toContainText("a home folder is written as ~ here");
+    await expect(report).toContainText("DATA = '~/x.csv'");
+    await expect(report).not.toContainText("jroe");
+    await shot(page, "08-home-folder-in-code");
+    await page.getByTestId("hand-in-file-record.yaml").click();
+    await expect(page.getByTestId("hand-in-record")).not.toContainText("jroe");
+    expect(readFileSync(model, "utf8")).toContain("/home/jroe/x.csv");
+    expect(id).toBeTruthy();
+  });
+
   test("a record that changed since it was shown isn't exported until it is read again", async ({ page }) => {
     const id = await startByRequest(page);
     await page.goto("/");

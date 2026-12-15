@@ -157,6 +157,18 @@ function Review({ id }: { id: string }) {
             {folder ? <> (<code data-tip={folder}>{shortFolder(folder)}</code>)</> : null}, and exporting sends it nowhere: you
             hand in the file yourself.
           </div>
+          {!!handIn?.hidden_homes.length && (
+            <div
+              role="note"
+              data-testid="hand-in-hidden-homes"
+              style={{ padding: "6px 10px", border: "1px solid var(--pnv-warning-border)", borderRadius: 4, background: "var(--pnv-warning-tint)", color: "var(--pnv-warning-text-on-tint)", fontSize: "var(--pnv-fs-12)", lineHeight: 1.5, flexShrink: 0, maxHeight: 96, overflowY: "auto" }}
+            >
+              <strong>Your code holds a path to someone's home folder, which shows their name.</strong> The hand-in writes it as ~
+              and says so: {handIn.hidden_homes.map((h) => `${h.file}, ${h.lines} (entry ${h.entry})`).join("; ")}. Your own file
+              isn't changed, so it still shows the name if you hand that in too. A name written some other way isn't found: look
+              for it as you read.
+            </div>
+          )}
           <div style={{ flex: "1 0 260px", display: "flex", flexWrap: "wrap", gap: 16 }}>
             <div style={{ flex: "4 1 480px", minWidth: 0, minHeight: 260, display: "flex", flexDirection: "column", gap: 8 }}>
               <div role="group" aria-label="Files in the zip" style={{ display: "flex", gap: 8 }}>
