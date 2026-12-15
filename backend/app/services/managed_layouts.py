@@ -75,6 +75,7 @@ from app.services.clone_manager import (
     _STATE_DIRNAME,
     _slug_dirname,
     clone_root,
+    managed_root_of,
 )
 
 logger = logging.getLogger(__name__)
@@ -194,9 +195,11 @@ def managed_source(path: str | Path) -> Optional[tuple[str, Path]]:
         p = Path(path).resolve()
     except OSError:
         return None
+    # Under the clone root, or the read-only one the e2e harness names (#738).
+    managed = managed_root_of(p)
     try:
-        root = clone_root().resolve()
-        rel = p.relative_to(root)
+        root = managed.resolve() if managed is not None else None
+        rel = p.relative_to(root) if root is not None else None
     except (ValueError, OSError):
         rel = None
     if rel is not None:

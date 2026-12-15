@@ -48,7 +48,9 @@ export type CheckpointReason =
   | "reset"
   | "convert"
   | "write"
-  | "closing";
+  | "closing"
+  /** A save recorded in a diary session (#616): kept, like a named version. */
+  | "diary";
 
 export interface Checkpoint {
   id: string;
@@ -61,6 +63,8 @@ export interface Checkpoint {
   size: number;
   detail?: string | null;
   extras: string[];
+  /** A diary session links to it (#616), so it is never removed automatically. */
+  diary?: boolean;
   /** Lines added and removed since the checkpoint before it. */
   change?: { added: number; removed: number; first?: boolean };
 }
@@ -74,6 +78,8 @@ export function reasonLabel(c: Pick<Checkpoint, "reason" | "detail">): string {
       return "Unsaved changes, when the model was closed";
     case "named":
       return "Saved version";
+    case "diary":
+      return "Saved, in your diary";
     case "save":
       return "Before save";
     case "graph":

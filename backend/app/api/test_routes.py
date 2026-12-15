@@ -204,3 +204,33 @@ async def reset_for_test() -> dict:
     await run_in_threadpool(sandbox.restart_warm_worker)
 
     return {"cleared": cleared, "worker_restarted": True}
+
+
+@router.get("/test/real-home-guard")
+async def real_home_guard_for_test() -> dict:
+    """Whether this server refuses writes under the developer's real home
+    (#738), and a probe that proves it: a write to a file in a folder that
+    doesn't exist, under the first forbidden folder. Armed, the guard refuses
+    it before the system is asked; unarmed, the missing folder stops it. So
+    the probe never writes anything either way, and it isn't logged as a
+    violation (``real_home_guard.PROBE_NAME``)."""
+    from app.services import real_home_guard
+
+    roots = list(real_home_guard.forbidden_roots())
+    probe: Optional[str] = None
+    if roots:
+        target = Path(roots[0]) / real_home_guard.PROBE_NAME / "probe.txt"
+        try:
+            with open(target, "w", encoding="utf-8") as f:
+                f.write("never written\n")
+            probe = "written"
+        except PermissionError:
+            probe = "refused"
+        except OSError as e:
+            probe = type(e).__name__
+    return {
+        "armed": real_home_guard.armed(),
+        "roots": roots,
+        "home": str(Path.home()),
+        "probe": probe,
+    }

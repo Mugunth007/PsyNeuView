@@ -14,7 +14,8 @@ come to show different things. These rules keep that from happening again
 2. **The Mac app contributes only what React can't do:** native file dialogs,
    starting and stopping the server, installs and updates, launch at login. It
    does that through **bridges** — `pnvFile` (`utils/fileBridge.ts`) and
-   `pnvSettings` (`utils/macAppSettings.ts`) — and **menu items that route into
+   `pnvSettings` (`utils/macAppSettings.ts`), and `pnvSpeech` for dictation
+   (`utils/dictation/engines.ts`, #617) — and **menu items that route into
    the React UI** (the app's Settings… ⌘, sends the page `pnv:open-settings`;
    About PsyNeuView sends `pnv:open-about`, #729).
 5. **Whatever the Mac app offers natively is reachable from React** (#729,
@@ -39,6 +40,14 @@ come to show different things. These rules keep that from happening again
 7. **One home for About** (#729): the app's About PsyNeuView opens Settings ▸
    About whenever the server is up; the native About window is the fallback
    when it isn't, or when an older page doesn't take the event.
+8. **Check for Updates answers in the page** (#739, PsyNeuView-MacApp#120):
+   PsyNeuView ▸ Check for Updates… (native or the page's) and Settings ▸
+   General ▸ Updates ▸ Check now show "Checking…" and then the result in the
+   update notice: "You're up to date (0.6.21-rc4)", "Found 0.6.21-rc6:" with
+   Restart to update to 0.6.21-rc6, or what went wrong in plain words. The
+   app sends `pnv:app-update-check` (`onUpdateCheckResult` in
+   `utils/macAppSettings.ts`); the page sets `__pnvHandlesUpdateCheck`, and
+   the app's own window or alert answers only when no page takes it.
 3. **React detects the bridge** and shows Mac-only parts only when it is
    present. In a browser they are absent and nothing else differs.
 4. **Native windows are exceptions** for what must work before React exists or
@@ -233,6 +242,25 @@ supported", copies the path instead and says *"Copied the path. Update the
 PsyNeuView app to open folders in Finder."* In a browser the button is
 **Copy path**. Where everything lives, and the naming rule for folders
 PsyNeuView makes: [Where PsyNeuView keeps things](where-things-live.md).
+
+### The `pnvSpeech` contract (#617)
+
+Press-to-talk dictation with Apple's speech recognition, on the Mac only
+(`requiresOnDeviceRecognition`); no audio is kept. The page asks only for
+`status` until the user presses the microphone button, so the macOS
+permission prompts appear on the first press and never before.
+
+| Message | Reply |
+|---|---|
+| `{op: "status", locale?}` | `{onDevice, speech, microphone, locale, listening}`; asks macOS nothing |
+| `{op: "startDictation", session, locale?, hints?}` | `{started: true, session}`, or `{started: false, reason, message, settingsURL?}` with `reason` one of `unavailable`, `denied`, `noMicrophone`, `failed` |
+| `{op: "stopDictation", session}` | `{stopped}`; the last words still arrive |
+| `{op: "cancelDictation", session}` | `{stopped}`; what was heard is dropped |
+
+While listening the app sends `pnv:dictation` events: `{session, type:
+"partial" | "final", text}` with the whole transcript so far, then `{session,
+type: "end", error?}`. The microphone closes on stop, on a new press, when the
+window closes, and after five minutes whatever happens.
 
 `reportSendToDefault` is the contact reports go to when **Send to** is empty.
 It is the app's (`ReportDefaults.contactEmail`); the page shows it but never

@@ -273,6 +273,16 @@ test.describe("dialog sweep (#1289)", { tag: "@ci" }, () => {
     await escapeClosesDialog(page, panel);
   });
 
+  test("Start a diary session and the Diary (#616): Escape closes each", async ({ page }) => {
+    await page.goto("/");
+    await page.getByTestId("open-menu").click();
+    await page.getByTestId("file-menu-diary-start").click();
+    await escapeClosesDialog(page, page.getByTestId("start-diary-dialog"));
+    await page.getByTestId("open-menu").click();
+    await page.getByTestId("file-menu-diary").click();
+    await escapeClosesDialog(page, page.getByTestId("diary-panel"));
+  });
+
   test("the palette's compact flyout", async ({ page }) => {
     test.setTimeout(180_000);
     await page.addInitScript(() => {

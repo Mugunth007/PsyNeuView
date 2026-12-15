@@ -35,6 +35,11 @@ NOT_MODEL_WRITES: dict[tuple[str, str, str], str] = {
     # The AI assistant (#179): its own state, never a model's source written
     # around the watcher. A model file it writes goes through
     # write_model_source(write=...) with its atomic rename (files.py).
+    # The e2e harness's real-home guard (#738): its log of refused writes, in
+    # the run's temporary folder, and its probe, which is refused before it
+    # writes (and aims into a folder that doesn't exist).
+    ("services/real_home_guard.py", "_record", "open"): "the guard's log of refused writes, in the test run's temporary folder",
+    ("api/test_routes.py", "real_home_guard_for_test", "open"): "the guard's probe, refused before anything is written",
     ("api/assistant_mcp_routes.py", "mcp_client", "Path.touch"): "a call to mcp_link.touch (the client's last-seen time), not a file",
     ("services/assistant/files.py", "_keep_previous", "open"): "a kept previous version, in the assistant's state folder",
     ("services/assistant/files.py", "_keep_previous", "write_text"): "the kept version's origin.txt, in the assistant's state folder",
@@ -104,6 +109,10 @@ NOT_MODEL_WRITES: dict[tuple[str, str, str], str] = {
     ("services/checkpoints.py", "_write_atomic", "open"): "a checkpoint blob or index, in the checkpoint store",
     ("services/checkpoints.py", "_write_atomic", "os.replace"): "a checkpoint blob or index, in the checkpoint store",
     ("services/checkpoints.py", "_adopt_moved", "Path.rename"): "a model's checkpoint folder following the model",
+    # The diary (#616): its own folder, never beside a model.
+    ("services/notebook.py", "_append", "open"): "a diary entry, appended to its session file in the notebook folder",
+    ("services/notebook.py", "_write_active", "write_text"): "the diary's active-session marker, in the notebook folder",
+    ("services/notebook.py", "_write_active", "os.replace"): "the diary's active-session marker, in the notebook folder",
     ("services/checkpoints.py", "follow_move", "Path.rename"): "a model's checkpoint folder following the model",
     # App state, settings, logs and caches.
     ("services/activity_log.py", "start_launch", "shutil.move"): "activity log",

@@ -22,7 +22,9 @@ export type CommandId =
   /** Stop the assistant's turn (#179). */
   | "assistant.stop"
   /** Stop the model run in flight (#681). */
-  | "run.stop";
+  | "run.stop"
+  /** Start or stop dictating into the focused box (#617); registered while a DictateButton can listen. */
+  | "voice.dictate";
 
 /** A handler returns `false` when it had nothing to do (#681), so a shared key can go on. */
 type Handler = () => unknown;

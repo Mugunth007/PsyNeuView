@@ -13,6 +13,10 @@
  * Nor is a short title shortened, or a badge beside it cut: when the row is
  * too narrow, the title and its badges move down whole (#712).
  *
+ * Nor do the diary's Recording pill (#616) and the Mac app's update notice
+ * (#739), which can both be showing, cover each other or anything else, or run
+ * off the edge.
+ *
  * "One line" is measured, not assumed: the text inside each control is laid
  * out as line boxes, and all of them must share one top.
  */
@@ -104,6 +108,75 @@ test.describe("Toolbar buttons stay on one line", { tag: "@ci" }, () => {
       const badges = await page.getByTestId("model-badges").evaluate((b) => ({ scroll: b.scrollWidth, client: b.clientWidth }));
       expect(badges.scroll, `badges cut: ${JSON.stringify(badges)}`).toBeLessThanOrEqual(badges.client + 1);
       await expect(page.getByTestId("model-title-label")).toHaveText("two_mech_projection.py");
+    });
+  }
+
+  for (const width of [900, 760]) {
+    test(`at ${width} px wide, the Recording pill and the update notice share the toolbar`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      // The Mac app's settings bridge, with nothing waiting until it says so.
+      await page.addInitScript(() => {
+        (window as any).webkit = { messageHandlers: { pnvSettings: { postMessage: async () => ({
+          install: { running: "PsyNeuView 0.6.28", choice: "bundled", checkoutPath: null, includedVersion: "0.6.28", recentCheckouts: [] },
+          developerMode: false, appUpdate: { available: false }, actions: ["checkNow"],
+        }) } } };
+      });
+      expect((await page.request.post("/api/diary/start", { data: { title: "Narrow window" } })).ok()).toBe(true);
+      try {
+        const updateFound = () => page.evaluate(() => window.dispatchEvent(new CustomEvent("pnv:app-update-check", {
+          detail: { state: "found", running: "0.6.22-rc1", version: "0.6.22-rc2", readyToInstall: true },
+        })));
+        // Every control in the row, and the pairs that overlap or leave the window.
+        const crowding = () => page.evaluate((w) => {
+          const all = Array.from(document.querySelectorAll(
+            '[data-testid="app-toolbar"] button, [data-testid="app-toolbar"] select, [data-testid="app-update-notice"], [data-testid="app-update-notice"] button',
+          )).filter((el) => {
+            const r = el.getBoundingClientRect();
+            return r.width > 1 && r.height > 1 && !el.closest('[role="menu"], [role="dialog"], [role="listbox"]');
+          });
+          const name = (el: Element) => (el as HTMLElement).dataset.testid ?? (el.textContent ?? "").trim().slice(0, 30);
+          const out: string[] = [];
+          all.forEach((a, i) => {
+            const p = a.getBoundingClientRect();
+            if (p.left < -0.5 || p.right > w + 0.5) out.push(`${name(a)} runs off the window`);
+            for (const b of all.slice(i + 1)) {
+              if (a.contains(b) || b.contains(a)) continue;
+              const q = b.getBoundingClientRect();
+              if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1) {
+                out.push(`${name(a)} and ${name(b)} overlap`);
+              }
+            }
+          });
+          return out;
+        }, width);
+        const pill = page.getByTestId("diary-pill");
+        const notice = page.getByTestId("app-update-notice");
+
+        // No model open: the notice is in the toolbar, with the pill.
+        await page.goto("/");
+        await expect(pill).toBeVisible();
+        await updateFound();
+        await expect(notice).toHaveAttribute("data-place", "toolbar");
+        await expect(page.getByTestId("app-update-restart")).toHaveText("Restart to update to 0.6.22-rc2");
+        if (process.env.SHOTS_DIR) await page.screenshot({ path: path.join(process.env.SHOTS_DIR, `toolbar-pill-notice-${width}.png`) });
+        expect((await measure(page)).filter((c) => c.lines > c.maxLines)).toEqual([]);
+        expect(await crowding()).toEqual([]);
+
+        // A model open: the notice is in the bar under it, the title still whole.
+        await openScratchModel(page);
+        await expect(pill).toBeVisible();
+        await updateFound();
+        await expect(notice).toHaveAttribute("data-place", "bar");
+        if (process.env.SHOTS_DIR) await page.screenshot({ path: path.join(process.env.SHOTS_DIR, `toolbar-pill-notice-model-${width}.png`) });
+        expect((await measure(page)).filter((c) => c.lines > c.maxLines)).toEqual([]);
+        expect(await crowding()).toEqual([]);
+        await expect(page.getByTestId("model-title-label")).toHaveText("two_mech_projection.py");
+        const badges = await page.getByTestId("model-badges").evaluate((b) => ({ scroll: b.scrollWidth, client: b.clientWidth }));
+        expect(badges.scroll, `badges cut: ${JSON.stringify(badges)}`).toBeLessThanOrEqual(badges.client + 1);
+      } finally {
+        // Never leave a session recording for the next spec.
+        await page.request.post("/api/diary/stop");
+      }
     });
   }
 });

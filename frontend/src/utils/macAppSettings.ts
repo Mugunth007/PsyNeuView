@@ -48,6 +48,10 @@
 // PsyNeuView ▸ About PsyNeuView (one home for About: Settings ▸ About; #729).
 // The page sets `window.__pnvHandlesOpenAbout` so the app knows it does;
 // an older page doesn't, and the app shows its native About instead.
+// "pnv:app-update-check" (detail: UpdateCheckResult) says what a Check for
+// Updates the person asked for found (#739, PsyNeuView-MacApp#120): the page's
+// update notice shows it. The page sets `window.__pnvHandlesUpdateCheck`; an
+// app whose page doesn't answers in its own window or a short alert instead.
 
 import { record, recordSettingChanged } from "./activityLog";
 
@@ -244,6 +248,47 @@ export const MAC_SETTINGS_CHANGED = "pnv:mac-settings-changed";
 export const OPEN_SETTINGS = "pnv:open-settings";
 export const APP_UPDATE_READY = "pnv:app-update-ready";
 export const OPEN_ABOUT = "pnv:open-about";
+export const APP_UPDATE_CHECK = "pnv:app-update-check";
+
+/**
+ * What a Check for Updates found (#739). "checking" first, then one of the
+ * others; a found update that downloads sends "found" again once it is ready.
+ */
+export type UpdateCheckResult =
+  | { state: "checking"; running?: string }
+  | { state: "upToDate"; running?: string }
+  | { state: "found"; running?: string; version: string; readyToInstall?: boolean; message?: string }
+  | { state: "error"; running?: string; message: string; opensSettings?: boolean };
+
+/** A well-formed result from the app, or null. */
+export function parseUpdateCheckResult(detail: unknown): UpdateCheckResult | null {
+  const d = detail as any;
+  if (!d || typeof d !== "object") return null;
+  const running = typeof d.running === "string" && d.running ? d.running : undefined;
+  switch (d.state) {
+    case "checking":
+    case "upToDate":
+      return { state: d.state, running };
+    case "found":
+      if (typeof d.version !== "string") return null;
+      return {
+        state: "found",
+        running,
+        version: d.version,
+        readyToInstall: d.readyToInstall === true,
+        message: typeof d.message === "string" && d.message ? d.message : undefined,
+      };
+    case "error":
+      return {
+        state: "error",
+        running,
+        message: typeof d.message === "string" && d.message ? d.message : "The update check didn't finish.",
+        opensSettings: d.opensSettings === true,
+      };
+    default:
+      return null;
+  }
+}
 
 const bridge = () => (window as any).webkit?.messageHandlers?.pnvSettings;
 
@@ -420,6 +465,30 @@ export function onOpenAboutRequest(open: () => void): () => void {
   return () => {
     window.removeEventListener(OPEN_ABOUT, handle);
     w.__pnvHandlesOpenAbout = false;
+  };
+}
+
+/**
+ * Call `listener` with each Check for Updates result the app sends (#739),
+ * and mark the page as showing them, so the app stops answering in its own
+ * alert. A result sent before this listener existed (the page was still
+ * starting) is kept in `window.__pnvUpdateCheck` and picked up here.
+ */
+export function onUpdateCheckResult(listener: (r: UpdateCheckResult) => void): () => void {
+  const w = window as any;
+  const handler = (e: Event) => {
+    w.__pnvUpdateCheck = null;
+    const r = parseUpdateCheckResult((e as CustomEvent).detail);
+    if (r) listener(r);
+  };
+  window.addEventListener(APP_UPDATE_CHECK, handler);
+  w.__pnvHandlesUpdateCheck = true;
+  const pending = parseUpdateCheckResult(w.__pnvUpdateCheck);
+  w.__pnvUpdateCheck = null;
+  if (pending) listener(pending);
+  return () => {
+    window.removeEventListener(APP_UPDATE_CHECK, handler);
+    w.__pnvHandlesUpdateCheck = false;
   };
 }
 

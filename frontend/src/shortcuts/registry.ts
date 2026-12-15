@@ -207,6 +207,17 @@ export const SHORTCUTS: Shortcut[] = [
     scope: "always",
   },
   {
+    // #617: press-to-talk from the keyboard. macOS's own dictation key (the
+    // microphone key, or Fn twice) is the system's, so this is ours: D for
+    // dictate. It fires while typing, since the box being typed in is where
+    // the words go, and passes the key on when voice input is off.
+    id: "voice.dictate",
+    label: "Start or stop voice input",
+    group: "Edit",
+    defaultBinding: "Mod+Shift+d",
+    scope: "always",
+  },
+  {
     id: "gesture.cancel",
     label: "Cancel the current gesture",
     group: "Graph",

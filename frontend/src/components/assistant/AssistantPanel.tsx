@@ -8,7 +8,7 @@
  * says so and can only be rejected.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { registerCommand } from "@/shortcuts/commands";
 import { useShortcutKeys } from "@/shortcuts/useAppShortcuts";
@@ -16,6 +16,8 @@ import { useAssistantStore } from "@/stores/assistantStore";
 import type { AssistantEvent, Proposal } from "@/stores/assistantTypes";
 import { mcpConnectionWords, modelLabel, pendingProposals } from "@/utils/assistantProposals";
 import { Button } from "../common/Button";
+import { DictateButton } from "../common/DictateButton";
+import { useModelStore } from "@/stores/modelStore";
 import { openSettings } from "../common/settings/sections";
 import { SafeText } from "./SafeText";
 import { hasInvisible, showInvisible } from "@/utils/safeText";
@@ -48,6 +50,10 @@ export function AssistantPanel() {
   const viaMcp = settings.agent.type === "claude_mcp";
   const visibilityKey = JSON.stringify(settings.visibility);
   const [draft, setDraft] = useState("");
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  // Voice input (#617) writes the open model's own names as in code, too.
+  const nodeNames = useModelStore((s) => s.nodes.map((n) => String((n.data as { label?: unknown } | undefined)?.label ?? n.id)).join("\n"));
+  const modelNames = useMemo(() => (nodeNames ? nodeNames.split("\n") : []), [nodeNames]);
 
   // Claude over MCP: follow the connection, and share the open model as it
   // changes. Again when what may be shared changes.
@@ -126,7 +132,9 @@ export function AssistantPanel() {
       ) : (
         <div style={{ display: "flex", gap: 8, alignItems: "flex-end", padding: "8px 12px", borderTop: "1px solid var(--pnv-border-faint)", background: "var(--pnv-surface-muted)" }}>
           <textarea
+            ref={inputRef}
             data-testid="assistant-input"
+            aria-label="Message the assistant"
             value={draft}
             rows={2}
             placeholder="Message the assistant (Enter sends, Shift+Enter for a new line)"
@@ -139,6 +147,8 @@ export function AssistantPanel() {
             }}
             style={{ flex: 1, minWidth: 0, resize: "vertical", padding: "5px 8px", fontSize: "var(--pnv-fs-13)", border: "1px solid var(--pnv-border)", borderRadius: 4, background: "var(--pnv-surface)", font: "inherit" }}
           />
+          {/* Press-to-talk (#617): shown only with Settings ▸ General ▸ Voice input on. */}
+          <DictateButton value={draft} onChange={setDraft} targetRef={inputRef} extraNames={modelNames} testId="assistant-dictate" what="message" />
           <Button kind="primary" size="compact" data-testid="assistant-send" disabled={turn !== "idle" || !draft.trim()} onClick={submit}>
             Send
           </Button>

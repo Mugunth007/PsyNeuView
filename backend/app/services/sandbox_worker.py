@@ -6229,7 +6229,22 @@ def _run_oneshot():
         _os_sandbox.end_own_children(time_limit=1.0)
 
 
+def _arm_real_home_guard():
+    """In an e2e run, refuse writes under the developer's real home (#738).
+    Loaded by path, like the OS sandbox: ``app`` doesn't resolve here. Does
+    nothing unless the harness set PSYNEUVIEW_TEST_FORBIDDEN_WRITES."""
+    import os
+    if not os.environ.get("PSYNEUVIEW_TEST_FORBIDDEN_WRITES"):
+        return
+    spec = importlib.util.spec_from_file_location(
+        "psyneuview_real_home_guard", os.path.join(os.path.dirname(os.path.abspath(__file__)), "real_home_guard.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    mod.install()
+
+
 if __name__ == "__main__":
+    _arm_real_home_guard()
     persistent = "--persistent" in sys.argv
     fork_server = "--fork-server" in sys.argv
     fresh_child = "--fork-child" in sys.argv

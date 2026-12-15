@@ -34,6 +34,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { MENU_PANEL_STYLE, MenuItem, MenuSeparator, useMenuBarMenu } from "./menuBar";
 import { toggleColours } from "@/components/common/toolbarStyles";
 import { openSettings } from "@/components/common/settings/sections";
+import { checkForAppUpdatesNow } from "@/stores/appUpdateCheckStore";
 import { displayBinding } from "@/shortcuts/binding";
 import { openShortcutsReference } from "@/shortcuts/reference";
 import { useResolvedShortcuts } from "@/shortcuts/useAppShortcuts";
@@ -145,7 +146,7 @@ export function AppMenu() {
               testId="app-menu-check-updates"
               label="Check for Updates…"
               tip="Look for a new version of the PsyNeuView app now"
-              onSelect={choose("Check for Updates…", () => runOnMac("checkNow"))}
+              onSelect={choose("Check for Updates…", () => void checkForAppUpdatesNow())}
             />
           )}
           <MenuItem

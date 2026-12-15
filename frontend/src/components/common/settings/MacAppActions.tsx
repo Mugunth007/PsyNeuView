@@ -16,6 +16,8 @@
 import { useState, type ReactNode } from "react";
 import { useUIStore } from "@/stores/uiStore";
 import { hasSettingsBridge, macAppCan, runMacAppAction, type MacAppAction } from "@/utils/macAppSettings";
+import { checkForAppUpdatesNow, useAppUpdateCheckStore } from "@/stores/appUpdateCheckStore";
+import { checkResultSentence } from "@/utils/appUpdateNotice";
 import { DeveloperBadge } from "../DeveloperBadge";
 import { Button } from "../Button";
 import { useMacAppSettings } from "../MacAppSettingsSection";
@@ -51,29 +53,34 @@ function Message({ message, testId }: { message: { text: string; error: boolean 
 }
 
 /**
- * General ▸ Updates ▸ Check now: the app menu's Check for App Updates…. The
- * app's update window says what it found; a new version also shows in the
- * update notice, as one found on its own does.
+ * General ▸ Updates ▸ Check now: the app menu's Check for App Updates…. What
+ * it finds shows here and in the update notice (#739): "Checking…", "You're
+ * up to date (X)", "Found X: …" or what went wrong. An app from before #739
+ * says it in its own window instead, and nothing shows here.
  */
 export function CheckNowButton() {
   const { settings } = useMacAppSettings();
-  const { message, busy, run } = useAction();
+  const [asking, setAsking] = useState(false);
+  const check = useAppUpdateCheckStore((s) => s.result);
   if (!macAppCan(settings, "checkNow")) return null;
+  const checking = asking || check?.state === "checking";
+  const said = check && check.state !== "checking" ? checkResultSentence(check, !!settings?.autoInstallUpdates) : null;
   return (
     <div style={{ marginTop: 8 }}>
       <Button
         data-testid="setting-check-now"
         kind="small"
         size="slim"
-        disabled={busy !== null}
+        disabled={checking}
         data-tip="Look for a new version of the app now (the app menu's Check for App Updates…)"
-        onClick={() =>
-          void run("checkNow", () => runMacAppAction("checkNow"), "Checking. The app's update window says what it finds.")
-        }
+        onClick={() => {
+          setAsking(true);
+          void checkForAppUpdatesNow().finally(() => setAsking(false));
+        }}
       >
-        {busy ? "Checking…" : "Check now"}
+        {checking ? "Checking…" : "Check now"}
       </Button>
-      <Message message={message} testId="check-now-message" />
+      {said && <Message message={{ text: said, error: check?.state === "error" }} testId="check-now-message" />}
     </div>
   );
 }

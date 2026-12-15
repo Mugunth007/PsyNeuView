@@ -25,6 +25,10 @@ ALLOWED = {
     # The code scan's old-name check looks for it, and its tests write it (#243).
     "scripts/code_scan.py",
     "backend/tests/test_code_scan.py",
+    # The e2e harness guards the old preferences file too, which the app
+    # still reads and moves (#738), and the testing doc says so.
+    "frontend/playwright.config.ts",
+    "docs/testing.md",
 }
 
 

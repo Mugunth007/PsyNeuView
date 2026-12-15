@@ -29,7 +29,7 @@ from urllib.parse import unquote
 
 from app.services import app_settings, settings_info
 from app.services.app_config import app_config_path
-from app.services.clone_manager import clone_root
+from app.services.clone_manager import is_managed_path
 
 # Preferences key: resolved roots of local checkouts the user protected from
 # edits (#1305). Absent from the list means editable.
@@ -81,11 +81,9 @@ def _active_install() -> Optional[tuple[Kind, Path]]:
             return "github", pkg.resolve()
         return "pypi", pkg.resolve()
     root = Path(unquote(url[len("file://"):])).resolve()
-    try:
-        root.relative_to(clone_root().resolve())
-        return "github", root
-    except ValueError:
-        return "local", root
+    # A managed copy, under the clone root or the read-only one the e2e
+    # harness names (#738), is GitHub's code, never the user's checkout.
+    return ("github" if is_managed_path(root) else "local"), root
 
 
 def active_kind() -> Optional[Kind]:

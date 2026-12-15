@@ -394,6 +394,11 @@ source again clones it afresh. The copy in use can't be removed.
     checkpoints/              earlier versions of each model, kept by PsyNeuView (#722,
         <file>-<path hash>/   Versions and recovery): index.json and compressed blobs/;
                               never written into the project folder
+    notebook/                 the diary (#616), only while a session was recorded:
+        active.json           the session being recorded, if any
+        sessions/<id>.jsonl   one file per session, one entry a line (open, save,
+                              run, error, note); a save links to its version in
+                              checkpoints/ instead of copying the code
     cache/                    answers kept only to save time, safe to delete
         examples-status.json  whether each PsyNeuLink example loads, for the marks on
                               File ▸ Open, keyed by the source's commit and the
@@ -433,6 +438,7 @@ Writes are atomic.
 | `PSYNEUVIEW_LAYOUTS_DIR` | Another folder for the layouts and labels of read-only PsyNeuLink files instead of `~/.psyneuview/layouts` (the e2e harness and the backend tests use a temp one). While it is set, nothing is moved there from the old places (#1321). |
 | `PSYNEUVIEW_CACHE_DIR` | Another folder for answers kept only to save time (the PsyNeuLink examples' load status) instead of `~/.psyneuview/cache` (the e2e harness and the backend tests use a temp one) (#175). |
 | `PSYNEUVIEW_CHECKPOINTS_DIR` | Another folder for the models' versions instead of `~/.psyneuview/checkpoints`; with `PSYNEUVIEW_CONFIG_FILE` set and this not, they go in a `checkpoints` folder beside that file (the e2e harness and the backend tests) (#722). |
+| `PSYNEUVIEW_NOTEBOOK_DIR` | Another folder for the diary instead of `~/.psyneuview/notebook`; with `PSYNEUVIEW_CONFIG_FILE` set and this not, it goes in a `notebook` folder beside that file (the e2e harness and the backend tests) (#616). |
 | `PSYNEUVIEW_TEST_MODE` | The test-only endpoints ([testing](testing.md)). |
 
 Note the two spellings: `PSYNEUVIEW_` is historical and kept; newer

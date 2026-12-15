@@ -46,6 +46,7 @@ import { useUIStore } from "@/stores/uiStore";
 import { useTextScale } from "@/stores/textSizeStore";
 import type { MechanismData } from "@/stores/modelStore";
 import { recordAction, recordSave } from "@/utils/history";
+import { record as recordActivity } from "@/utils/activityLog";
 import { historyMoveCount } from "@/hooks/useUndoRedo";
 import { useNotificationStore } from "@/stores/notificationStore";
 import { useStatusStore } from "@/stores/statusStore";
@@ -569,6 +570,8 @@ export function CodeEditor() {
           // offer the fetch wrapper raised says what to do next.
           useModelStore.setState({ savedSource: currentSource });
           recordSave(currentSource, { at: Date.now(), kind: opts.automatic ? "auto" : "manual" });
+          // The activity log (#1287), and so the diary (#616), hear of every save.
+          recordActivity("model", `Saved ${filePath}; not rebuilt until the assistant's code is reviewed`, { path: filePath });
           if (!silent) addNotification("warning", "Saved. The model won't be rebuilt until you have reviewed the assistant's code.");
           setSyncStatusWithClear("synced");
           return;
@@ -627,6 +630,9 @@ export function CodeEditor() {
       } else {
         loadModelFromServer(data.model, data.layout);
       }
+      // The activity log (#1287), and so the diary (#616), hear of every save,
+      // not only the ones made through the model store's flush.
+      recordActivity("model", `Saved ${filePath}`, { path: filePath, ...(opts.automatic ? { autosave: true } : {}) });
       // Written: mark it in History, on the step that holds this text (#1349).
       recordSave(currentSource, {
         at: Date.now(),

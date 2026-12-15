@@ -5,7 +5,7 @@
 // for that version for a day; a newer version shows again at once. In a
 // browser there is no app and no notice.
 
-import type { MacAppInfo, MacAppSettings, MacAppUpdate } from "./macAppSettings";
+import type { MacAppInfo, MacAppSettings, MacAppUpdate, UpdateCheckResult } from "./macAppSettings";
 import { ago } from "./runningFrom";
 
 export const UPDATE_NOTICE_DISMISS_KEY = "psyneuview.appUpdate.dismissed";
@@ -175,4 +175,74 @@ export function psyneuviewVersionLine(
   if (install?.choice !== "bundled" || install.includedVersion !== version) return version;
   const released = releasedPhrase(install.includedReleasedAt, now);
   return released ? `${version}, ${released}` : version;
+}
+
+// ── Check for Updates' result (#739, PsyNeuView-MacApp#120) ─────────────────
+// PsyNeuView ▸ Check for Updates… and Settings ▸ Updates ▸ Check now answer in
+// the update notice, not in the app's own window: "Checking…", "You're up to
+// date (0.6.21-rc4)", "Found 0.6.21-rc6:" with Restart to update to
+// 0.6.21-rc6, or what went wrong, in plain words.
+
+/** How long "Checking…" may wait for the app's answer before saying it got none. */
+export const CHECK_TIMEOUT_MS = 60_000;
+/** How long "You're up to date" stays before it goes away by itself. */
+export const UP_TO_DATE_SHOWN_MS = 10_000;
+export const NO_ANSWER_MESSAGE =
+  "PsyNeuView didn't hear back from the update check. Try again in a few minutes.";
+
+/** What the update notice says for a check's result. `autoInstall`: the app downloads what it finds. */
+export function checkResultText(r: UpdateCheckResult, autoInstall: boolean): string {
+  switch (r.state) {
+    case "checking":
+      return "Checking…";
+    case "upToDate":
+      return r.running ? `You're up to date (${r.running})` : "You're up to date";
+    case "found":
+      if (r.readyToInstall) return `Found ${r.version}:`;
+      return autoInstall ? `Found ${r.version}: downloading…` : `Found ${r.version}:`;
+    case "error":
+      return r.message;
+  }
+}
+
+/** The notice's tooltip for a result: the app's fuller words, when it has them. */
+export function checkResultTip(r: UpdateCheckResult): string | undefined {
+  switch (r.state) {
+    case "checking":
+      return "Looking for a new version of the PsyNeuView app";
+    case "upToDate":
+      return "No newer version of the app is out";
+    case "found":
+      return r.message;
+    case "error":
+      return r.message;
+  }
+}
+
+/** The button a found update offers: Restart to update to X once it has downloaded, Install otherwise. */
+export function checkResultAction(r: UpdateCheckResult, autoInstall: boolean): "restart" | "install" | "settings" | null {
+  if (r.state === "found") {
+    if (r.readyToInstall) return "restart";
+    return autoInstall ? null : "install";
+  }
+  if (r.state === "error" && r.opensSettings) return "settings";
+  return null;
+}
+
+/** The same result as a full sentence, for Settings ▸ Updates under Check now. */
+export function checkResultSentence(r: UpdateCheckResult, autoInstall: boolean): string {
+  switch (r.state) {
+    case "checking":
+      return "Checking…";
+    case "upToDate":
+      return r.running ? `You're up to date (${r.running}).` : "You're up to date.";
+    case "found":
+      if (r.message) return r.message;
+      if (r.readyToInstall) return `Found ${r.version}. Restart to update to ${r.version} from the update notice.`;
+      return autoInstall
+        ? `Found ${r.version}. It's downloading; the update notice offers a restart when it's ready.`
+        : `Found ${r.version}. Install it from the update notice.`;
+    case "error":
+      return r.message;
+  }
 }

@@ -20,6 +20,12 @@ async function openSettings(page: Page) {
   await expect(page.getByTestId("settings-panel")).toBeVisible();
 }
 
+/** A PsyNeuLink installed from GitHub, as CI's is (the version is the real one). */
+const GITHUB_PNL = {
+  source: "github", branch: "devel", repo: "PrincetonUniversity/PsyNeuLink", commit: "7a86e22",
+  path: "/Users/someone/.psyneuview/sources/PsyNeuLink-PrincetonUniversity",
+};
+
 const search = (page: Page) => page.getByTestId("settings-search");
 const result = (page: Page, id: string) => page.locator(`[data-testid="settings-search-result"][data-setting="${id}"]`);
 
@@ -76,6 +82,15 @@ test.describe("Settings search (#271)", { tag: "@ci" }, () => {
 
   test("every inventoried setting is reachable from search", async ({ page, request }) => {
     test.setTimeout(240_000);
+    // "Keep Latest development up to date automatically" is shown only while
+    // the PsyNeuLink in use came from GitHub (#1304). CI installs it from
+    // GitHub; a developer's venv may have PyPI's, or a managed copy the
+    // temporary home doesn't list as one (#738). So this run is told it is
+    // GitHub's, as CI's is, and every setting is reachable on every machine.
+    await page.route("**/api/settings/info", async (r) => {
+      const real = await (await r.fetch()).json();
+      return r.fulfill({ json: { ...real, psyneulink: { ...real.psyneulink, ...GITHUB_PNL } } });
+    });
     const feature = await (await request.get("/api/settings/experimental")).json().catch(() => ({}));
     const assistantOn = Boolean(feature?.assistant?.active);
     const inventory = (

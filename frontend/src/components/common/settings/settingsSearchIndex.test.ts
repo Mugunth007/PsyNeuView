@@ -40,7 +40,8 @@ describe("searching Settings", () => {
   });
 
   it("puts a name match before a section or keyword match", () => {
-    expect(ids("voice")[0]).toBe("narration-voice");
+    // Two settings carry "voice" in their names (#617): both come first.
+    expect(ids("voice").slice(0, 2).sort()).toEqual(["narration-voice", "voice-input"]);
     expect(ids("outline")[0]).toBe("node-outline");
   });
 
