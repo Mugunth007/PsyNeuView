@@ -60,7 +60,9 @@ come to show different things. These rules keep that from happening again
    snapshot; Settings and the PsyNeuView menu offer the same step
    (`utils/restartToUpdate.ts`). When the update is ready after a click, the
    app sends `pnv:restart-to-update` and the page asks about unsaved changes
-   before it calls `installAndRelaunch`. An app from before this sends none of
+   before it calls `installAndRelaunch`. The page also lets an export finish
+   first, its save panel included, gives the diary time to record the last
+   save, and stops for a diary note that isn't added (#616). An app from before this sends none of
    it, and the page says so in its own words after a click.
 3. **React detects the bridge** and shows Mac-only parts only when it is
    present. In a browser they are absent and nothing else differs.
