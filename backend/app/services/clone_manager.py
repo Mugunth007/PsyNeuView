@@ -175,6 +175,45 @@ def clone_root() -> Path:
     return Path.home() / ".psyneuview" / "sources"
 
 
+#: A second folder of managed copies, recognised but never written (#738).
+#: The e2e harness runs the backend with a temporary home, so ``clone_root()``
+#: is an empty folder there; when the PsyNeuLink in use is an editable install
+#: from a managed copy under the real ``~/.psyneuview/sources``, the harness
+#: names that folder here, so the install is still called GitHub's (read-only)
+#: rather than a checkout of the user's own (editable). Nothing clones, fetches,
+#: removes or keeps state in this folder: only ``is_managed_path`` reads it.
+READONLY_CLONE_ROOT_ENV = "PSYNEUVIEW_READONLY_CLONE_ROOT"
+
+
+def readonly_clone_root() -> Optional[Path]:
+    """The read-only folder of managed copies named by the harness, if any."""
+    value = os.environ.get(READONLY_CLONE_ROOT_ENV, "").strip()
+    return Path(value).expanduser() if value else None
+
+
+def managed_root_of(path: Path) -> Optional[Path]:
+    """The folder of managed copies ``path`` is inside: ``clone_root()``, or the
+    read-only one (#738). ``None`` when it is in neither."""
+    try:
+        resolved = Path(path).resolve()
+    except OSError:
+        return None
+    for root in (clone_root(), readonly_clone_root()):
+        if root is None:
+            continue
+        try:
+            resolved.relative_to(root.resolve())
+            return root
+        except (ValueError, OSError):
+            continue
+    return None
+
+
+def is_managed_path(path: Path) -> bool:
+    """True when ``path`` is inside a managed copy (either folder, #738)."""
+    return managed_root_of(path) is not None
+
+
 def _slug_dirname(repo: str) -> str:
     """``owner/Name`` → ``Name-owner``. Keeps repo name leading (so casual
     ``ls`` is readable) and owner-suffixed (so forks don't collide)."""

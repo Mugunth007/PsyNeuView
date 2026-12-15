@@ -4647,9 +4647,13 @@ def _pnl_source_tree() -> Path | None:
 
     repo_slug = os.environ.get("PSYNEUVIEW_PNL_REPO", "PrincetonUniversity/PsyNeuLink")
     owner = repo_slug.split("/")[0] if "/" in repo_slug else "PrincetonUniversity"
-    cached = Path.home() / ".psyneuview" / "sources" / f"PsyNeuLink-{owner}"
-    if has_tests(cached):
-        return cached
+    # The managed copy, under the clone root or the read-only one the e2e
+    # harness names (#738); both only read here.
+    from app.services import clone_manager
+    for sources in (clone_manager.clone_root(), clone_manager.readonly_clone_root()):
+        cached = sources / f"PsyNeuLink-{owner}" if sources is not None else None
+        if cached is not None and has_tests(cached):
+            return cached
 
     pkg = active_psyneulink_package_dir()
     if pkg is None:

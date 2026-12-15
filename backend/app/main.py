@@ -1,5 +1,11 @@
 """PsyNeuView backend server."""
 
+from app.services import real_home_guard
+
+# An e2e run refuses writes under the developer's real home (#738); nothing
+# happens unless the harness set PSYNEUVIEW_TEST_FORBIDDEN_WRITES.
+real_home_guard.install()
+
 from app.services.env_names import env
 import logging
 import os

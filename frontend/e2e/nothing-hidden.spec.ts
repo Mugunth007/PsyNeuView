@@ -30,6 +30,21 @@
  *
  *   PNV_NH_UPDATE_BASELINE=1 npx playwright test e2e/nothing-hidden.spec.ts
  *
+ * CI is the reference (#738). The numbers depend on the machine the browser
+ * draws on: the page measures each node's text in the system's fonts, and a
+ * Mac draws the same model a few units longer or shorter than CI's Linux
+ * runner. (Not Graphviz: the canvas and show_graph's picture are laid out by
+ * the WebAssembly Graphviz in node_modules, the same everywhere; and not
+ * PsyNeuLink: show_graph's description is the same text on both.) So the
+ * committed baseline is held only on CI, or where PNV_NH_REFERENCE=1 says the
+ * machine draws as CI does. Elsewhere the rules that need no baseline still
+ * hold (nothing through a node, no nodes on nodes, names off nodes, nothing
+ * show_graph keeps apart, the same nodes, lines and names), and the counts
+ * are held to this machine's own baseline, if one was made here for the same
+ * browser, Graphviz and PsyNeuLink (PNV_NH_UPDATE_BASELINE=1 on this machine
+ * writes it, under e2e/.local/, never the committed one); without one they
+ * are reported, not held, and the test says why.
+ *
  * The full study, every reference model with marked screenshots, is in the
  * review notes for #389; this is its CI-sized part. To score every reference
  * model and view without the ratchet (the study, #508):
@@ -40,7 +55,7 @@ import { mutatingTest as test, expect, closePalette } from "./test-base";
 import type { Page, Response } from "@playwright/test";
 import { Graphviz } from "@hpcc-js/wasm-graphviz";
 import { execSync } from "child_process";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { SEPARATION_MEASURE } from "../src/utils/showGraphLayout";
@@ -54,6 +69,19 @@ const BASELINE = path.resolve(__dirname, "..", "..", "docs", "testing-coverage",
 const UPDATE = process.env.PNV_NH_UPDATE_BASELINE === "1";
 const STUDY = process.env.PNV_NH_STUDY === "1";
 const UPDATE_COMMAND = "cd frontend && PNV_NH_UPDATE_BASELINE=1 npx playwright test e2e/nothing-hidden.spec.ts";
+// #738: the committed baseline is CI's. It is held on CI, or where the
+// developer says the machine draws as CI does; anywhere else a baseline made on
+// this machine (git-ignored) is held instead, when it matches this machine.
+const REGENERATE =
+  "copy nothing-hidden-baseline.json, attached to this test in CI's playwright-results artifact, to docs/testing-coverage/ " +
+  "(or, on a machine that draws as CI does: PNV_NH_REFERENCE=1 PNV_NH_UPDATE_BASELINE=1 npx playwright test e2e/nothing-hidden.spec.ts)";
+const REFERENCE = !!process.env.CI || process.env.PNV_NH_REFERENCE === "1";
+const LOCAL_BASELINE = path.resolve(__dirname, ".local", "nothing-hidden-baseline.json");
+
+/** What decides the numbers, besides the code: where the browser draws. */
+type Machine = { platform: string; browser: string; graphviz: string; psyneulink: string };
+const sameMachine = (a: Partial<Machine> | undefined, b: Machine) =>
+  !!a && a.platform === b.platform && a.browser === b.browser && a.graphviz === b.graphviz && a.psyneulink === b.psyneulink;
 
 // The show_graph agreement batch's representative models (the basic Stroop,
 // EGO in its nested, flattened and PyTorch views, a learning model, a
@@ -281,12 +309,19 @@ async function measure(page: Page, dots?: { gv: Graphviz; all: string[] }): Prom
   return m;
 }
 
-test("nothing hidden: representative models hold the line on overlaps, wiggles and hooks", { tag: "@ci" }, async ({ page }) => {
+test("nothing hidden: representative models hold the line on overlaps, wiggles and hooks", { tag: "@ci" }, async ({ page, request }) => {
   test.setTimeout(8 * 60_000);
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.goto("/");
   await closePalette(page);
   const gv = await Graphviz.load();
+  const info = await (await request.get("/api/settings/info")).json().catch(() => ({}));
+  const machine: Machine = {
+    platform: process.platform,
+    browser: `${page.context().browser()?.browserType().name() ?? "browser"} ${page.context().browser()?.version() ?? "?"}`,
+    graphviz: `${gv.version()} (WebAssembly)`,
+    psyneulink: String(info?.psyneulink?.version ?? "unknown"),
+  };
   const captured = captureShowGraph(page);
   const results: Record<string, Measured> = {};
   let clock = Date.now();
@@ -348,19 +383,18 @@ test("nothing hidden: representative models hold the line on overlaps, wiggles a
     return;
   }
 
-  if (UPDATE) {
+  // Counts only: a pair show_graph keeps apart is a failure whatever the baseline says.
+  const sorted = Object.fromEntries(
+    Object.keys(results)
+      .sort()
+      .map((k) => {
+        const { showGraphAdded: _added, ...counts } = results[k];
+        return [k, counts];
+      }),
+  );
+  if (REFERENCE) {
     const commit = (() => { try { return execSync("git rev-parse --short=10 HEAD").toString().trim(); } catch { return ""; } })();
-    // Counts only: a pair show_graph keeps apart is a failure whatever the baseline says.
-    const sorted = Object.fromEntries(
-      Object.keys(results)
-        .sort()
-        .map((k) => {
-          const { showGraphAdded: _added, ...counts } = results[k];
-          return [k, counts];
-        }),
-    );
-    writeFileSync(
-      BASELINE,
+    const text =
       JSON.stringify(
         {
           about:
@@ -368,26 +402,73 @@ test("nothing hidden: representative models hold the line on overlaps, wiggles a
             "lines on lines (pairs, or length by more than a few units), wiggles, hooks, total line length or total control points (#597) rise above these values. " +
             "Lines through nodes, lines within the gap of a node they don't connect (#525), nodes on nodes, line ends sharing a point on a node (#587; in Like show_graph, no more than show_graph's own) and line names on nodes " +
             "(#508, measured with Line names on) must be 0 whatever this says; " +
-            "pairs of line names on each other may not rise either. Lower these in the pull request that improves them.",
-          regenerate: UPDATE_COMMAND,
+            "pairs of line names on each other may not rise either. Lower these in the pull request that improves them. " +
+            "Measured on CI, the reference (#738): a Mac draws some views a little differently, so it holds these counts only against a baseline of its own.",
+          regenerate: REGENERATE,
           measured: new Date().toISOString().slice(0, 10),
           commit,
+          machine,
           views: sorted,
         },
         null,
         1,
-      ) + "\n",
+      ) + "\n";
+    // Every reference run keeps the baseline it would write, in the run's
+    // results (CI's playwright-results artifact), so lowering the committed
+    // one never needs a machine that draws as CI does (#738).
+    await test.info().attach("nothing-hidden-baseline.json", { body: text, contentType: "application/json" });
+    if (UPDATE) {
+      writeFileSync(BASELINE, text);
+      console.log(`Wrote ${path.relative(process.cwd(), BASELINE)} (${Object.keys(results).length} measurements).`);
+    }
+  } else if (UPDATE) {
+    // This machine's own baseline (#738): never the committed one, which is CI's.
+    mkdirSync(path.dirname(LOCAL_BASELINE), { recursive: true });
+    writeFileSync(LOCAL_BASELINE, JSON.stringify({ machine, measured: new Date().toISOString().slice(0, 10), views: sorted }, null, 1) + "\n");
+    console.log(
+      `Wrote this machine's baseline, ${path.relative(process.cwd(), LOCAL_BASELINE)} (${Object.keys(results).length} measurements; not committed). ` +
+        "The committed baseline is CI's (docs/testing.md, 'Nothing hidden').",
     );
-    console.log(`Wrote ${path.relative(process.cwd(), BASELINE)} (${Object.keys(results).length} measurements).`);
   }
 
   expect(existsSync(BASELINE), `${BASELINE} exists (make it with: ${UPDATE_COMMAND})`).toBe(true);
-  const baseline = JSON.parse(readFileSync(BASELINE, "utf8")).views as Record<string, Measured>;
-  const { failures, improvements } = ratchet(results, baseline, new Set(Object.keys(UNSTEADY)));
-  if (improvements.length && !UPDATE) {
+  const reference = JSON.parse(readFileSync(BASELINE, "utf8")).views as Record<string, Measured>;
+  // #738: which baseline the counts are held to here.
+  const local = !REFERENCE && existsSync(LOCAL_BASELINE)
+    ? (JSON.parse(readFileSync(LOCAL_BASELINE, "utf8")) as { machine?: Machine; views: Record<string, Measured> })
+    : null;
+  const held: { views: Record<string, Measured>; by: string } | null = REFERENCE
+    ? { views: reference, by: "CI's (the reference)" }
+    : local && sameMachine(local.machine, machine)
+      ? { views: local.views, by: `this machine's own (${path.relative(process.cwd(), LOCAL_BASELINE)})` }
+      : null;
+  if (!held) {
+    const why =
+      `This machine (${machine.platform}, ${machine.browser}, Graphviz ${machine.graphviz}, PsyNeuLink ${machine.psyneulink}) ` +
+      `isn't CI, which the committed baseline is measured on, and ` +
+      (local ? `its own baseline was made for another (${JSON.stringify(local.machine)})` : "has no baseline of its own") +
+      `. So lines on lines, wiggles, hooks, line length and control points are reported, not held; ` +
+      `the rules that need no baseline still are. To hold them here, make this machine's baseline on the base branch first ` +
+      `(PNV_NH_UPDATE_BASELINE=1, written to e2e/.local/, not committed), or set PNV_NH_REFERENCE=1 on a machine that draws as CI does.`;
+    test.info().annotations.push({ type: "nothing-hidden counts not held", description: why });
+    console.log(`\nNothing hidden: ${why}`);
+    const against = ratchet(results, reference, new Set(Object.keys(UNSTEADY)));
+    if (against.failures.length) {
+      console.log(`Against CI's baseline (for information; a Mac draws some views a little longer or shorter):\n  ${against.failures.join("\n  ")}`);
+    }
+  }
+  // Without a baseline for this machine, every measurement is held only to the
+  // rules that need none, as an unsteady one is.
+  const { failures, improvements } = ratchet(
+    results,
+    held?.views ?? reference,
+    new Set(held ? Object.keys(UNSTEADY) : Object.keys(results)),
+  );
+  if (held && !REFERENCE) console.log(`\nNothing hidden: counts held to ${held.by}.`);
+  if (improvements.length && !UPDATE && REFERENCE) {
     console.log(
       `\nNothing hidden: ${improvements.length} measurement(s) improved:\n  ${improvements.join("\n  ")}\n` +
-        `Lock the improvement in by lowering the baseline in this pull request:\n  ${UPDATE_COMMAND}\n`,
+        `Lock the improvement in by lowering the baseline in this pull request: ${REGENERATE}\n`,
     );
   }
   expect(failures, "nothing-hidden ratchet (docs/testing.md, 'Nothing hidden')").toEqual([]);

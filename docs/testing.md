@@ -132,17 +132,49 @@ having nothing to overlap.
 **The study.** `PNV_NH_STUDY=1` scores every reference model and view instead
 (no ratchet), and `PNV_NH_STUDY_OUT=<file>` writes the numbers to a file.
 
-**When a number improves**, the test passes and prints which numbers improved.
-Lower the baseline in the same pull request, so the gain is locked in:
+**CI is the reference (#738).** The counts depend on the machine the
+browser draws on: the page measures each node's text in the system's fonts,
+and a Mac draws some views a few units longer or shorter than CI's Linux
+runner (the basic Stroop's Like show_graph lines total 620 on a Mac, 603 on
+CI). It is not Graphviz: the canvas and show_graph's picture are both laid out
+by the WebAssembly Graphviz in `node_modules` (16.1.0, locked by
+`package-lock.json`), the same everywhere, and the system's `dot` is used only
+for the show_graph panel's picture. Nor PsyNeuLink: show_graph's description
+is the same text from the 0.19 pin CI installs and from 0.20.2. So:
+
+- **On CI** (or with `PNV_NH_REFERENCE=1`, on a machine that draws as CI
+  does) the committed baseline is held, as before. Each such run attaches the
+  baseline it would write, `nothing-hidden-baseline.json`, to the test in the
+  run's results (CI's `playwright-results-<run id>` artifact).
+- **Anywhere else** the rules that need no baseline still hold (nothing
+  through a node or in its gap, no nodes on nodes, names off nodes, nothing
+  show_graph keeps apart, the same nodes, lines and names). The counts are
+  held to the machine's own baseline, `frontend/e2e/.local/nothing-hidden-baseline.json`
+  (git-ignored), if one was made there for the same browser, Graphviz and
+  PsyNeuLink. Without one they are reported, not held, and the test says why
+  (an annotation, "nothing-hidden counts not held", and a line in the output,
+  with CI's comparison for information).
+
+To hold the counts on your Mac while you work, make its baseline on the base
+branch first, then run as usual on yours:
 
 ```
 cd frontend && npx vite build
 PNV_NH_UPDATE_BASELINE=1 PW_PROD_PORT=<port> PYTHONPATH=$PWD/../backend \
-  npx playwright test e2e/nothing-hidden.spec.ts
+  npx playwright test e2e/nothing-hidden.spec.ts      # on origin/devel: writes e2e/.local/
 ```
 
-The same command raises the baseline. Do that only on purpose, and say why in
-the pull request: the diff of the JSON shows exactly what got worse.
+**When a number improves**, CI's run passes and prints which numbers
+improved. Lower the committed baseline in the same pull request, so the gain
+is locked in: download the run's `playwright-results-<run id>` artifact and
+copy the `nothing-hidden-baseline.json` attached to this test over
+`docs/testing-coverage/nothing-hidden-baseline.json`. On a Mac,
+`PNV_NH_UPDATE_BASELINE=1` writes only the Mac's own baseline, never the
+committed one, so a Mac's numbers can no longer reach CI's file by accident
+(the 2026-12-08 entry in [catches.md](ci/catches.md)).
+
+Raise the baseline the same way, only on purpose, and say why in the pull
+request: the diff of the JSON shows exactly what got worse.
 
 **Layout that changes between runs:** a measurement listed in `UNSTEADY` in
 the spec, with its reason, is held only to the must-be-0 rules, not to its
@@ -394,6 +426,42 @@ Every PR to `devel` gets a review from CodeRabbit, a GitHub App, within minutes 
 When a reviewer, human or CodeRabbit, keeps catching the same thing, add it there, and add it as a check to the standing code scan (#243). Ask CodeRabbit follow-up questions by mentioning `@coderabbitai` in a PR comment.
 
 ## Running locally
+
+### A temporary home for every e2e run (#738) {#temporary-home}
+
+Every Playwright run (the `@ci` set, the tutorials, any single spec) runs with
+a **temporary home**: `playwright.config.ts` sets `HOME` to the run's own
+folder (`<PW_SESSION_TMP>/home`), in the runner, its workers and the backend,
+so `~/.psyneuview`, `~/.psyneuview.json` and every cache under `~` are
+throwaway ones. You don't set `HOME` yourself, and setting it changes
+nothing. What still needs the real home is only read from it:
+
+- **The browsers** Playwright installed: `PLAYWRIGHT_BROWSERS_PATH` is set to
+  the real home's cache (unless you set it).
+- **A managed PsyNeuLink copy** under the real `~/.psyneuview/sources` (the
+  Mac app's venv imports PsyNeuLink that way): the backend is told the folder
+  in `PSYNEUVIEW_READONLY_CLONE_ROOT`, so such an install is still GitHub's
+  (read-only), never taken for a checkout of your own; nothing clones, fetches
+  or keeps state there. When the venv's PsyNeuLink lives there, Python writes
+  no compiled files (`PYTHONDONTWRITEBYTECODE=1`) and git takes no optional
+  locks (`GIT_OPTIONAL_LOCKS=0`).
+- **The crash guard** reads the real `~/Library/Logs/DiagnosticReports`.
+
+**The guard.** The backend and every model worker it starts refuse any write
+under the real `~/.psyneuview`, `~/.psyneuview.json` or `~/.psynewview.json`
+(an audit hook, `backend/app/services/real_home_guard.py`, armed only by the
+harness's `PSYNEUVIEW_TEST_FORBIDDEN_WRITES`) and log it; the global
+teardown (`e2e/realHomeGuard.teardown.ts`) fails the run on any, naming the
+path and the code that tried. `e2e/real-home-untouched.spec.ts` (`@ci`)
+checks the arrangement: the temporary home in the backend and the test
+process, every data folder outside the real `~/.psyneuview`, the guard armed
+and refusing a probe. A server you started yourself and Playwright reused
+(`reuseExistingServer` locally) has none of this, and that spec fails.
+
+**Settings that depend on the PsyNeuLink in use.** "Keep Latest development
+up to date automatically" is shown only for a PsyNeuLink from GitHub, which
+CI installs; `settings-search.spec.ts` tells its page the PsyNeuLink in use is
+GitHub's, so every setting is reachable on every machine.
 
 ```bash
 # Tutorials. Pictures go to frontend/test-results/docs-shots/, not docs/ (#477)

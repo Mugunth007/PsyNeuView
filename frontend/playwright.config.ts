@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 import { execFileSync } from "child_process";
-import { mkdtempSync, realpathSync, writeFileSync } from "fs";
-import { tmpdir } from "os";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "fs";
+import { tmpdir, userInfo } from "os";
 import path from "path";
 import { fileURLToPath } from "url";
 import { staleDistReason } from "./e2e/distFreshness";
@@ -76,6 +76,60 @@ const sessionTmp = (() => {
   writeFileSync(path.join(dir, "psyneuview.json"), JSON.stringify({ checkpoints: { asked: true } }));
   return dir;
 })();
+// A temporary home for the whole run (#738). Everything the app keeps under
+// ~ (~/.psyneuview, ~/.psyneuview.json, caches) goes to this run's own folder,
+// so a test run never needs, or touches, the developer's real home. HOME is
+// set here, in every process that loads this config, so the runner, its
+// workers and the servers they start agree on it (a spec that expands "~"
+// the backend showed gets the same folder). The real home is read from the
+// account, not $HOME, so this holds even when the caller set HOME already.
+const realHome = (() => {
+  if (process.env.PNV_E2E_REAL_HOME) return process.env.PNV_E2E_REAL_HOME;
+  const home = userInfo().homedir;
+  process.env.PNV_E2E_REAL_HOME = home;
+  // The browsers Playwright installed live under the real home; a worker
+  // started with the temporary one would look for them there.
+  if (!process.env.PLAYWRIGHT_BROWSERS_PATH) {
+    process.env.PLAYWRIGHT_BROWSERS_PATH =
+      process.platform === "darwin"
+        ? path.join(home, "Library", "Caches", "ms-playwright")
+        : process.platform === "win32"
+          ? path.join(process.env.LOCALAPPDATA ?? path.join(home, "AppData", "Local"), "ms-playwright")
+          : path.join(process.env.XDG_CACHE_HOME ?? path.join(home, ".cache"), "ms-playwright");
+  }
+  return home;
+})();
+const tempHome = path.join(sessionTmp, "home");
+mkdirSync(tempHome, { recursive: true });
+process.env.HOME = tempHome;
+// The real ~/.psyneuview: never written by a test run. The backend and its
+// model workers refuse any write there and log it; the global teardown fails
+// the run on any line in that log (e2e/realHomeGuard.teardown.ts).
+const realAppData = path.join(realHome, ".psyneuview");
+const realHomeWritesLog = path.join(sessionTmp, "real-home-writes.jsonl");
+// A managed PsyNeuLink copy under the real ~/.psyneuview/sources may be the
+// one this venv imports (the Mac app installs PsyNeuLink that way). It stays
+// usable, read-only: the backend is told it is a managed copy (so it is
+// GitHub's code, not a checkout of the developer's own to edit), Python
+// writes no compiled files there, and git takes no optional locks.
+const realSources = path.join(realAppData, "sources");
+const pnlFromRealHome = (() => {
+  if (process.env.PNV_E2E_PNL_ORIGIN !== undefined) return process.env.PNV_E2E_PNL_ORIGIN.startsWith(realAppData + path.sep);
+  let origin = "";
+  try {
+    const python = path.join(path.resolve(__dirname, "..", "backend"), ".venv", "bin", "python");
+    origin = execFileSync(
+      python,
+      ["-c", "import importlib.util as u; s = u.find_spec('psyneulink'); print(s.origin if s and s.origin else '')"],
+      { encoding: "utf8", timeout: 30_000 },
+    ).trim();
+  } catch {
+    origin = "";
+  }
+  process.env.PNV_E2E_PNL_ORIGIN = origin;
+  return origin.startsWith(realAppData + path.sep);
+})();
+
 const sessionModelsDir = path.join(sessionTmp, "models");
 const sessionWorkingDir = path.join(sessionTmp, "working");
 const sessionLayoutsDir = path.join(sessionTmp, "layouts");
@@ -120,6 +174,18 @@ const harnessEnv: Record<string, string> = {
   // write markers in the system temp folder, so it is declared here; the
   // review state and the app inside it stay protected by name.
   PSYNEUVIEW_OS_SANDBOX_WRITE_FOLDERS: realpathSync(tmpdir()),
+  // #738: the temporary home (set above, so also in ...process.env), and the
+  // guard: any write under the real ~/.psyneuview or its preferences files is
+  // refused and logged (backend/app/services/real_home_guard.py).
+  HOME: tempHome,
+  PSYNEUVIEW_TEST_FORBIDDEN_WRITES: [
+    realAppData,
+    path.join(realHome, ".psyneuview.json"),
+    path.join(realHome, ".psynewview.json"),
+  ].join(path.delimiter),
+  PSYNEUVIEW_TEST_FORBIDDEN_WRITES_LOG: realHomeWritesLog,
+  ...(existsSync(realSources) ? { PSYNEUVIEW_READONLY_CLONE_ROOT: realSources } : {}),
+  ...(pnlFromRealHome ? { PYTHONDONTWRITEBYTECODE: "1", GIT_OPTIONAL_LOCKS: "0" } : {}),
 };
 
 const prodWebServer = {
@@ -173,7 +239,9 @@ export default defineConfig({
   // The crash guard (#684): a run during which Python crashes (macOS writes a
   // crash report) fails, naming the test. See e2e/crashGuard.ts.
   globalSetup: "./e2e/crashGuard.setup.ts",
-  globalTeardown: "./e2e/crashGuard.teardown.ts",
+  // The real-home guard (#738): a write the backend tried under the real
+  // ~/.psyneuview fails the run, naming the path and the code that tried.
+  globalTeardown: ["./e2e/crashGuard.teardown.ts", "./e2e/realHomeGuard.teardown.ts"],
   // Per-test budget. Playwright defaults to 30s, too tight for our backend-heavy
   // specs on a loaded CI runner — real model load+run (e.g. EGO in
   // reference-models-runnable) could exceed it and the test was killed mid-flight

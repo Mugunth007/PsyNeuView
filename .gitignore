@@ -29,6 +29,8 @@ frontend/playwright-report/
 frontend/blob-report/
 frontend/all-blob-reports/
 frontend/playwright/.cache/
+# A Mac's own nothing-hidden baseline (#738); the committed one is CI's.
+frontend/e2e/.local/
 # models/ doubles as runtime model-discovery directory (user-loaded .py
 # files land here) and as the home for the repo-tracked custom/experimental
 # model set under models/custom/ (see models/README.md, issue #192). Ignore

@@ -23,7 +23,7 @@ from importlib.metadata import PackageNotFoundError, distribution
 from pathlib import Path
 from typing import Literal, Optional, TypedDict
 
-from app.services.clone_manager import clone_root
+from app.services.clone_manager import is_managed_path
 
 logger = logging.getLogger(__name__)
 
@@ -160,11 +160,7 @@ def _probe_local_clone(local_path: Path) -> dict:
 
 def _is_managed_clone(path: Path) -> bool:
     """True when ``path`` is one of PsyNeuView's managed GitHub clones (#262)."""
-    try:
-        path.resolve().relative_to(clone_root().resolve())
-        return True
-    except (ValueError, OSError):
-        return False
+    return is_managed_path(path)
 
 
 def active_psyneulink_package_dir() -> Optional[Path]:

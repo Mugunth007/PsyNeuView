@@ -231,7 +231,10 @@ its baseline in Like show_graph. That view follows the course Graphviz
 draws, and the canvas is laid out by the system's Graphviz: 14.1.5 from
 Homebrew on the Mac, 14.1.2 from Ubuntu on CI. The two place this view's
 nodes a little differently, so it is a different (deterministic) picture
-on each. The overlaps already differed before #601: #602's CI run (devel
+on each. (Corrected by #738: the canvas and show_graph's picture are laid
+out by the WebAssembly Graphviz in `node_modules`, the same on both; the
+difference is the fonts the browser measures node text in. The rest of this
+entry stands.) The overlaps already differed before #601: #602's CI run (devel
 plus #602) measured 10 pairs, 850 long, against the Mac baseline's 6 and
 552. That passed only because Like show_graph may draw up to show_graph's
 own overlaps (32 pairs here). On CI every other measure of this view is

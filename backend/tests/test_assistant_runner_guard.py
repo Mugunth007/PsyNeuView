@@ -240,7 +240,7 @@ def test_every_spawn_and_exec_site_is_listed():
         "services/quick_check.py": (0, 2),       # not a load: the "exec(" and "eval(" it looks for in the text (#256), and a compile that is never run
         "services/running_from.py": (1, 0),      # which process runs the app
         "services/sandbox.py": (6, 0),           # warm worker + cold fallback + the fork server (#187): run_in_sandbox → require_runnable; payload carries the state
-        "services/sandbox_worker.py": (2, 12),   # load_module and load_module_resilient use fresh_source.module_spec (#481); the fork server's fork of a clean child per task (#187), or on macOS its posix_spawn of a new interpreter that runs the same child (#458); the guard's own load (spec + exec_module); the OS sandbox's own load (spec + exec_module, #311); load_module (spec + exec_module) and load_module_resilient (spec, compile + exec): check_model_path + hooks; introspect's syntax compile; two keyword compile + eval
+        "services/sandbox_worker.py": (2, 14),   # load_module and load_module_resilient use fresh_source.module_spec (#481); the fork server's fork of a clean child per task (#187), or on macOS its posix_spawn of a new interpreter that runs the same child (#458); the guard's own load (spec + exec_module); the OS sandbox's own load (spec + exec_module, #311); the e2e harness's real-home guard (spec + exec_module of real_home_guard.py, only when the harness asks, #738); load_module (spec + exec_module) and load_module_resilient (spec, compile + exec): check_model_path + hooks; introspect's syntax compile; two keyword compile + eval
         "services/settings_info.py": (2, 0),     # git
         "services/working_copies.py": (2, 0),    # which files are open
     }
