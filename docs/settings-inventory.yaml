@@ -344,7 +344,10 @@ settings:
       code of each save as a version whether or not this is on (the session
       is the user's consent), and those are never pruned; the diary itself
       has no setting: File ▸ Start diary session… is the opt-in, and the
-      Recording pill shows until File ▸ Stop diary session.
+      Recording pill shows until File ▸ Stop diary session. A course
+      session (#741) has no setting either: what it records is chosen in
+      File ▸ Start course session…, for that session only, and the AI
+      assistant is off while one is active whatever its settings say.
 
   - id: checkpoints-minutes
     label: General ▸ Model files ▸ Versions ▸ While editing, every N minutes

@@ -684,7 +684,9 @@ async function pollOnce(): Promise<void> {
   try {
     const resp = await assistantFetch(`/api/assistant/sessions/${sessionId}/events?after=${next}`);
     if (!resp.ok) {
-      set({ turn: "idle", loadError: `Lost the conversation: HTTP ${resp.status}` });
+      // Off for a course session (#741): the tab says so; nothing was lost.
+      const refusal = messageRefusal(await readJson(resp));
+      set(refusal?.reason === "course" ? { turn: "idle" } : { turn: "idle", loadError: `Lost the conversation: HTTP ${resp.status}` });
       return;
     }
     const body = (await readJson(resp)) as { events?: AssistantEvent[]; next?: number; running?: boolean; tokens_used?: number };

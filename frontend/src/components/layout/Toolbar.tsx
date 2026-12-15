@@ -2433,7 +2433,17 @@ export function Toolbar() {
               }}
             />
             {/* The diary (#616): off until a session is started. */}
-            {diaryActive ? (
+            {diaryActive?.course ? (
+              <MenuItem
+                label="Review and hand in…"
+                testId="file-menu-course-hand-in"
+                tip="Read everything this course session has recorded, stop it, and save the file to hand in"
+                onSelect={() => {
+                  setDropdownOpen(false);
+                  useDiaryStore.getState().openHandIn(diaryActive.id);
+                }}
+              />
+            ) : diaryActive ? (
               <MenuItem
                 label="Stop diary session"
                 testId="file-menu-diary-stop"
@@ -2456,6 +2466,18 @@ export function Toolbar() {
                 onSelect={() => {
                   setDropdownOpen(false);
                   useDiaryStore.getState().setStartOpen(true);
+                }}
+              />
+            )}
+            {!diaryActive && (
+              <MenuItem
+                label="Start course session…"
+                testId="file-menu-course-start"
+                disabledReason={!diaryAvailable ? DIARY_HOSTED_NOTE : null}
+                tip="Record your work on an assignment, on this computer only, to review and hand in yourself"
+                onSelect={() => {
+                  setDropdownOpen(false);
+                  useDiaryStore.getState().setCourseOpen(true);
                 }}
               />
             )}

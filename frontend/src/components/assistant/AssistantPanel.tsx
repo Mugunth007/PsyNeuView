@@ -17,6 +17,7 @@ import type { AssistantEvent, Proposal } from "@/stores/assistantTypes";
 import { mcpConnectionWords, modelLabel, pendingProposals } from "@/utils/assistantProposals";
 import { Button } from "../common/Button";
 import { DictateButton } from "../common/DictateButton";
+import { useDiaryStore } from "@/stores/diaryStore";
 import { useModelStore } from "@/stores/modelStore";
 import { openSettings } from "../common/settings/sections";
 import { SafeText } from "./SafeText";
@@ -28,7 +29,19 @@ const SETTINGS_REASONS = new Set(["no_key", "not_set_up", "key_refused", "model_
 // Code type, the app's one token for it (#303).
 const MONO = "var(--pnv-font-mono)";
 
+/** The Assistant tab; during a course session (#741), only why it is off. */
 export function AssistantPanel() {
+  const course = useDiaryStore((s) => s.active?.course);
+  if (!course) return <Assistant />;
+  return (
+    <div data-testid="assistant-off-course" style={{ padding: "10px 12px", fontSize: "var(--pnv-fs-13)", lineHeight: 1.5 }}>
+      <strong>The AI assistant is off during a course session</strong>, also while it is paused, until its outside security
+      review is done. Nothing is sent to it. It comes back when you stop the session for {course.assignment}.
+    </div>
+  );
+}
+
+function Assistant() {
   const items = useAssistantStore((s) => s.items);
   const proposals = useAssistantStore((s) => s.proposals);
   const turn = useAssistantStore((s) => s.turn);

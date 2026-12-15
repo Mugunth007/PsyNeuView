@@ -398,7 +398,9 @@ source again clones it afresh. The copy in use can't be removed.
         active.json           the session being recorded, if any
         sessions/<id>.jsonl   one file per session, one entry a line (open, save,
                               run, error, note); a save links to its version in
-                              checkpoints/ instead of copying the code
+                              checkpoints/ instead of copying the code. A course
+                              session (#741) is kept the same way; its hand-in zip is
+                              written only where the student saves it
     cache/                    answers kept only to save time, safe to delete
         examples-status.json  whether each PsyNeuLink example loads, for the marks on
                               File ▸ Open, keyed by the source's commit and the

@@ -44,6 +44,8 @@ import { VersionsPanel } from "./components/common/VersionsPanel";
 import { VersionsPrompts } from "./components/common/VersionsPrompts";
 import { DiaryPanel } from "./components/common/DiaryPanel";
 import { installDiaryDictation } from "./components/common/diaryDictation";
+import { HandInDialog } from "./components/common/HandInDialog";
+import { StartCourseDialog } from "./components/common/StartCourseDialog";
 import { StartDiaryDialog } from "./components/common/StartDiaryDialog";
 import { useDiaryStore } from "./stores/diaryStore";
 import { installDiaryRecorder } from "./utils/diaryRecorder";
@@ -440,6 +442,9 @@ export default function App() {
         <VersionsPrompts />
         {/* The diary (#616): File ▸ Start diary session…, File ▸ Diary… */}
         <StartDiaryDialog />
+        {/* Course sessions (#741): File ▸ Start course session…, Review and hand in… */}
+        <StartCourseDialog />
+        <HandInDialog />
         <DiaryPanel />
         <AddLearningDialog />
         <AddPortDialog />

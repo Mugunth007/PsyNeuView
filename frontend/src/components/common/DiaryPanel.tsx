@@ -2,14 +2,15 @@
  * File ▸ Diary…, or a press on the Recording pill (#616): the session being
  * recorded, its entries (newest first), the note box, Pause or Resume, Stop,
  * and Export to Markdown. With no session recorded it offers Start, and the
- * earlier sessions to export.
+ * earlier sessions to export. A course session (#741) has Review and hand
+ * in… in place of Stop and Export.
  *
  * Closes the shared ways (#1289): ×, Escape, a click outside, Close.
  */
 
 import { useEffect, useState, type ReactNode } from "react";
 
-import { useDiaryStore, type DiaryRecord, type DiarySessionSummary } from "@/stores/diaryStore";
+import { useDiaryStore, type CourseInfo, type DiaryRecord, type DiarySessionSummary } from "@/stores/diaryStore";
 import { useNotificationStore } from "@/stores/notificationStore";
 import { downloadText } from "@/utils/trialSets";
 import { Button } from "./Button";
@@ -24,6 +25,11 @@ import { useDismiss } from "./dialog/useDismiss";
 let dictationControl: ((target: DictationTarget) => ReactNode) | null = null;
 export function setDiaryDictationControl(render: ((target: DictationTarget) => ReactNode) | null): void {
   dictationControl = render;
+}
+
+/** The microphone button for a note box, where there is one (also HandInDialog's). */
+export function diaryDictationControl(): ((target: DictationTarget) => ReactNode) | undefined {
+  return dictationControl ?? undefined;
 }
 
 /** Drawn by App; renders nothing until File ▸ Diary… or the pill opens it. */
@@ -73,6 +79,8 @@ export function describeRecord(r: DiaryRecord): string {
     }
     case "error":
       return `Error${r.line ? ` (line ${r.line})` : ""}: ${r.message ?? ""}`;
+    case "edit":
+      return `Edit: ${r.text ?? ""}`;
     case "note":
       return r.text ?? "";
     default:
@@ -88,6 +96,8 @@ function Diary() {
   const addNotification = useNotificationStore((s) => s.addNotification);
   const [records, setRecords] = useState<DiaryRecord[] | null>(null);
   const [title, setTitle] = useState<string>("");
+  // A course session (#741) is handed in from its review, not exported here.
+  const [course, setCourse] = useState<CourseInfo | null>(null);
   const [sessions, setSessions] = useState<DiarySessionSummary[]>([]);
   const [busy, setBusy] = useState(false);
   useDismiss(true, close);
@@ -101,6 +111,7 @@ function Diary() {
           if (!live || !d) return;
           setRecords(d.records ?? []);
           setTitle(d.title ?? "");
+          setCourse(d.course ?? null);
         });
     }
     void fetch("/api/diary/sessions")
@@ -170,7 +181,7 @@ function Diary() {
             <DiaryNoteBox
               onAdd={(text, origin) => useDiaryStore.getState().addNote(text, origin)}
               disabledReason={active!.paused ? "The diary is paused. Resume to add a note." : null}
-              renderDictate={dictationControl ?? undefined}
+              renderDictate={diaryDictationControl()}
             />
           )}
 
@@ -234,7 +245,8 @@ function Diary() {
               >
                 {active!.paused ? "Resume" : "Pause"}
               </Button>
-              <Button
+              {/* A course session is stopped in its review, which says what stopping means. */}
+              {!active!.course && <Button
                 kind="secondary"
                 disabled={busy}
                 data-testid="diary-panel-stop"
@@ -247,7 +259,7 @@ function Diary() {
                 }
               >
                 Stop session
-              </Button>
+              </Button>}
             </>
           ) : (
             !active && (
@@ -264,7 +276,12 @@ function Diary() {
               </Button>
             )
           )}
-          {shownId && (
+          {shownId && course && (
+            <Button kind="secondary" disabled={busy} data-testid="diary-panel-hand-in" data-tip="Read everything this course session recorded, add notes, and save the file to hand in" onClick={() => useDiaryStore.getState().openHandIn(shownId)}>
+              Review and hand in…
+            </Button>
+          )}
+          {shownId && !course && (
             <Button kind="secondary" disabled={busy} data-testid="diary-panel-export" data-tip="Save this session as a Markdown file: code in fenced blocks, runs as tables" onClick={() => void doExport(shownId)}>
               Export to Markdown
             </Button>

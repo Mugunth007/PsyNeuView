@@ -69,7 +69,7 @@ export function DiaryRecordingPill() {
   return (
     <span
       role="group"
-      aria-label={paused ? "Diary paused" : "Diary recording"}
+      aria-label={`${active.course ? "Course session" : "Diary"} ${paused ? "paused" : "recording"}`}
       data-testid="diary-pill"
       data-state={paused ? "paused" : "recording"}
       style={{ display: "inline-flex", flexShrink: 0, alignSelf: "center" }}
@@ -78,7 +78,11 @@ export function DiaryRecordingPill() {
         type="button"
         data-testid="diary-pill-open"
         aria-live="polite"
-        data-tip={`${paused ? "The diary is paused" : "Recording a diary"}: ${active.title}. Open the diary to add a note, stop or export`}
+        data-tip={
+          active.course
+            ? `${paused ? "The course session is paused" : "Recording a course session"}: ${active.title}. Open it to add a note, or to review and hand in`
+            : `${paused ? "The diary is paused" : "Recording a diary"}: ${active.title}. Open the diary to add a note, stop or export`
+        }
         onClick={() => useDiaryStore.getState().openPanel()}
         style={{ ...base, borderRadius: "12px 0 0 12px", fontWeight: 600 }}
       >
@@ -100,7 +104,7 @@ export function DiaryRecordingPill() {
       <button
         type="button"
         data-testid="diary-pill-pause"
-        data-tip={paused ? "Start recording the diary again" : "Record nothing until you resume"}
+        data-tip={paused ? `Start recording the ${active.course ? "course session" : "diary"} again` : "Record nothing until you resume"}
         onClick={() => void toggle()}
         style={{ ...base, borderWidth: "1px 1px 1px 0", borderRadius: "0 12px 12px 0" }}
       >
