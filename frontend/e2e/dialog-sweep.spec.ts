@@ -283,6 +283,32 @@ test.describe("dialog sweep (#1289)", { tag: "@ci" }, () => {
     await escapeClosesDialog(page, page.getByTestId("diary-panel"));
   });
 
+  test("Start a course session, and Review and hand in (#741): Escape closes each, also from inside the report", async ({ page }) => {
+    await page.goto("/");
+    await page.getByTestId("open-menu").click();
+    await page.getByTestId("file-menu-course-start").click();
+    await escapeClosesDialog(page, page.getByTestId("start-course-dialog"));
+    const r = await page.request.post("/api/diary/start", { data: { course: { course: "Course", assignment: "Sweep" } } });
+    expect(r.ok()).toBe(true);
+    try {
+      await page.reload();
+      const review = async () => {
+        await page.getByTestId("open-menu").click();
+        await page.getByTestId("file-menu-course-hand-in").click();
+      };
+      const dialog = page.getByTestId("hand-in-dialog");
+      await review();
+      await escapeClosesDialog(page, dialog);
+      await review();
+      const report = page.frameLocator('[data-testid="hand-in-report"]');
+      await report.getByRole("heading", { level: 1 }).click();
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+    } finally {
+      await page.request.post("/api/diary/stop");
+    }
+  });
+
   test("the palette's compact flyout", async ({ page }) => {
     test.setTimeout(180_000);
     await page.addInitScript(() => {
