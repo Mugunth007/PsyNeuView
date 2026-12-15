@@ -33,10 +33,14 @@ come to show different things. These rules keep that from happening again
    Settings… ⌘,, a divider, Restart PsyNeuView (Mac app; asks first about
    unsaved changes) and Restart model engine; Help ▾ is Tutorials and
    walkthroughs, a divider, Keyboard Shortcuts, View Logs, Report a
-   Problem…. The Mac app's native PsyNeuView and Help menus mirror them item
-   for item, and its native Tutorials menu opens the page's; the items that
-   are the page's commands reach it as window events (`pnv:restart-psyneuview`,
-   `pnv:restart-engine`, `pnv:open-tutorials`; `utils/macMenuCommands.ts`).
+   Problem…. The Mac app's native PsyNeuView, File, Edit, View, Tutorials and
+   Help menus mirror them (PsyNeuView-MacApp#110). The items that are the
+   page's commands reach it as window events (`utils/macMenuCommands.ts`), and
+   the page tells the app how each one looks: greyed out, ticked, its key
+   (`utils/macMenuState.ts`, the `menuState` message below). A new row in one
+   of the page's menus gets its line in both, beside the row. Only what a Mac
+   app must do itself stays native: Cut, Copy, Paste, Select All, the windows,
+   the window's zoom, and Undo inside a text field.
 7. **One home for About** (#729): the app's About PsyNeuView opens Settings ▸
    About whenever the server is up; the native About window is the fallback
    when it isn't, or when an older page doesn't take the event.
@@ -236,6 +240,7 @@ its key to the Mac app's `SettingsBridge.macAppKeys` and the copy in
 | `{op: "switchInstall", …same}` | the same; when it is a switch, the app then stops, switches and starts again |
 | `{op: <action>}` — `checkNow`, `restartPsyNeuView`, `openLogs`, `startReport`, `runSetupWizard`; in developer mode, `switchBranch`, `pullCheckout`, `runSelfCheck`, `openAPIDocs`, `copyBackendURL`, `revealRepo`, `openRepoInEditor`, `copyDiagnostics` (#729, PsyNeuView-MacApp#121) | `{op, started: true}`, and the app runs its menu item; refused with the reason when it can't now. The settings' `actions` lists the ones the app answers |
 | `{op: "versionReport"}` | `{text, lines, details: {testBuild, buildCommit, otherPsyNeuLinkSources, runningFrom, dataFolder, settingsDomain}}`: the native About's text and its parts |
+| `{op: "menuState", state}` (PsyNeuView-MacApp#110), sent whenever it changes: `{items: {<event>: {enabled, checked?, title?, keys?}}, recent: [{which, title, detail}], tutorials: [{title, entries: [{which, title, checked}]}], textField, unsaved}` | `{ok: true}`; an app from before it refuses the op, and the page stops sending |
 | `{op: "startupTimesSummary"}` | `{summary}`: "Startup: usually 6.1 s on this Mac (30 starts)", or null before any start |
 
 ### The `pnvFile` contract
