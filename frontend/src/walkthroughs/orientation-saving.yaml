@@ -161,19 +161,32 @@ steps:
       Locked, the model can't be changed: not on the graph, in the
       Inspector, or in the code.
     done:
-      visible: edit-mode-badge
+      visible: model-read-only
     act:
       click: layout-menu-lock-model
 
+  - id: read-only
+    anchor:
+      testid: model-title
+    instruct: >-
+      The line under the model's name now says read only. Click the name: the
+      model card says whether you can edit this model, and if not, why.
+    say: >-
+      The model now says read only. Click its name to see why.
+    done:
+      visible: model-card-unlock
+    act:
+      click: model-title
+
   - id: unlock
     anchor:
-      testid: edit-mode-badge
+      testid: model-card-unlock
     instruct: >-
-      A view only tag appears by the model's name. Click it to unlock the
-      model again. Next: which PsyNeuLink the model runs on.
+      Choose Unlock this model. File ▸ Unlock this model does the same. Next:
+      which PsyNeuLink the model runs on.
     say: >-
-      Click the tag to unlock. Next: what it runs on.
+      Unlock it here. Next: what it runs on.
     done:
-      hidden: edit-mode-badge
+      hidden: model-read-only
     act:
-      click: edit-mode-badge
+      click: model-card-unlock

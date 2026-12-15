@@ -984,6 +984,22 @@ settings:
       when this or autosave is changed in Settings, never while working.
       File ▸ Save, ⌘S and the unsaved ● always remain.
 
+  - id: model-tags
+    label: Appearance ▸ Toolbar ▸ Show tags beside the model name
+    keywords: ["tags", "badges", "toolbar", "title", "model name", "format", "read only", "standard format"]
+    home: settings
+    section: appearance
+    storage: browser localStorage (psyneuview.toolbar.modelTags); inside the Mac app, the app keeps it (PagePreferences, #218)
+    control: setting-model-tags
+    notes: >-
+      Off by default (#599). On, the file's format, the lock, the PsyNeuLink
+      it comes from, a project bundle and every autosave state are tags
+      beside the model's name. Off, the title has one quiet line under the
+      name (file, source, "read only") and the model card has the rest. What
+      needs attention is in the toolbar either way: the unsaved ●, "read
+      only", autosave that isn't saving, and editing your own PsyNeuLink
+      checkout.
+
   - id: reduce-motion
     label: Appearance ▸ Motion ▸ Reduce motion
     keywords: ["animation", "animations", "accessibility", "reduced motion", "still", "transitions"]

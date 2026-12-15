@@ -11,6 +11,8 @@ server, the pool, the one-shot fallback and a Learn job. Run the file with
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -57,6 +59,53 @@ def test_planted_names_are_dropped(name):
                                   "PSYNEUVIEW_ASSISTANT_REVIEW_FILE", "PSYNEUVIEW_TASK_MARK"])
 def test_what_the_runner_needs_is_kept(name):
     assert model_env.is_kept(name)
+
+
+#: As the Mac app launches the server (its git setting for PsyNeuLink's branches).
+MAC_APP_GIT_SETTINGS = {
+    "GIT_CONFIG_COUNT": "1",
+    "GIT_CONFIG_KEY_0": "init.defaultRefFormat",
+    "GIT_CONFIG_VALUE_0": "reftable",
+}
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_git_settings_in_the_environment_go_as_a_whole(strict):
+    """The count without its keys makes every git command fail (#599)."""
+    env = model_env.model_env({"PATH": "/usr/bin", **MAC_APP_GIT_SETTINGS}, strict=strict)
+    assert env == {"PATH": "/usr/bin"}
+
+
+@pytest.mark.skipif(not shutil.which("git"), reason="needs git")
+def test_a_checkout_can_tell_its_version_in_the_model_worker(tmp_path, monkeypatch):
+    """PsyNeuLink run from a git checkout asks git for its version as it is
+    imported, in the model worker. Launched by the Mac app, every git command
+    there failed, and it called itself "0+unknown" (#599)."""
+    repo = tmp_path / "PsyNeuLink"
+    repo.mkdir()
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.org", "-c", "commit.gpgsign=false",
+           "-c", "tag.gpgsign=false"]
+    for args in (["init", "-q"], ["commit", "-q", "--allow-empty", "-m", "one"], ["tag", "v9.8.7"]):
+        subprocess.run([*git, *args], cwd=repo, check=True)
+    for name, value in MAC_APP_GIT_SETTINGS.items():
+        monkeypatch.setenv(name, value)
+
+    folder = tmp_path / "models"
+    folder.mkdir()
+    model = folder / "asks_git.py"
+    model.write_text(
+        "import subprocess\n"
+        "import psyneulink as pnl\n"
+        f"asked = subprocess.run(['git', 'describe', '--tags'], cwd={str(repo)!r}, capture_output=True, text=True)\n"
+        f"open({str(folder / 'version.txt')!r}, 'w').write(asked.stdout + asked.stderr)\n"
+        "comp = pnl.Composition(name='asks_git')\n"
+    )
+    sandbox.shutdown_workers()  # the next worker starts with the environment above
+    try:
+        sandbox.run_in_sandbox("introspect", {"file_path": str(model)})
+    finally:
+        sandbox.shutdown_workers()
+    assert (folder / "version.txt").read_text().strip() == "v9.8.7"
 
 
 def test_a_policy_is_added_to_the_clean_environment(monkeypatch):

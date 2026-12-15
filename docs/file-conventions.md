@@ -215,21 +215,33 @@ with every open (`identity`: title, file, source, path) and from
 
 ### The toolbar title
 
-Two lines, within the toolbar's usual height: the title on top, and below
-it in small text the file name (for the user's own file, its folder) and the
-source tag. The parts, in priority order:
+Two lines, within the toolbar's usual height: the title on top, and below it
+one quiet line of small gray words (#599):
 
-1. the title (for the user's own file, the file name);
-2. the file name;
-3. the source tag: Reference, Library, Example, Demo or Your file;
-4. the folder, shortened to its last two names (the user's own file only).
+- the file name (for the user's own file, its folder, shortened to its last
+  two names; for a project bundle, the bundle's file name);
+- where it comes from: Reference Model, PsyNeuLink Library, PsyNeuLink
+  Examples, Demo Model or project bundle. Nothing for the user's own file,
+  whose folder says it;
+- **read only**, when the model can't be edited, whatever the reason.
 
-**The badges beside the title** (#522): the file's format, read only, the
-PsyNeuLink source and autosave. They are compact chips in words, in two rows
-beside the title's two lines, one badge to a row and each centred on its
-line ("Python script · not standard format" by the model's name, "PsyNeuLink
-from GitHub · read only" by the file name); a third badge starts a second
-column. They never change the toolbar's height.
+For example: `Cohen_Huston1994.py · PsyNeuLink Library · read only`.
+
+**What needs attention** stands beside the title, as colored words: the
+unsaved dot, autosave that is paused, waiting or didn't save, and "Editing
+PsyNeuLink" for a file in your own PsyNeuLink checkout that you can edit.
+Clicking either of the last two opens the model card. Everything else about
+the model is information, not an alert, and is in the card.
+
+**The tags** (#522) are off by default. **Settings ▸ Appearance ▸ Toolbar ▸
+Show tags beside the model name** brings them back: the source as a tag on
+the second line (Reference, Library, Example, Demo or Your file), and beside
+the title the file's format, read only, the PsyNeuLink source and autosave.
+They are compact chips in words, in two rows beside the title's two lines,
+one badge to a row and each centered on its line ("Python script · not
+standard format" by the model's name, "PsyNeuLink from GitHub · read only" by
+the file name); a third badge starts a second column. They never change the
+toolbar's height.
 
 **The title wins the toolbar's space** (#522). When the badges in their full
 words would leave the title less than it needs to show in full, they switch
@@ -245,8 +257,7 @@ Reference Model's title shows in full: "Conflict Monitoring — Stroop
 (`e2e/toolbar-title-room.spec.ts`); at 1280 px the longest of them is
 shortened.
 
-**When space still runs out**, parts go from the end: the folder first, then
-the tag, then the file name. Then the title is shortened, keeping its start,
+**When space still runs out**, the title is shortened, keeping its start,
 which is what tells two models apart, in this order:
 
 1. its start and its whole author/year end, when that keeps at least 16
@@ -260,24 +271,27 @@ The title is never hidden: it keeps at least 120 px, and the folded badges
 are cut off before it goes below that. The title never wraps and never
 changes the toolbar's height.
 
-Each line is shortened by this rule: the title's line on its own, and the
-second line drops the tag before it shortens the file name (or folder).
+Each line is fitted on its own. The second drops the source first, then
+shortens the file name (or folder), and never drops "read only".
 
-Everything is shown in full on hover, and in the **model card** a click on
-the title opens: title, file, full path, where it came from, the working
-copy and the file it was made from, and the PsyNeuLink in use, with Copy
-path. The window or tab title is the model's title.
+The full name and path are on hover, and everything is in the **model card**
+a click on the title opens (`frontend/src/components/layout/ModelCard.tsx`).
+It starts with **whether you can edit the model**, and if not, why, with the
+button that helps: Unlock this model, Save a copy as…, or Allow edits to this
+checkout. Then the format, the title, where it came from, autosave (with
+Autosave settings…), the file and full path with Copy path, the working copy
+and the file it was made from, and the PsyNeuLink in use. The window or tab
+title is the model's title.
 
-The model card also says the file's **format**, in plain words (#523):
-"Standard format" for a file that starts with the `# PsyNeuLink Model File`
-header, otherwise "Python script", with what that means (it opens, runs and
-edits as usual; where PsyNeuView can't follow the code an edit may be view
-only, and Model Diagnostics lists any) and Convert to Standard Format, which
-asks first and keeps the original as `.original.py`. The toolbar's format
-badge says the same in words, "Python script · not standard format" or
-"Standard format", and a click on it opens the explanation and Convert. It
-was an orange FREE-FORM tag, which read like a warning and said nothing
-until hovered (`frontend/src/utils/modelFormat.ts`).
+The model card says the file's **format** in plain words (#523): "Standard
+format" for a file that starts with the `# PsyNeuLink Model File` header,
+otherwise "Python script", with what that means (it opens, runs and edits as
+usual; where PsyNeuView can't follow the code an edit may be view only, and
+Model Diagnostics lists any) and Convert to Standard Format, which asks first
+and keeps the original as `.original.py`. Convert isn't offered for a file
+that is read only: save a copy and convert that. It was once an orange
+FREE-FORM tag in the toolbar, which read like a warning and said nothing until
+hovered (`frontend/src/utils/modelFormat.ts`).
 
 ### One model, one file name
 

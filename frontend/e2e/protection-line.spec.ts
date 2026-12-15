@@ -27,6 +27,10 @@ import { tmpdir } from "os";
 import path from "path";
 import { fixturePath } from "./fixtures";
 import { openModelFromPath } from "./pnl-install";
+import { showModelTags } from "./modelTags";
+
+// The tags are off by default (#599): this spec is about them.
+test.beforeEach(async ({ page }) => showModelTags(page));
 
 const tag = (page: Page) => page.getByTestId("edit-mode-badge");
 const banner = (page: Page) => page.getByTestId("view-only-banner");

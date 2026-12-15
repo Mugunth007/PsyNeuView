@@ -25,6 +25,7 @@ import { readFileSync, writeFileSync, mkdtempSync } from "fs";
 import { tmpdir } from "os";
 import path from "path";
 import { fixturePath } from "./fixtures";
+import { showModelTags } from "./modelTags";
 
 type Page = import("@playwright/test").Page;
 
@@ -88,8 +89,10 @@ async function measure(page: Page) {
 }
 
 test.describe("Toolbar buttons stay on one line", { tag: "@ci" }, () => {
-  for (const width of [1440, 900, 760]) {
-    test(`at ${width} px wide, no toolbar control breaks onto two lines`, async ({ page }) => {
+  // As it is by default, and with the tags beside the model's name on (#599).
+  for (const tags of [false, true]) for (const width of [1440, 900, 760]) {
+    test(`at ${width} px wide${tags ? ", with the model's tags shown" : ""}, no toolbar control breaks onto two lines`, async ({ page }) => {
+      if (tags) await showModelTags(page);
       await page.setViewportSize({ width, height: 800 });
       await openScratchModel(page);
       const controls = await measure(page);

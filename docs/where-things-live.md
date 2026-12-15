@@ -149,9 +149,9 @@ PsyNeuLink in use ([#1225](https://github.com/jonhanke-nam/PsyNeuView/issues/122
   Developer.
 - **Your own checkout is editable**, as soon as you choose it: type, Save,
   and the change is in your repo, where PyCharm or git see it too. To keep a
-  stray edit out of a checkout, click the toolbar tag (*your PsyNeuLink
-  checkout · editing*) and choose to protect it; click again to allow edits.
-  That is remembered per checkout.
+  stray edit out of a checkout, click **Editing PsyNeuLink** beside the
+  model's name and choose *Turn off edits to this checkout*; the same card
+  turns them on again. That is remembered per checkout.
 
 The whole picture — these two cases, the models included with PsyNeuView,
 and the per-model lock — is on
@@ -169,7 +169,7 @@ PsyNeuLink details, the repo, branch, commit and freshness:
 |---|---|---|
 | GitHub (`owner/repo @ branch`) | a managed copy under `~/.psyneuview/sources` | No — PsyNeuView keeps it identical to the branch |
 | PyPI (a release) | inside PsyNeuView's Python environment | No |
-| A local checkout | the folder you chose | Yes, unless you protect it from the toolbar tag |
+| A local checkout | the folder you chose | Yes, unless you turn off edits to it (click the model's name) |
 
 Three places in the File menu list models **from the installed
 PsyNeuLink**: **PsyNeuLink Library**, **PsyNeuLink Examples** and the
@@ -335,7 +335,7 @@ app's **Settings ▸ Developer ▸ Which PsyNeuView runs**), and can install
 PsyNeuLink from one (**Settings ▸ Developer ▸ Which PsyNeuLink is
 installed ▸ Local checkout**). Both are yours to edit. A PsyNeuLink checkout
 is editable from PsyNeuView's editor as soon as it is chosen, unless you
-protect it from the toolbar badge (above, *Whose files you can edit*).
+turn off edits to it (above, *Whose files you can edit*).
 The checkouts PsyNeuView has switched to are listed under **Settings ▸
 Developer ▸ Managed PsyNeuLink copies and checkouts**.
 

@@ -17,6 +17,10 @@ import { readFileSync, writeFileSync, mkdtempSync } from "fs";
 import { tmpdir } from "os";
 import path from "path";
 import { fixturePath } from "./fixtures";
+import { showModelTags } from "./modelTags";
+
+// The tags are off by default (#599): this spec is about them.
+test.beforeEach(async ({ page }) => showModelTags(page));
 
 const BASE = readFileSync(fixturePath("two_mech_projection"), "utf8");
 const EDITED = `${BASE}\n# edited in PsyNeuView\n`;

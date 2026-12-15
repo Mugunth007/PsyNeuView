@@ -1,6 +1,10 @@
 /**
  * The badges beside the toolbar's model title, as compact chips (#522).
  *
+ * Shown only with Settings ▸ Appearance ▸ Toolbar ▸ Show tags beside the
+ * model name on (#599). By default the only things beside the title are the
+ * attention marks (`mark`, below): words, for what needs the person.
+ *
  * They stand in a column of two rows beside the title, one badge to a row,
  * each centred on the line of the title beside it (the model's name, then
  * the file name); a third or fourth badge starts a second column. Each badge
@@ -97,5 +101,30 @@ export function chip(
     "data-tip": shortened && title ? `${text}: ${title}` : title,
     "aria-label": text,
     ...(shortened ? { "data-compact": "true" as const } : {}),
+  };
+}
+
+/**
+ * An attention mark beside the title (#599): autosave that isn't saving, or
+ * editing your own PsyNeuLink checkout. Colored words, not a tag, as tall as
+ * a press needs (24 px) inside the title's 26. A press opens the model card,
+ * which says what it is about and has the action. `short` is for when the
+ * title needs the room, as for a badge.
+ */
+export const MARK_HEIGHT = 24;
+
+export function mark(
+  compact: boolean,
+  text: string,
+  short: string | undefined,
+  color: string,
+  title: string,
+): { children: ReactNode; style: CSSProperties; "data-tip": string; "aria-label": string; "data-compact"?: "true" } {
+  const c = chip(compact, text, short, { color, background: "none", cursor: "pointer" }, title);
+  return {
+    ...c,
+    "data-tip": c["data-tip"] ?? title,
+    "aria-label": `${text}: model details`,
+    style: { ...c.style, height: MARK_HEIGHT, lineHeight: `${MARK_HEIGHT}px`, fontWeight: 600 },
   };
 }

@@ -29,6 +29,10 @@ import { readOnlyTest as test, expect } from "./test-base";
 import { readFileSync } from "fs";
 import path from "path";
 import { checkoutTree, declareInstall, openModelFromPath as openModel } from "./pnl-install";
+import { showModelTags } from "./modelTags";
+
+// The tags are off by default (#599): this spec is about them.
+test.beforeEach(async ({ page }) => showModelTags(page));
 
 const EDIT_MARKER = "# edited in PsyNeuView (#1305)";
 

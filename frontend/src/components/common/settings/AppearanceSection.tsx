@@ -39,6 +39,7 @@
  */
 
 import { DEFAULT_SAVE_BUTTON, SAVE_BUTTON_MODES, isSaveButtonMode, useSaveButtonStore } from "@/stores/saveButtonStore";
+import { useModelTagsStore } from "@/stores/modelTagsStore";
 import { LEGEND_STARTS, isLegendStart, useGraphLegendStore } from "@/stores/graphLegendStore";
 import { DEFAULT_LEGEND_START_CORNER, LEGEND_START_CORNERS, useLegendAnchorStore } from "@/stores/legendAnchorStore";
 import { isCorner } from "@/utils/legendAnchor";
@@ -134,6 +135,9 @@ export function AppearanceSection() {
       </Group>
       <Group id="toolbar" title="Toolbar">
         <SaveButtonRow />
+        <div style={{ marginTop: 14 }}>
+          <ModelTagsRow />
+        </div>
       </Group>
       <Group id="pointer" title="Pointer">
         <GraphPointerRow />
@@ -896,6 +900,31 @@ function SaveButtonRow() {
         ))}
       </select>
     </div>
+  );
+}
+
+/** Show tags beside the model name, off by default (#599). */
+function ModelTagsRow() {
+  const shown = useModelTagsStore((s) => s.shown);
+  const setShown = useModelTagsStore((s) => s.setShown);
+  return (
+    <label style={{ fontSize: "var(--pnv-fs-13)", display: "flex", gap: 8, alignItems: "flex-start" }}>
+      <input
+        type="checkbox"
+        data-testid="setting-model-tags"
+        checked={shown}
+        onChange={(e) => setShown(e.target.checked)}
+        style={{ marginTop: 3 }}
+      />
+      <span>
+        Show tags beside the model name
+        <span style={{ ...mutedStyle, display: "block" }}>
+          The file&rsquo;s format, which PsyNeuLink it comes from, whether it is locked, and autosave, as tags in
+          the toolbar. A click on the model&rsquo;s name shows all of it either way, and what needs your attention
+          is always in the toolbar.
+        </span>
+      </span>
+    </label>
   );
 }
 

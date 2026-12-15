@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitTitle, shortAuthorEnd, shortFolder, shortenLabel, titleParts, windowTitle, type ModelIdentity } from "./modelTitle";
+import { fitQuietLine, fitTitle, quietLine, shortAuthorEnd, shortFolder, shortenLabel, titleParts, windowTitle, type ModelIdentity } from "./modelTitle";
 
 const CH: ModelIdentity = {
   source: "reference",
@@ -127,5 +127,42 @@ describe("fitting the title to the room (#422)", () => {
     expect(exact.tag).toBe("Reference");
     const withGaps = fitTitle(p, full(CH), measure, 8);
     expect(withGaps.tag).toBeNull();
+  });
+});
+
+describe("the quiet second line (#599)", () => {
+  const px = (text: string) => text.length * 6;
+  const words = (l: ReturnType<typeof quietLine>) =>
+    [l.first, l.source, l.readOnly ? "read only" : null].filter(Boolean).join(" · ");
+  const LIB: ModelIdentity = { ...CH, source: "library", workingCopy: false };
+
+  it("the file, where it comes from, and read only when it is", () => {
+    expect(words(quietLine(LIB, true))).toBe("Cohen_Huston1994.py · PsyNeuLink Library · read only");
+    expect(words(quietLine(CH, false))).toBe("Cohen_Huston1994.py · Reference Model");
+    expect(words(quietLine(MINE, false))).toBe("~/…/projects/stroop");
+    expect(words(quietLine(MINE, true))).toBe("~/…/projects/stroop · read only");
+  });
+
+  it("a bundle by its own name, never its hidden working folder", () => {
+    const unpacked = { ...MINE, path: "/Users/someone/.psyneuview/bundles/my_project-1a2b3c4d/model.py" };
+    expect(words(quietLine(unpacked, false, "/Users/someone/Documents/my_project.pnlproject"))).toBe(
+      "my_project.pnlproject · project bundle",
+    );
+  });
+
+  it("drops the source, then shortens the file, and never drops read only", () => {
+    const whole = quietLine(LIB, true);
+    expect(fitQuietLine(whole, 10_000, px)).toEqual(whole);
+    expect(words(fitQuietLine(whole, px(words(whole)), px))).toBe(words(whole));
+    expect(words(fitQuietLine(whole, px(words(whole)) - 1, px))).toBe("Cohen_Huston1994.py · read only");
+    const tight = fitQuietLine(whole, 24 * 6, px);
+    expect(tight.first).toContain("…");
+    expect(px(words(tight))).toBeLessThanOrEqual(24 * 6);
+    for (const room of [150, 120, 80, 40, 0]) expect(fitQuietLine(whole, room, px).readOnly).toBe(true);
+    expect(words(fitQuietLine(whole, 60, px))).toBe("read only");
+  });
+
+  it("without read only, something of the file is always left", () => {
+    expect(fitQuietLine(quietLine(CH, false), 0, px).first!.length).toBeGreaterThan(0);
   });
 });

@@ -6,7 +6,9 @@
  * as a rule. A long or stacked notice can reach down over the graph, though;
  * then the stack moves to the first corner of the window where it covers no
  * node. If every corner would, it stays at the top right (the graph is not
- * moved for a notice).
+ * moved for a notice). The open model's name in the toolbar, with its unsaved
+ * dot and its attention marks, counts like a node (#599): in a narrow window
+ * an error notice used to cover "read only" and the rest.
  */
 
 import { overlaps, type Box } from "./canvasFreeSpace";
@@ -28,7 +30,7 @@ export function noticeBox(corner: NoticeCorner, w: number, h: number, winW: numb
   return { x0, y0, x1: x0 + w, y1: y0 + h };
 }
 
-/** The first corner where the stack covers none of `nodes` (screen boxes); top-right if none. */
+/** The first corner where the stack covers none of `nodes` (screen boxes, the model's name among them); top-right if none. */
 export function pickNoticeCorner(w: number, h: number, winW: number, winH: number, nodes: Box[]): NoticeCorner {
   if (w <= 0 || h <= 0) return "top-right";
   for (const c of NOTICE_CORNERS) {

@@ -159,10 +159,10 @@ class ModelIsViewOnly(Exception):
     reason = "model_view_only"
 
     def __init__(self, model_path: str):
-        # Names the two ways out (#1309): the "view only" tag, which is the only
-        # sign of the lock now that an unlocked model shows nothing, and the
-        # menu item beside it. Since #1320 the code editor is covered too, so
-        # "edit the code directly" is no longer a way around it.
+        # Names the two ways out (#1309, #599): the menu item, and the model
+        # card, which a click on the model's name opens. Since #1320 the code
+        # editor is covered too, so "edit the code directly" is no longer a
+        # way around it.
         super().__init__(_MESSAGES["lock"])
         self.model_path = model_path
 
@@ -199,15 +199,15 @@ _MESSAGES: dict[str, str] = {
     ),
     "protected": (
         "This model's file says \"# PsyNeuView: protected\" near the top, so it opens read "
-        "only: not from the graph, the inspector or the code editor. To edit it, click the "
-        "\"view only\" tag in the toolbar, or choose File ▸ Unlock this model; the unlock "
+        "only: not from the graph, the inspector or the code editor. To edit it, choose "
+        "File ▸ Unlock this model, or click the model's name and unlock it there; the unlock "
         "is remembered for this file on this computer, and the line stays in the file."
     ),
     "lock": (
         "This model is locked (view only), so it can't be changed here: "
         "not from the graph, the inspector or the code editor. To edit it, "
-        "click the \"view only\" tag in the toolbar, or choose File ▸ "
-        "Unlock this model. Save a copy as… still works."
+        "choose File ▸ Unlock this model, or click the model's name in the "
+        "toolbar and unlock it there. Save a copy as… still works."
     ),
 }
 

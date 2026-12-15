@@ -9,7 +9,7 @@ A comment near the top of a model file can ask PsyNeuView not to change it:
 Two levels:
 
 - ``# PsyNeuView: protected`` — the model opens read only, like a locked
-  model. The usual unlock (the "view only" tag, File ▸ Unlock this model,
+  model. The usual unlock (the model card, File ▸ Unlock this model,
   the editor's Unlock button) works, and is remembered for that file on this
   computer. The line stays in the file.
 - ``# PsyNeuView: protected permanently`` — read only, and PsyNeuView offers

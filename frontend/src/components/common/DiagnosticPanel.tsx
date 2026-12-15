@@ -11,6 +11,7 @@ import { useModelStore } from "@/stores/modelStore";
 import { useNotificationStore } from "@/stores/notificationStore";
 import { useLoadTimingStore } from "@/stores/loadTimingStore";
 import { DialogHeader } from "./dialog/DialogHeader";
+import { useModelAccess } from "@/hooks/useModelAccess";
 import { useDismiss } from "./dialog/useDismiss";
 import { Button } from "./Button";
 import { SyncIndicator } from "./SyncIndicator";
@@ -390,9 +391,20 @@ function RevertButton({ filePath }: { filePath: string }) {
 
 /**
  * Convert to Standard Format, with its confirmation. In the diagnostics
- * panel, and since #523 in the model card too (`compact`).
+ * panel, and since #523 in the model card and the format tag's note too
+ * (`compact`). Not offered for a file that is read only, whatever the reason
+ * (#599): the server would refuse it after the question.
  */
-export function ConvertButton({ filePath, compact = false }: { filePath: string; compact?: boolean }) {
+export function ConvertButton({
+  filePath,
+  compact = false,
+  testId,
+}: {
+  filePath: string;
+  compact?: boolean;
+  testId?: string;
+}) {
+  const access = useModelAccess();
   const [converting, setConverting] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   // The confirmation closes the shared ways (#1289): ×, Escape, click outside, Cancel.
@@ -424,12 +436,13 @@ export function ConvertButton({ filePath, compact = false }: { filePath: string;
     }
   };
 
+  if (access.readOnly || !access.known) return null;
   return (
     <>
       <Button
-        kind={compact ? "small" : "secondary"}
-        size={compact ? undefined : "tall"}
-        data-testid={compact ? "model-card-convert" : undefined}
+        kind="secondary"
+        size={compact ? "slim" : "tall"}
+        data-testid={testId}
         onClick={() => setConfirmOpen(true)}
         disabled={converting}
         style={compact ? undefined : { marginTop: 6 }}

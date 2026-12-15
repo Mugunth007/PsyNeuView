@@ -164,8 +164,9 @@ steps:
       testid: model-name
     pointer: true
     instruct: >-
-      The model's name sits in the toolbar. Hover it for the file's full path.
-      An orange dot beside it means there are unsaved changes.
+      The model's name sits in the toolbar, with its file under it. Click it
+      for everything about the model: whether you can edit it, its format, its
+      full path. An orange dot beside it means there are unsaved changes.
     say: >-
       The model's name, and whether it has unsaved changes.
     done:

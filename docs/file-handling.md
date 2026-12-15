@@ -155,8 +155,9 @@ deterministic working directory under `~/.psyneuview/bundles/<name>-<hash>/`
 returns that working `.py` plus the origin bundle path. The app then treats the
 working file like any `.py`. Save detects the recorded origin and re-zips the
 working source + its layout sidecar + a refreshed MDF mirror back into the
-**same** `.pnlproject`, written atomically. The toolbar chip shows the bundle
-name (not the hashed working path) with a `BUNDLE` tag.
+**same** `.pnlproject`, written atomically. The line under the model's
+name shows the bundle's name (not the hashed working path) and "project
+bundle".
 
 ## File roles
 
@@ -199,8 +200,8 @@ Three locations, with one rule each:
    from **GitHub** or **PyPI** they are never written, and the backend refuses
    the write; from **your own local checkout** they're editable by default, and
    edits go straight into your repo ([#1305](https://github.com/jonhanke-nam/PsyNeuView/issues/1305)).
-   The toolbar badge can protect a checkout from edits, per checkout, and allow
-   them again. The editor is read only while a file is protected, and says why
+   The model card (click the model's name) can turn off edits to a checkout, per
+   checkout, and allow them again. The editor is read only while a file is protected, and says why
    at the top of the file. The user-facing rules for every kind of file,
    including the per-model lock, are on
    [What you can edit, and why](what-you-can-edit.md).
