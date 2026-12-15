@@ -15,7 +15,7 @@
  * Screenshots land in `$SHOTS_DIR` when it is set (the review sheet).
  */
 import type { Page } from "@playwright/test";
-import { readOnlyTest as test, expect } from "./test-base";
+import { readOnlyTest as test, expect, saveModel } from "./test-base";
 import { existsSync, readdirSync, readFileSync, utimesSync, writeFileSync, mkdtempSync } from "fs";
 import { tmpdir } from "os";
 import path from "path";
@@ -80,7 +80,7 @@ const editorText = (page: Page) => page.locator(".cm-content");
  * before the reply comes back (the model is rebuilt in between), and the
  * page counts the code as saved only on the reply. */
 async function saveAndWait(page: Page) {
-  await page.getByTestId("toolbar-save").click();
+  await saveModel(page);
   await expect(page.getByTestId("unsaved-dot")).toHaveCount(0, { timeout: 30_000 });
 }
 
@@ -106,13 +106,6 @@ test.describe("checkpoints: automatic versions (#722)", { tag: "@ci" }, () => {
   test.afterEach(async ({ page }) => {
     await setCheckpoints(page, { enabled: false, asked: true, minutes: 5 });
     await setAutosave(page, { enabled: false, seconds: 10 });
-    await page.evaluate(() => {
-      try {
-        localStorage.removeItem("psyneuview.toolbar.saveButton");
-      } catch {
-        // storage blocked: nothing to put back
-      }
-    });
   });
 
   test("the first edit asks once; Yes turns them on, and a version is kept before Save", async ({ page }) => {
@@ -144,7 +137,7 @@ test.describe("checkpoints: automatic versions (#722)", { tag: "@ci" }, () => {
     expect(s.asked).toBe(true);
 
     // Save: the file's previous content is kept as "Before save".
-    await page.getByTestId("toolbar-save").click();
+    await saveModel(page);
     await expect.poll(() => readFileSync(model, "utf8")).toContain("# still typing");
     await expect.poll(async () => (await list(page, model)).map((c) => c.reason)).toContain("save");
     await openVersions(page);
@@ -170,7 +163,7 @@ test.describe("checkpoints: automatic versions (#722)", { tag: "@ci" }, () => {
     await typeIntoEditor(page, MORE);
     await page.waitForTimeout(500);
     await expect(page.getByTestId("versions-consent")).toHaveCount(0);
-    await page.getByTestId("toolbar-save").click();
+    await saveModel(page);
     await expect.poll(() => readFileSync(model, "utf8")).toBe(MORE);
     expect(await list(page, model)).toEqual([]);
   });
@@ -253,7 +246,7 @@ test.describe("checkpoints: automatic versions (#722)", { tag: "@ci" }, () => {
       await route.fulfill({ response });
       replied = true;
     });
-    await page.getByTestId("toolbar-save").click();
+    await saveModel(page);
     await expect.poll(() => readFileSync(model, "utf8")).toBe(EDITED);
     await expect.poll(async () => (await list(page, model)).length).toBe(1);
 
@@ -399,59 +392,6 @@ test.describe("checkpoints: automatic versions (#722)", { tag: "@ci" }, () => {
 
     await on.uncheck();
     await expect(page.getByTestId("setting-checkpoints-minutes")).toHaveCount(0);
-  });
-
-  test("Show Save button: Automatic hides it while autosave is on, and closes the gap", async ({ page }) => {
-    test.setTimeout(120_000);
-    const model = scratchModel();
-    await openModel(page, model);
-    const save = page.getByTestId("toolbar-save");
-    await expect(save).toBeVisible();
-    const titleX = async () => (await page.getByTestId("model-title").boundingBox())!.x;
-    const redoRight = async () => {
-      const b = (await page.getByTestId("redo-button").boundingBox())!;
-      return b.x + b.width;
-    };
-    const before = await titleX();
-
-    // Autosave on, in Settings (a long delay, so this test's edit isn't saved).
-    await setAutosave(page, { seconds: 600 });
-    await openModelFilesSettings(page);
-    await page.getByTestId("setting-autosave").check();
-    await page.keyboard.press("Escape");
-    await expect(page.getByTestId("settings-panel")).toHaveCount(0);
-    await expect(save).toHaveCount(0);
-    // No gap where it was: the title moved up to the undo buttons.
-    const after = await titleX();
-    expect(after).toBeLessThan(before - 30);
-    expect(after - (await redoRight())).toBeLessThan(40);
-    // File ▸ Save and the unsaved dot are still there.
-    await typeIntoEditor(page, EDITED);
-    await expect(page.getByTestId("unsaved-dot")).toBeVisible();
-    await openFileMenu(page);
-    await expect(page.getByTestId("file-menu-save")).toBeVisible();
-    await page.keyboard.press("Escape");
-    await shot(page, "07-save-button-hidden-autosave-on", { x: 0, y: 0, width: 1280, height: 110 });
-
-    // While working it stays hidden: an edit, its build, the unsaved dot.
-    // (The undo count beside ↪ appearing is the toolbar's own, as before.)
-    await typeIntoEditor(page, MORE);
-    await page.waitForTimeout(2000);
-    await expect(save).toHaveCount(0);
-
-    // Always shows it; Never takes it out.
-    await page.getByTestId("settings-button").click();
-    await page.getByTestId("settings-section-appearance").click();
-    const setting = page.getByTestId("setting-save-button");
-    await expect(setting).toHaveValue("auto");
-    await setting.selectOption("always");
-    await page.keyboard.press("Escape");
-    await expect(save).toBeVisible();
-    await page.getByTestId("settings-button").click();
-    await page.getByTestId("settings-section-appearance").click();
-    await page.getByTestId("setting-save-button").selectOption("never");
-    await page.keyboard.press("Escape");
-    await expect(save).toHaveCount(0);
   });
 
   test("Restore brings back the layout with the code, and one ⌘Z takes both back", async ({ page }) => {

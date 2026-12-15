@@ -211,6 +211,46 @@ export async function showCourse(page: import("@playwright/test").Page) {
 }
 
 /**
+ * The toolbar's Tutorials ▾ and Save buttons are hidden by default (#772). The
+ * suite runs without them, as a person does: reach the walkthroughs with
+ * `openTutorials` and save with `saveModel`. A spec about one of the buttons
+ * shows it as Settings ▸ Appearance ▸ Toolbar would, only when unset.
+ */
+const TUTORIALS_BUTTON_KEY = "psyneuview.toolbar.tutorialsMenu";
+export async function showTutorialsButton(page: import("@playwright/test").Page) {
+  await page.addInitScript((key) => {
+    if (localStorage.getItem(key) === null) localStorage.setItem(key, "shown");
+  }, TUTORIALS_BUTTON_KEY);
+}
+const SAVE_BUTTON_KEY = "psyneuview.toolbar.saveButton";
+export async function showSaveButton(page: import("@playwright/test").Page) {
+  await page.addInitScript((key) => {
+    if (localStorage.getItem(key) === null) localStorage.setItem(key, "always");
+  }, SAVE_BUTTON_KEY);
+}
+
+/** Help ▾ ▸ Tutorials, where the walkthroughs are. */
+export async function openTutorials(page: import("@playwright/test").Page) {
+  if (!(await page.getByTestId("help-menu-list").isVisible())) await page.getByTestId("help-menu-button").click();
+  await page.getByTestId("help-menu-tutorials").click();
+  await expect(page.getByTestId("walkthrough-menu-list")).toBeVisible();
+}
+
+/** Close the walkthroughs' list and the menu it is in: Escape takes the innermost first. */
+export async function closeTutorials(page: import("@playwright/test").Page) {
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("walkthrough-menu-list")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("help-menu-list")).toHaveCount(0);
+}
+
+/** File ▸ Save: waits until there is something to save. */
+export async function saveModel(page: import("@playwright/test").Page) {
+  await page.getByTestId("open-menu").click();
+  await page.getByTestId("file-menu-save").click();
+}
+
+/**
  * The test ids of the graph's view options that used to be More ▾ rows, by the
  * name the More menu gave them. They live in Advanced Graph View Options now
  * (#123): open it with `graph-view-options-button`, then click the checkbox.

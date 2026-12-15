@@ -10,7 +10,7 @@
  *
  * Also checks the Tutorials menu lists the lesson after lesson 4, numbered 5.
  */
-import { mutatingTest as test, expect } from "../test-base";
+import { mutatingTest as test, expect, openTutorials } from "../test-base";
 import { docsShot } from "../docsShots";
 import { loadWalkthrough, runWalkthrough } from "../tourDriver";
 
@@ -23,7 +23,7 @@ test.use({ viewport: { width: 1600, height: 1000 } });
 test.describe(`PsyNeuLink Tutorials: ${lesson.title}`, () => {
   test("is listed after lesson 4 under PsyNeuLink Tutorials, as lesson 5", async ({ page }) => {
     await page.goto("/");
-    await page.getByTestId("walkthrough-menu").click();
+    await openTutorials(page);
     const section = page.getByTestId("walkthrough-menu-list").getByTestId("walkthrough-group-psyneulink");
     await expect(section).toBeVisible();
     const rows = await section

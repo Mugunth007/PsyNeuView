@@ -26,7 +26,7 @@ test.describe("Help ▸ Keyboard Shortcuts", { tag: "@ci" }, () => {
     // browser, the server's own log) and Report a Problem…; About, Check for
     // Updates… and the restarts are the PsyNeuView menu's.
     await expect(menu.getByRole("menuitem")).toHaveText([
-      "Tutorials and walkthroughs",
+      /^Tutorials\s*▸$/,
       /^Keyboard Shortcuts/,
       "View Logs",
       "Report a Problem…",
@@ -123,13 +123,14 @@ test.describe("Help ▸ Keyboard Shortcuts", { tag: "@ci" }, () => {
     await expect(reference.locator('[data-changed="true"]')).toHaveCount(0);
   });
 
-  test("Help's other items open the Tutorials menu, and PsyNeuView ▸ About opens Settings ▸ About", async ({ page }) => {
+  test("Help's other items open the tutorials list, and PsyNeuView ▸ About opens Settings ▸ About", async ({ page }) => {
     await openApp(page);
     await page.getByTestId("help-menu-button").click();
     await page.getByTestId("help-menu-tutorials").click();
     await expect(page.getByTestId("walkthrough-menu-list")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("walkthrough-menu-list")).toHaveCount(0);
+    await page.keyboard.press("Escape");
 
     // About is the PsyNeuView menu's (#729).
     await page.getByTestId("app-menu-button").click();

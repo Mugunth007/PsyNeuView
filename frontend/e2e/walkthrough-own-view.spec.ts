@@ -12,7 +12,7 @@
  * steps through "Select EM" (its node there, folded), then checks the learner's
  * flattened view comes back when the walkthrough ends.
  */
-import { mutatingTest as test, expect, closePalette, showCourse } from "./test-base";
+import { mutatingTest as test, expect, closePalette, showCourse, openTutorials } from "./test-base";
 import { loadWalkthrough, runWalkthrough } from "./tourDriver";
 import type { Page } from "@playwright/test";
 import path from "path";
@@ -54,7 +54,7 @@ test.describe("a walkthrough opens in its own view (#428)", { tag: "@ci" }, () =
 
     // Starting it redraws the model on screen nested (EGO's teaches opening
     // its own model, so none opens on start).
-    await page.getByTestId("walkthrough-menu").click();
+    await openTutorials(page);
     await page.getByTestId("walkthrough-ego").click();
     // A model is open, so it asks first; this window it is.
     await page.getByTestId("tutorial-choice").getByRole("button", { name: "Replace what's in this window" }).click();
@@ -87,7 +87,7 @@ test.describe("a walkthrough opens in its own view (#428)", { tag: "@ci" }, () =
     await page.getByText(demo.model!, { exact: true }).first().click();
     await expect(page.locator(".react-flow__node").first()).toBeVisible({ timeout: 60_000 });
 
-    await page.getByTestId("walkthrough-menu").click();
+    await openTutorials(page);
     await page.getByTestId("walkthrough-demo").click();
     const choice = page.getByTestId("tutorial-choice");
     await expect(page.getByTestId("tour-bar").or(choice).first()).toBeVisible({ timeout: 15_000 });

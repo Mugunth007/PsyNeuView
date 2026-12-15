@@ -14,7 +14,7 @@
  *     it off, Off turns it back on even with the system asking, and the
  *     choice is remembered across a reload.
  */
-import { mutatingTest as test, expect } from "./test-base";
+import { mutatingTest as test, expect, showSaveButton } from "./test-base";
 import type { Page } from "@playwright/test";
 import path from "path";
 import { copyFileSync, mkdtempSync } from "fs";
@@ -64,6 +64,9 @@ async function closeSettings(page: Page) {
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("settings-panel")).toBeHidden();
 }
+
+// The toolbar's Save button is hidden by default (#772); this spec uses it.
+test.beforeEach(async ({ page }) => showSaveButton(page));
 
 test.describe("reduce motion (#637)", { tag: "@ci" }, () => {
   test("with the system asking, nothing on the page animates", async ({ page }) => {

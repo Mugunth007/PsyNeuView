@@ -5,7 +5,7 @@
  * "Selecting nodes" (two steps on Stroop — Basic, opened on start) is the
  * subject: step 2 is the only place to resume at.
  */
-import { mutatingTest as test, expect, canvasNode } from "./test-base";
+import { mutatingTest as test, expect, canvasNode, openTutorials, saveModel } from "./test-base";
 import type { Page } from "@playwright/test";
 
 const PROGRESS_KEY = "psyneuview.tutorials.progress";
@@ -24,7 +24,7 @@ const tourState = (page: Page) =>
   page.evaluate(() => (window as any).__pnvTourTest.state() as TourTestState);
 
 async function pickSelecting(page: Page) {
-  await page.getByTestId("walkthrough-menu").click();
+  await openTutorials(page);
   await page.getByTestId("walkthrough-demo").click();
 }
 
@@ -51,7 +51,7 @@ async function leaveOnStep2(page: Page, edit: string) {
   await page.locator(".cm-content").first().click();
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.type(`\n${edit}`);
-  await page.getByTestId("toolbar-save").click();
+  await saveModel(page);
   await expect.poll(async () => {
     const s = await tourState(page);
     return s.source === s.savedSource && s.source.includes(edit);

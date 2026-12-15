@@ -14,7 +14,7 @@
  * Works on a temp copy: the walkthrough edits the model, and pointing it at a
  * checked-in reference model would rewrite one.
  */
-import { readOnlyTest as test, expect } from "../test-base";
+import { readOnlyTest as test, expect, saveModel } from "../test-base";
 import { docsShot } from "../docsShots";
 import { mkdtempSync, readFileSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
@@ -88,7 +88,7 @@ test.describe("Tutorial: The two-editor workflow", () => {
       `${AFTER_EXTERNAL_EDIT}\n# edited in PsyNeuView\n`,
     );
     // Saved with the toolbar button; ⌘S / Ctrl+S reaches the same save.
-    await page.getByRole("button", { name: /^Save$/ }).first().click();
+    await saveModel(page);
 
     // Guarantee: the file the external editor has open is what PsyNeuView wrote.
     await expect

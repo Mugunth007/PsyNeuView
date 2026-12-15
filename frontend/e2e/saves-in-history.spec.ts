@@ -16,7 +16,7 @@
  *
  * Screenshots land in `$SHOTS_DIR` when it is set.
  */
-import { mutatingTest as test, expect } from "./test-base";
+import { mutatingTest as test, expect, showSaveButton } from "./test-base";
 import { readFileSync, writeFileSync, mkdtempSync } from "fs";
 import { tmpdir } from "os";
 import path from "path";
@@ -88,6 +88,9 @@ async function setAutosave(page: Page, setting: { enabled?: boolean; seconds?: n
   const r = await page.request.post("/api/settings/autosave", { data: setting });
   expect(r.ok()).toBe(true);
 }
+
+// The toolbar's Save button is hidden by default (#772); this spec uses it.
+test.beforeEach(async ({ page }) => showSaveButton(page));
 
 test.describe("Saves in History (#1349)", { tag: "@ci" }, () => {
   test("two saves, undo past the latest, revert to the earlier one", async ({ page }) => {

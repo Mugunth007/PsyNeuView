@@ -1,10 +1,10 @@
 /**
  * The orientation's front door and the walkthrough bar's controls (#1310).
  *
- *  - The first-launch offer: made once; Maybe later leaves a reminder in the
- *    Tutorials menu that starts part 1; No thanks is remembered. The harness
+ *  - The first-launch offer: made once; Maybe later leaves a reminder in Help ▾ ▸
+ *    Tutorials, and its dot on Help, that starts part 1; No thanks is remembered. The harness
  *    answers the offer for every other spec, so this one clears that answer.
- *  - The Tutorials menu lists PsyNeuView First Steps first, parts 1–8 in
+ *  - Help ▾ ▸ Tutorials lists PsyNeuView First Steps first, parts 1–8 in
  *    order, each with its length.
  *  - The bar: Pause holds a finished step, Resume lets it go; Replay sends the
  *    pointer again; Skip moves on without the step being done; the narration
@@ -12,7 +12,7 @@
  *    speech (stubbed: nothing is heard, the call is what's asserted).
  */
 import type { Page } from "@playwright/test";
-import { readOnlyTest as test, expect, ORIENTATION_OFFER_KEY, showCourse } from "../test-base";
+import { readOnlyTest as test, expect, ORIENTATION_OFFER_KEY, showCourse, openTutorials } from "../test-base";
 import { loadWalkthrough } from "../tourDriver";
 import path from "path";
 
@@ -71,7 +71,7 @@ test.describe("The first-launch offer", () => {
     }, ORIENTATION_OFFER_KEY);
   });
 
-  test("is made once; Maybe later leaves a reminder in the Tutorials menu that starts part 1", async ({ page }) => {
+  test("is made once; Maybe later leaves a reminder in Help ▸ Tutorials that starts part 1", async ({ page }) => {
     await page.goto("/");
     const offer = page.getByTestId("orientation-offer");
     await expect(offer).toBeVisible({ timeout: 10_000 });
@@ -90,15 +90,15 @@ test.describe("The first-launch offer", () => {
     await expect(page.getByTestId("orientation-offer")).toHaveCount(0);
 
     // ...but the menu remembers, and the reminder starts part 1.
-    await expect(page.getByTestId("walkthrough-menu")).toHaveAttribute("data-reminder", "true");
-    await page.getByTestId("walkthrough-menu").click();
+    await expect(page.getByTestId("help-menu-button")).toHaveAttribute("data-reminder", "true");
+    await openTutorials(page);
     await expect(page.getByTestId("walkthrough-offer-reminder")).toBeVisible();
     await page.getByTestId("walkthrough-offer-reminder-start").click();
     await expect(page.getByTestId("tour-bar")).toBeVisible();
     await expect(page.getByTestId("tour-bar")).toContainText(window1.title);
     expect(await page.evaluate((k) => localStorage.getItem(k), ORIENTATION_OFFER_KEY)).toBe("started");
     await page.getByTestId("tour-dismiss").click();
-    await page.getByTestId("walkthrough-menu").click();
+    await openTutorials(page);
     await expect(page.getByTestId("walkthrough-offer-reminder")).toHaveCount(0);
   });
 
@@ -110,8 +110,8 @@ test.describe("The first-launch offer", () => {
     await expect(page.getByTestId("app-toolbar")).toBeVisible();
     await page.waitForTimeout(2500);
     await expect(page.getByTestId("orientation-offer")).toHaveCount(0);
-    await expect(page.getByTestId("walkthrough-menu")).not.toHaveAttribute("data-reminder", "true");
-    await page.getByTestId("walkthrough-menu").click();
+    await expect(page.getByTestId("help-menu-button")).not.toHaveAttribute("data-reminder", "true");
+    await openTutorials(page);
     await expect(page.getByTestId("walkthrough-group-orientation")).toBeVisible();
   });
 
@@ -126,7 +126,7 @@ test.describe("The first-launch offer", () => {
 test.describe("The Tutorials menu", () => {
   test("lists PsyNeuView First Steps first, parts 1 to 8 in order, with their lengths", async ({ page }) => {
     await page.goto("/");
-    await page.getByTestId("walkthrough-menu").click();
+    await openTutorials(page);
     const list = page.getByTestId("walkthrough-menu-list");
     const groupIds = await list
       .locator('[data-testid^="walkthrough-group-"]')

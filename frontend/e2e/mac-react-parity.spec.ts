@@ -5,7 +5,7 @@
  *
  *  - The PsyNeuView ▾ app menu: About PsyNeuView with the versions in its
  *    row, Check for Updates…, Settings…, a divider, Restart PsyNeuView and
- *    Restart model engine; Help ▾: Tutorials and walkthroughs, a divider,
+ *    Restart model engine; Help ▾: Tutorials ▸, a divider,
  *    Keyboard Shortcuts, View Logs, Report a Problem… (owner, 2026-12-11).
  *  - The Mac app's own menus reach the page's commands (Restart PsyNeuView,
  *    Restart model engine, Tutorials) through window events.
@@ -24,7 +24,7 @@
  *
  * The app's pnvSettings bridge is stubbed, as in mac-check-for-updates.spec.ts.
  */
-import { mutatingTest, readOnlyTest as test, expect } from "./test-base";
+import { mutatingTest, readOnlyTest as test, expect, closeTutorials } from "./test-base";
 import { mkdtempSync, readFileSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import path from "path";
@@ -137,10 +137,11 @@ test.describe("Mac ↔ React parity: the PsyNeuView and Help menus (#729)", { ta
       /^About PsyNeuView/,
       "Check for Updates…",
       /^Settings…\s*⌘,$/,
+      /^Tutorials\s*▸$/,
       "Restart PsyNeuView",
       "Restart model engine",
     ]);
-    await expect(app.locator('[role="separator"]')).toHaveCount(1);
+    await expect(app.locator('[role="separator"]')).toHaveCount(2);
     const detail = app.getByTestId("app-menu-about-detail");
     await expect(detail).toHaveText(/^app 0\.6\.21, PsyNeuView \S+, PsyNeuLink \S+/);
     await expect(app.getByTestId("app-menu-about")).toHaveAttribute("data-tip", /^About PsyNeuView: app 0\.6\.21, /);
@@ -150,7 +151,7 @@ test.describe("Mac ↔ React parity: the PsyNeuView and Help menus (#729)", { ta
     await page.getByTestId("help-menu-button").click();
     const help = page.getByTestId("help-menu-list");
     await expect(help.getByRole("menuitem")).toHaveText([
-      "Tutorials and walkthroughs",
+      /^Tutorials\s*▸$/,
       /^Keyboard Shortcuts/,
       "View Logs",
       "Report a Problem…",
@@ -171,10 +172,10 @@ test.describe("Mac ↔ React parity: the PsyNeuView and Help menus (#729)", { ta
         (w.__pnvMenuRequests ??= {})[e] = true;
         window.dispatchEvent(new CustomEvent(e));
       }, event);
-    // Tutorials: the Tutorials menu opens.
+    // Tutorials: the list opens, in Help while the Tutorials button is hidden (#772).
     await send("pnv:open-tutorials");
-    await expect(page.getByTestId("walkthrough-menu-list")).toBeVisible();
-    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("help-menu-list").getByTestId("walkthrough-menu-list")).toBeVisible();
+    await closeTutorials(page);
     // Restart model engine: the page's own restart.
     const restarted = page.waitForRequest((r) => r.url().endsWith("/api/engine/restart"));
     await send("pnv:restart-engine");

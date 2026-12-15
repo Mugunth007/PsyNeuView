@@ -229,17 +229,16 @@ test.describe("Narration voice setting", { tag: "@ci" }, () => {
   test("the First Steps reminder can be undone after Don't remind me", async ({ page }) => {
     await page.addInitScript((k) => localStorage.setItem(k, "never"), OFFER_KEY);
     await page.goto("/");
-    await expect(page.getByTestId("walkthrough-menu")).not.toHaveAttribute("data-reminder", "true");
+    await expect(page.getByTestId("help-menu-button")).not.toHaveAttribute("data-reminder", "true");
     await openNarrationSettings(page);
     const reminder = page.getByTestId("setting-orientation-reminder");
     await expect(reminder).toHaveValue("never");
     await reminder.selectOption("later");
     expect(await page.evaluate((k) => localStorage.getItem(k), OFFER_KEY)).toBe("later");
     await page.keyboard.press("Escape");
-    await page.getByTestId("walkthrough-menu").click();
-    await expect(page.getByTestId("walkthrough-menu")).toHaveAttribute("data-reminder", "true");
+    // At once, on Help while the Tutorials button is hidden (#772).
+    await expect(page.getByTestId("help-menu-button")).toHaveAttribute("data-reminder", "true");
     // Offering again forgets the answer altogether.
-    await page.keyboard.press("Escape");
     await openNarrationSettings(page);
     await page.getByTestId("setting-orientation-reminder").selectOption("ask");
     expect(await page.evaluate((k) => localStorage.getItem(k), OFFER_KEY)).toBeNull();

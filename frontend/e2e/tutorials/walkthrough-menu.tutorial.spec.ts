@@ -8,7 +8,7 @@
  * Deliberately starts with **no** query parameter, because that is the whole
  * claim being tested.
  */
-import { readOnlyTest as test, expect, showCourse } from "../test-base";
+import { readOnlyTest as test, expect, showCourse, openTutorials } from "../test-base";
 import { docsShot } from "../docsShots";
 import { loadWalkthrough } from "../tourDriver";
 
@@ -33,7 +33,7 @@ test.describe("Guided walkthroughs are discoverable", () => {
     // Nothing running yet — no parameter was passed.
     await expect(page.getByTestId("tour-overlay")).toHaveCount(0);
 
-    await page.getByTestId("walkthrough-menu").click();
+    await openTutorials(page);
     const list = page.getByTestId("walkthrough-menu-list");
     await expect(list).toBeVisible();
     await page.screenshot({ path: shot("menu.png") });

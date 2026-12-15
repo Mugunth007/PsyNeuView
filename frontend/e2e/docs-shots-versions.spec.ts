@@ -16,7 +16,7 @@
  *
  * Not in CI: pictures only: it retakes the docs' pictures; the behaviour is tested by checkpoints.spec.ts.
  */
-import { readOnlyTest as test, expect } from "./test-base";
+import { readOnlyTest as test, expect, saveModel } from "./test-base";
 import { readFileSync, utimesSync, writeFileSync, mkdtempSync } from "fs";
 import { tmpdir } from "os";
 import path from "path";
@@ -74,7 +74,7 @@ test.describe("docs pictures: Versions and recovery (#722)", () => {
     await page.getByTestId("versions-consent-yes").click();
 
     // A version before Save, then more editing: Versions compares the two.
-    await page.getByTestId("toolbar-save").click();
+    await saveModel(page);
     await expect.poll(() => readFileSync(model, "utf8")).toContain("# trying a stronger projection");
     await type(page, "# and a note for later\n");
     await page.getByTestId("open-menu").click();

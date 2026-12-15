@@ -7,13 +7,13 @@
  * back, ticking takes it out again, each choice survives a reload, and a
  * course walkthrough opened by link still runs: hiding is about the menu only.
  */
-import { readOnlyTest, mutatingTest, expect } from "./test-base";
+import { readOnlyTest, mutatingTest, expect, openTutorials, closeTutorials } from "./test-base";
 import type { Page } from "@playwright/test";
 
 const HIDE_COURSE_KEY = "psyneuview.tutorials.hideCourse";
 
 async function openMenu(page: Page) {
-  await page.getByTestId("walkthrough-menu").click();
+  await openTutorials(page);
   await expect(page.getByTestId("walkthrough-menu-list")).toBeVisible();
 }
 
@@ -24,7 +24,7 @@ readOnlyTest.describe("Hide the Cognitive Neuroscience Course", { tag: "@ci" }, 
     await openMenu(page);
     await expect(page.getByTestId("walkthrough-group-general")).toBeVisible();
     await expect(page.getByTestId("walkthrough-group-course")).toHaveCount(0);
-    await page.keyboard.press("Escape");
+    await closeTutorials(page);
 
     // Unticking shows the course, and the choice survives a reload.
     await page.getByTestId("settings-button").click();
@@ -36,11 +36,11 @@ readOnlyTest.describe("Hide the Cognitive Neuroscience Course", { tag: "@ci" }, 
     await page.keyboard.press("Escape");
     await openMenu(page);
     await expect(page.getByTestId("walkthrough-group-course")).toBeVisible();
-    await page.keyboard.press("Escape");
+    await closeTutorials(page);
     await page.reload();
     await openMenu(page);
     await expect(page.getByTestId("walkthrough-group-course")).toBeVisible();
-    await page.keyboard.press("Escape");
+    await closeTutorials(page);
 
     // Ticking hides it again.
     await page.getByTestId("settings-button").click();
@@ -55,13 +55,13 @@ readOnlyTest.describe("Hide the Cognitive Neuroscience Course", { tag: "@ci" }, 
     await expect(page.getByTestId("walkthrough-group-orientation")).toBeVisible();
     await expect(page.getByTestId("walkthrough-group-general")).toBeVisible();
     await expect(page.getByTestId("walkthrough-group-psyneulink")).toBeVisible();
-    await page.keyboard.press("Escape");
+    await closeTutorials(page);
 
     await page.reload();
     await openMenu(page);
     await expect(page.getByTestId("walkthrough-group-general")).toBeVisible();
     await expect(page.getByTestId("walkthrough-group-course")).toHaveCount(0);
-    await page.keyboard.press("Escape");
+    await closeTutorials(page);
 
     // And back: unticking brings the section back at once.
     await page.getByTestId("settings-button").click();

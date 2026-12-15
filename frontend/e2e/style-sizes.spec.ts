@@ -18,7 +18,7 @@
  * 2px: Run Model, for one, was 28px beside a 30px Reset and is 30px now, so
  * the two match.
  */
-import { mutatingTest as test, expect, clickCanvasNode, ORIENTATION_OFFER_KEY } from "./test-base";
+import { mutatingTest as test, expect, clickCanvasNode, ORIENTATION_OFFER_KEY, showSaveButton, showTutorialsButton } from "./test-base";
 import { writeFileSync, mkdtempSync, mkdirSync, realpathSync } from "fs";
 import { tmpdir } from "os";
 import path from "path";
@@ -90,6 +90,12 @@ async function openFromPath(page: Page, model: string) {
 
 /** The Inspector / Run / Learn panel: the box holding the tab buttons. */
 const sidePanel = (page: Page) => page.getByTestId("tab-inspector").locator("xpath=../..");
+
+// The toolbar's Tutorials and Save buttons are hidden by default (#772); their size is checked too.
+test.beforeEach(async ({ page }) => {
+  await showTutorialsButton(page);
+  await showSaveButton(page);
+});
 
 test.use({ viewport: { width: 1600, height: 1000 } });
 

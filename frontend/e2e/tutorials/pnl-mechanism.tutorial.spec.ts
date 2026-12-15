@@ -11,7 +11,7 @@
  * between Getting started and the course.
  */
 // mutatingTest: the walkthrough creates a model, so it needs a clean slate.
-import { mutatingTest as test, expect, showCourse } from "../test-base";
+import { mutatingTest as test, expect, showCourse, openTutorials } from "../test-base";
 import { docsShot } from "../docsShots";
 import { loadWalkthrough, runWalkthrough } from "../tourDriver";
 
@@ -26,7 +26,7 @@ test.describe(`PsyNeuLink Tutorials: ${lesson.title}`, () => {
     // The course is hidden by default (#136); show it to check the order.
     await showCourse(page);
     await page.goto("/");
-    await page.getByTestId("walkthrough-menu").click();
+    await openTutorials(page);
     const list = page.getByTestId("walkthrough-menu-list");
     await expect(list).toBeVisible();
     const sectionIds = await list

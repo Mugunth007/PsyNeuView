@@ -1,4 +1,4 @@
-import { mutatingTest as test, expect } from "./test-base";
+import { mutatingTest as test, expect, showTutorialsButton, showSaveButton } from "./test-base";
 import type { Page } from "@playwright/test";
 import path from "path";
 import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "fs";
@@ -57,6 +57,9 @@ test("toolbar row and menus, for review", async ({ page }) => {
   const out = OUT as string;
   mkdirSync(out, { recursive: true });
   await page.setViewportSize({ width: 1440, height: 900 });
+  // Hidden by default since #772; pictured here with the rest of the row.
+  await showTutorialsButton(page);
+  await showSaveButton(page);
   await page.goto("/");
   const dir = mkdtempSync(path.join(tmpdir(), "pnv-712-"));
   const model = path.join(dir, "two_mech_toolbar.py");

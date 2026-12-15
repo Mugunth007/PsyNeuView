@@ -18,7 +18,7 @@
  *
  * Screenshots (before, during and after) land in `$SHOTS_DIR` when it is set.
  */
-import { mutatingTest as test, expect } from "./test-base";
+import { mutatingTest as test, expect, showSaveButton } from "./test-base";
 import type { Page } from "@playwright/test";
 import path from "path";
 import { copyFileSync, mkdtempSync } from "fs";
@@ -66,6 +66,9 @@ const read = (page: Page) =>
     const strip = document.querySelector('[data-testid="status-bar"]');
     return { boxes, strip: strip ? strip.textContent ?? "" : null };
   }, PARTS);
+
+// The toolbar's Save button is hidden by default (#772); this spec uses it.
+test.beforeEach(async ({ page }) => showSaveButton(page));
 
 test.describe("saving moves nothing on the page (#635)", { tag: "@ci" }, () => {
   test("the editor, canvas and panels hold still before, during and after a save", async ({ page }) => {

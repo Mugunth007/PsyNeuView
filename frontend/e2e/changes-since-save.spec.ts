@@ -7,7 +7,8 @@
  *   - save, open it from History: "No changes";
  *   - change the file outside PsyNeuView: the dialog says so at the top.
  */
-import { mutatingTest as test, expect } from "./test-base";
+import { mutatingTest as test, expect, showSaveButton } from "./test-base";
+import { modLabel } from "./hostPlatform";
 import { readFileSync, writeFileSync, mkdtempSync } from "fs";
 import { tmpdir } from "os";
 import path from "path";
@@ -45,6 +46,9 @@ async function replaceBuffer(page: Page, text: string) {
   await page.keyboard.insertText(text);
 }
 
+// The toolbar's Save button is hidden by default (#772); this spec uses it.
+test.beforeEach(async ({ page }) => showSaveButton(page));
+
 test.describe("Changes since save (#1348)", { tag: "@ci" }, () => {
   test("edit, then the orange dot shows the change and its counts", async ({ page }) => {
     test.setTimeout(180_000);
@@ -57,7 +61,7 @@ test.describe("Changes since save (#1348)", { tag: "@ci" }, () => {
 
     const dot = page.getByTestId("unsaved-dot");
     await expect(dot).toBeVisible();
-    await expect(dot).toHaveAttribute("data-tip", "Unsaved changes: click to see them");
+    await expect(dot).toHaveAttribute("data-tip", `Not saved yet: ${modLabel("s")} to save. Click to see the changes.`);
     await dot.click();
 
     const dialog = page.getByTestId("changes-since-save");

@@ -25,7 +25,7 @@
  * are skipped otherwise.
  */
 import type { Page } from "@playwright/test";
-import { readOnlyTest as test, expect } from "./test-base";
+import { readOnlyTest as test, expect, saveModel } from "./test-base";
 import { readFileSync } from "fs";
 import path from "path";
 import { checkoutTree, declareInstall, openModelFromPath as openModel } from "./pnl-install";
@@ -78,7 +78,7 @@ test("your own checkout is editable by default; protecting it is a choice (#1305
     await page.keyboard.press("ControlOrMeta+a");
     await page.keyboard.insertText(`${original}\n${EDIT_MARKER}\n`);
     await shot(page, "01-own-checkout-editing");
-    await page.getByRole("button", { name: /^Save$/ }).first().click();
+    await saveModel(page);
     await expect
       .poll(() => readFileSync(model, "utf8").includes(EDIT_MARKER), { timeout: 30_000 })
       .toBe(true);

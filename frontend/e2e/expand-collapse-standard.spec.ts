@@ -11,7 +11,7 @@
  * The shared setup turns the code editor and the bottom panel on and opens
  * the Components panel in full.
  */
-import { readOnlyTest as test, mutatingTest, expect, closePalette } from "./test-base";
+import { readOnlyTest as test, mutatingTest, expect, closePalette, openTutorials, closeTutorials } from "./test-base";
 import type { Locator, Page } from "@playwright/test";
 
 async function openStroop(page: Page) {
@@ -338,11 +338,11 @@ test.describe("rows and sections share the arrow (#418)", { tag: "@ci" }, () => 
     await expect(page.getByTestId("open-menu-list")).toHaveCount(0);
 
     // The Tutorials menu: its groups.
-    await page.getByTestId("walkthrough-menu").click();
+    await openTutorials(page);
     const group = page.locator('[data-testid^="tutorials-section-"]').first();
     await expectKeyToggles(group);
     await expectArrowsAnnounced(page);
-    await page.keyboard.press("Escape");
+    await closeTutorials(page);
 
     // Settings: a section's heading.
     await page.getByTestId("settings-button").click();

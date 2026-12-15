@@ -18,7 +18,7 @@
  * same script the app does (SettingsBridge.pageCommandScript). The native half
  * is tested in PsyNeuView-MacApp (PageMenuTests).
  */
-import { mutatingTest as test, expect, canvasNode } from "./test-base";
+import { mutatingTest as test, expect, canvasNode, openTutorials, closeTutorials } from "./test-base";
 import type { Page } from "@playwright/test";
 import path from "path";
 import { copyFileSync, mkdtempSync, readFileSync } from "fs";
@@ -411,12 +411,12 @@ test.describe("the Mac app's native menus (PsyNeuView-MacApp#110)", { tag: "@ci"
   test("Tutorials: the walkthroughs under their headings, the running one ticked", async ({ page }) => {
     await stubMacApp(page);
     await start(page);
-    await page.getByTestId("walkthrough-menu").click();
+    await openTutorials(page);
     const inPage = await page
       .getByTestId("walkthrough-menu-list")
       .locator('[data-testid^="walkthrough-group-"]')
       .evaluateAll((groups) => groups.map((g) => g.querySelector('[data-testid^="tutorials-section-"] span:not([aria-hidden])')!.textContent));
-    await page.keyboard.press("Escape");
+    await closeTutorials(page);
     const groups = (await state(page)).tutorials;
     expect(groups.map((g: any) => g.title)).toEqual(inPage);
     const first = groups[0].entries[0];
@@ -430,6 +430,20 @@ test.describe("the Mac app's native menus (PsyNeuView-MacApp#110)", { tag: "@ci"
     await send(page, "stop-walkthrough");
     await expect(page.getByTestId("tour-bar")).toHaveCount(0);
     await expect.poll(async () => (await state(page)).tutorials[0].entries[0].checked).toBe(false);
+  });
+
+  test("the app's own Tutorials menu follows Show Tutorials menu, off by default (#772)", async ({ page }) => {
+    await stubMacApp(page);
+    await start(page);
+    await expect.poll(async () => (await state(page)).showTutorialsMenu).toBe(false);
+    // The walkthroughs are sent either way: the app lists them in its Help and PsyNeuView menus.
+    expect((await state(page)).tutorials.length).toBeGreaterThan(0);
+    await page.getByTestId("settings-button").click();
+    await page.getByTestId("settings-section-appearance").click();
+    await page.getByTestId("setting-tutorials-menu").check();
+    await expect.poll(async () => (await state(page)).showTutorialsMenu).toBe(true);
+    await page.getByTestId("setting-tutorials-menu").uncheck();
+    await expect.poll(async () => (await state(page)).showTutorialsMenu).toBe(false);
   });
 
   test("a key changed in Settings shows on the native item at once", async ({ page }) => {

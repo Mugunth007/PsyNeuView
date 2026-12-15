@@ -1,5 +1,5 @@
 /**
- * The toolbar is a menu bar: PsyNeuView ▾ · ⚙ · File ▾ · Edit ▾ · View ▾ · Tutorials ▾ … Help ▾
+ * The toolbar is a menu bar: PsyNeuView ▾ · ⚙ · File ▾ · Edit ▾ · View ▾ … Help ▾, with Tutorials ▾ when shown
  * (#712; the PsyNeuView app menu and Help's order, #729).
  *
  *  - each menu lists its rows in order, and its submenus theirs;
@@ -8,10 +8,10 @@
  *  - the keyboard: Enter opens a menu on its first row, Up and Down move,
  *    Right opens a submenu (or moves to the next menu), Left closes it (or
  *    moves back), Escape closes the innermost;
- *  - ↩ ↪ and Save are still one click, beside the menus;
+ *  - ↩ ↪ are still one click, beside the menus, and so is Save when shown;
  *  - everything the toolbar had before is still reachable, now from a menu.
  */
-import { mutatingTest as test, expect } from "./test-base";
+import { mutatingTest as test, expect, showTutorialsButton, showSaveButton } from "./test-base";
 import type { Locator, Page } from "@playwright/test";
 import path from "path";
 import { copyFileSync, mkdtempSync, readFileSync } from "fs";
@@ -47,6 +47,13 @@ async function rowsOf(menu: Locator): Promise<string[]> {
 const label = (row: string) => row.replace(/^✓/, "").replace(/\s*(⌘|Ctrl\+|⇧|Shift\+)\S*(\s+(⌘|Ctrl\+|⇧|Shift\+)\S*)*$/, "").replace(/\s*▸$/, "");
 
 test.describe("the toolbar's menu bar (#712)", { tag: "@ci" }, () => {
+  // The bar in full: Tutorials ▾ and Save are hidden by default (#772), which
+  // simpler-bar.spec.ts covers.
+  test.beforeEach(async ({ page }) => {
+    await showTutorialsButton(page);
+    await showSaveButton(page);
+  });
+
   test("each menu lists its rows in order", async ({ page }) => {
     await page.goto("/");
     await openFromPath(page, scratchModel());
@@ -134,14 +141,15 @@ test.describe("the toolbar's menu bar (#712)", { tag: "@ci" }, () => {
     expect((await rowsOf(app)).map(label)).toEqual([
       expect.stringMatching(/^About PsyNeuView/),
       "Settings…",
+      "Tutorials",
       "Restart model engine",
     ]);
-    // A divider before the restarts.
-    await expect(app.locator('[role="separator"]')).toHaveCount(1);
+    // Tutorials between dividers (#772).
+    await expect(app.locator('[role="separator"]')).toHaveCount(2);
     await page.getByTestId("help-menu-button").hover();
     const help = page.getByTestId("help-menu-list");
     expect((await rowsOf(help)).map(label)).toEqual([
-      "Tutorials and walkthroughs",
+      "Tutorials",
       "Keyboard Shortcuts",
       "View Logs",
       "Report a Problem…",

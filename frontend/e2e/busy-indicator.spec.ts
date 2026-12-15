@@ -16,7 +16,7 @@
  * Its style is chosen under Appearance too, with a moving preview of each;
  * every style takes the same box and stands still under reduced motion (#169).
  */
-import { mutatingTest as test, expect } from "./test-base";
+import { mutatingTest as test, expect, showSaveButton } from "./test-base";
 import { readFileSync, writeFileSync, mkdtempSync } from "fs";
 import { tmpdir } from "os";
 import path from "path";
@@ -133,6 +133,9 @@ async function idle(page: Page) {
 
 const seen = (page: Page) =>
   page.evaluate(() => (window as unknown as { __busySeen: number[] }).__busySeen.length);
+
+// The toolbar's Save button is hidden by default (#772); this spec uses it.
+test.beforeEach(async ({ page }) => showSaveButton(page));
 
 test.describe("Busy wheel (#38)", { tag: "@ci" }, () => {
   test("a slow save shows the wheel after 0.2 s and clears it; a fast request never does", async ({ page }) => {

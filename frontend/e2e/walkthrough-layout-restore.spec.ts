@@ -10,7 +10,7 @@
  * Uses "Settings in two minutes", which needs no model, so this is about the
  * layout alone.
  */
-import { readOnlyTest as test, expect, LAYOUT_BOTTOM_VISIBLE_KEY, LAYOUT_CODE_VISIBLE_KEY } from "./test-base";
+import { readOnlyTest as test, expect, LAYOUT_BOTTOM_VISIBLE_KEY, LAYOUT_CODE_VISIBLE_KEY, openTutorials } from "./test-base";
 import { BEFORE_WALKTHROUGH_KEY, EVERYTHING, GRAPH_ONLY, PALETTE_OPEN_KEY, expectPanels } from "./panels";
 
 type Page = import("@playwright/test").Page;
@@ -36,7 +36,7 @@ async function openApp(page: Page, url = "/") {
 }
 
 async function startFromMenu(page: Page) {
-  await page.getByTestId("walkthrough-menu").click();
+  await openTutorials(page);
   await page.getByTestId(`walkthrough-${TOUR}`).click();
   await expect(page.getByTestId("tour-bar")).toBeVisible();
 }

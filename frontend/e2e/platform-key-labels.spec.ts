@@ -9,7 +9,7 @@
  * The edit is recorded through the automation hook (`window.__pnvUndoTest`),
  * as undo-notices.spec.ts does.
  */
-import { mutatingTest as test, expect } from "./test-base";
+import { mutatingTest as test, expect, showSaveButton } from "./test-base";
 import { readFileSync, writeFileSync, mkdtempSync } from "fs";
 import { tmpdir } from "os";
 import path from "path";
@@ -17,6 +17,9 @@ import { fixturePath } from "./fixtures";
 import { modLabel, modShiftLabel } from "./hostPlatform";
 
 const BASE = readFileSync(fixturePath("two_mech_projection"), "utf8");
+
+// The toolbar's Save button is hidden by default (#772); this spec uses it.
+test.beforeEach(async ({ page }) => showSaveButton(page));
 
 test.describe("Key names in tooltips follow the platform (#409)", { tag: "@ci" }, () => {
   test("Undo, Redo and Save name this machine's keys", async ({ page }) => {

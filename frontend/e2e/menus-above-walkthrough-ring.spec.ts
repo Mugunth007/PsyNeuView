@@ -7,7 +7,7 @@
  * each menu item: it must be the menu, not the ring. The same for the menu
  * bar's File, Edit and View menus and their submenus (#712).
  */
-import { mutatingTest as test, expect } from "./test-base";
+import { mutatingTest as test, expect, showTutorialsButton } from "./test-base";
 
 type Page = import("@playwright/test").Page;
 
@@ -45,6 +45,7 @@ async function itemsUnderRing(page: Page, listId: string): Promise<string[]> {
 }
 
 test("the Tutorials, File, Edit and View menus and their submenus open above the walkthrough ring", { tag: "@ci" }, async ({ page }) => {
+  await showTutorialsButton(page); // hidden by default (#772)
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?tour=orientation-window");
   await expect(page.locator(".react-flow__node").first()).toBeVisible({ timeout: 30_000 });
@@ -58,6 +59,9 @@ test("the Tutorials, File, Edit and View menus and their submenus open above the
     ["open-menu", "open-menu-list", ["file-menu-open", "file-menu-recent", "file-menu-import"]],
     ["edit-menu-button", "edit-menu-list", []],
     ["layout-menu-button", "layout-menu-list", ["view-menu-layouts"]],
+    // The tutorials list in the PsyNeuView and Help menus (#772).
+    ["app-menu-button", "app-menu-list", ["app-menu-tutorials"]],
+    ["help-menu-button", "help-menu-list", ["help-menu-tutorials"]],
   ] as const) {
     // Every one is there: a missing button would skip its menu unseen, as
     // the old Layout id did before #712.
@@ -67,12 +71,13 @@ test("the Tutorials, File, Edit and View menus and their submenus open above the
     await expect(page.getByTestId(list)).toBeVisible();
     expect(await itemsUnderRing(page, list), `${button}: items under the walkthrough ring`).toEqual([]);
     for (const sub of submenus) {
+      const subList = sub.endsWith("-tutorials") ? "walkthrough-menu-list" : `${sub}-list`;
       await page.getByTestId(sub).click();
-      await expect(page.getByTestId(`${sub}-list`)).toBeVisible();
-      expect(await itemsUnderRing(page, `${sub}-list`), `${sub}: items under the walkthrough ring`).toEqual([]);
+      await expect(page.getByTestId(subList)).toBeVisible();
+      expect(await itemsUnderRing(page, subList), `${sub}: items under the walkthrough ring`).toEqual([]);
       // Escape closes the submenu only; its menu stays open for the next.
       await page.keyboard.press("Escape");
-      await expect(page.getByTestId(`${sub}-list`)).toHaveCount(0);
+      await expect(page.getByTestId(subList)).toHaveCount(0);
       await expect(page.getByTestId(list)).toBeVisible();
     }
     await page.keyboard.press("Escape");

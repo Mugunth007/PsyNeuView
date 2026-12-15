@@ -1,11 +1,11 @@
 /**
- * Toolbar menus draw above the panel dividers, and the Tutorials menu fits the window (#1391).
+ * Toolbar menus draw above the panel dividers, and the tutorials list fits the window (#1391).
  *
  * The dividers between panels are panel-edge handles at z-index 35 (#418). A menu below
  * that had the divider drawn through it, hiding part of every row wherever
  * the two crossed.
  */
-import { readOnlyTest as test, expect } from "./test-base";
+import { readOnlyTest as test, expect, openTutorials, showTutorialsButton } from "./test-base";
 import type { Page } from "@playwright/test";
 
 const SASH = '[data-pnv-panel-handle="vertical"]';
@@ -37,8 +37,8 @@ async function menuOnTopWhereDividerCrosses(page: Page, open: () => Promise<void
 }
 
 test.describe("Toolbar menus and panel dividers", { tag: "@ci" }, () => {
-  test("the Tutorials menu is drawn above the divider it crosses", async ({ page }) => {
-    const onTop = await menuOnTopWhereDividerCrosses(page, () => page.getByTestId("walkthrough-menu").click(), "walkthrough-menu-list");
+  test("the tutorials list is drawn above the divider it crosses", async ({ page }) => {
+    const onTop = await menuOnTopWhereDividerCrosses(page, () => openTutorials(page), "walkthrough-menu-list");
     expect(onTop).toBe(true);
   });
 
@@ -47,15 +47,25 @@ test.describe("Toolbar menus and panel dividers", { tag: "@ci" }, () => {
     expect(onTop).toBe(true);
   });
 
-  test("the Tutorials menu fits a short window and scrolls to its last item", async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 600 });
-    await page.goto("/");
-    await page.getByTestId("walkthrough-menu").click();
-    const menu = page.getByTestId("walkthrough-menu-list");
-    const box = (await menu.boundingBox())!;
-    expect(box.y + box.height).toBeLessThanOrEqual(600);
-    const last = menu.locator('button[data-testid^="walkthrough-"]').last();
-    await last.scrollIntoViewIfNeeded();
-    await expect(last).toBeInViewport();
-  });
+  // #772: in Help ▾, in PsyNeuView ▾ (where it opens part-way down), and from its own button.
+  for (const [where, route] of [
+    ["Help ▾", ["help-menu-button", "help-menu-tutorials"]],
+    ["PsyNeuView ▾", ["app-menu-button", "app-menu-tutorials"]],
+    ["its own button", ["walkthrough-menu"]],
+  ] as const) {
+    test(`the tutorials list in ${where} fits a short window and scrolls to its last item`, async ({ page }) => {
+      await showTutorialsButton(page);
+      await page.setViewportSize({ width: 1280, height: 600 });
+      await page.goto("/");
+      for (const id of route) await page.getByTestId(id).click();
+      const menu = page.getByTestId("walkthrough-menu-list");
+      const box = (await menu.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(1280);
+      expect(box.y + box.height).toBeLessThanOrEqual(600);
+      const last = menu.locator('button[data-testid^="walkthrough-"]').last();
+      await last.scrollIntoViewIfNeeded();
+      await expect(last).toBeInViewport();
+    });
+  }
 });

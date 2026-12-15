@@ -22,7 +22,7 @@
  *
  * Not in CI: pictures only: it retakes the docs' pictures; the behaviour is tested by saves-in-history and changes-since-save.
  */
-import { mutatingTest as test, expect } from "./test-base";
+import { mutatingTest as test, expect, showSaveButton } from "./test-base";
 import { readFileSync, writeFileSync, mkdtempSync } from "fs";
 import { tmpdir } from "os";
 import path from "path";
@@ -74,6 +74,9 @@ async function saveNow(page: Page, model: string, expected: string) {
   await expect(save).toBeDisabled({ timeout: 30_000 });
   await expect.poll(() => readFileSync(model, "utf8")).toBe(expected);
 }
+
+// The toolbar's Save button is hidden by default (#772); this spec uses it.
+test.beforeEach(async ({ page }) => showSaveButton(page));
 
 test.describe("Docs pictures: saving", () => {
   test("History with two saves, and the revert confirm", async ({ page }) => {

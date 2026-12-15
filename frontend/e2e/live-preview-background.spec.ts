@@ -9,7 +9,7 @@
  *     preview while typing; saving still updates;
  *   - an undefined name is answered by the fast check, without running.
  */
-import { readOnlyTest as test, expect } from "./test-base";
+import { readOnlyTest as test, expect, saveModel } from "./test-base";
 import { readFileSync, writeFileSync, mkdtempSync } from "fs";
 import { tmpdir } from "os";
 import path from "path";
@@ -80,7 +80,7 @@ test.describe("live preview (#255, #256)", { tag: "@ci" }, () => {
     await page.waitForTimeout(3500);
     expect(seen).toEqual([]);
     const saved = page.waitForResponse((r) => r.url().endsWith("/api/model/save-source") && r.ok(), { timeout: 30_000 });
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await saveModel(page);
     await saved;
   });
 

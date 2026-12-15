@@ -15,7 +15,7 @@
  *
  * `PNV_724_SHOTS=<dir>` also saves screenshots for review.
  */
-import { mutatingTest as test, expect, closePalette } from "./test-base";
+import { mutatingTest as test, expect, closePalette, saveModel } from "./test-base";
 import type { Page } from "@playwright/test";
 import { copyFileSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
@@ -464,7 +464,7 @@ test.describe("The audit: newer features on the one check (#724)", { tag: "@ci" 
       await openPath(page, model);
       // An edit, saved: a version of the code before it is kept.
       await setCode(page, `${base}\n# edited in PsyNeuView\n`);
-      await page.getByTestId("toolbar-save").click();
+      await saveModel(page);
       await expect.poll(() => readFileSync(model, "utf8")).toContain("# edited in PsyNeuView");
       await expect
         .poll(async () => ((await (await page.request.get(`/api/checkpoints?file_path=${encodeURIComponent(model)}`)).json()).checkpoints ?? []).length)

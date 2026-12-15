@@ -8,11 +8,11 @@
  * The shared fixture opens every section for other specs; these set the state
  * they need in their own init scripts, which run after the fixture's.
  */
-import { readOnlyTest, mutatingTest, expect, TUTORIALS_FOLDED_KEY, showCourse } from "./test-base";
+import { readOnlyTest, mutatingTest, expect, TUTORIALS_FOLDED_KEY, showCourse, openTutorials } from "./test-base";
 import type { Page } from "@playwright/test";
 
 async function openMenu(page: Page) {
-  await page.getByTestId("walkthrough-menu").click();
+  await openTutorials(page);
   await expect(page.getByTestId("walkthrough-menu-list")).toBeVisible();
 }
 

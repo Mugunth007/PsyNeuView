@@ -9,7 +9,7 @@
  * leaves the dialog open, and the file-changed dialog's Escape keeps the
  * unsaved edits it was asked about.
  */
-import { mutatingTest as test, expect, closePalette, fitGraph } from "./test-base";
+import { mutatingTest as test, expect, closePalette, fitGraph, openTutorials, showSaveButton } from "./test-base";
 import { ORIENTATION_OFFER_KEY } from "./test-base";
 import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, realpathSync } from "fs";
 import { tmpdir } from "os";
@@ -62,6 +62,9 @@ async function escapeClosesMenu(page: Page, menu: Locator) {
   await expect(menu).toHaveCount(0);
 }
 
+// The toolbar's Save button is hidden by default (#772); this spec uses it.
+test.beforeEach(async ({ page }) => showSaveButton(page));
+
 test.describe("dialog sweep (#1289)", { tag: "@ci" }, () => {
   test("the toolbar's menus, and the menus over a model", async ({ page }) => {
     test.setTimeout(180_000);
@@ -82,8 +85,9 @@ test.describe("dialog sweep (#1289)", { tag: "@ci" }, () => {
     await page.getByTestId("layout-menu-button").click();
     await escapeClosesMenu(page, page.getByTestId("layout-menu-list"));
 
-    await page.getByTestId("walkthrough-menu").click();
+    await openTutorials(page);
     await escapeClosesMenu(page, page.getByTestId("walkthrough-menu-list"));
+    await escapeClosesMenu(page, page.getByTestId("help-menu-list"));
 
     // History is a panel with the fixed header, under the Edit menu it opens from.
     await page.getByTestId("edit-menu-button").click(); // History is in Edit (#712)

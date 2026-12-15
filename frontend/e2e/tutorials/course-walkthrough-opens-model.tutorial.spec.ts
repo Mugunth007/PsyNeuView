@@ -7,7 +7,7 @@
  * the PsyNeuLink Library's EGO (the obvious pick in the Open menu) also passed
  * the step, though it is not the Coffee Shop demo the walkthrough is written for.
  */
-import { mutatingTest as test, expect, showCourse } from "../test-base";
+import { mutatingTest as test, expect, showCourse, openTutorials } from "../test-base";
 import type { Page } from "@playwright/test";
 
 const OTHER = "Stroop — Basic";
@@ -26,7 +26,7 @@ async function openFromMenu(page: Page, label: string) {
 }
 
 async function startEgo(page: Page) {
-  await page.getByTestId("walkthrough-menu").click();
+  await openTutorials(page);
   await page.getByTestId("walkthrough-ego").click();
   await expect(page.getByTestId("tour-bar")).toContainText("step 1 of");
 }

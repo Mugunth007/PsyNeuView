@@ -14,7 +14,7 @@
  */
 import path from "path";
 import type { Locator, Page } from "@playwright/test";
-import { readOnlyTest as test, mutatingTest, expect, closePalette, fitGraph } from "./test-base";
+import { readOnlyTest as test, mutatingTest, expect, closePalette, fitGraph, openTutorials, closeTutorials } from "./test-base";
 
 const SHOTS = process.env.FOLD_ARROW_SHOTS;
 const LABEL = process.env.FOLD_ARROW_LABEL === "after" ? "after" : "before";
@@ -165,11 +165,11 @@ test.describe("fold arrows turn with the fold (#463)", { tag: "@ci" }, () => {
     await expect(page.getByTestId("open-menu-list")).toHaveCount(0);
 
     // The Tutorials menu: its groups.
-    await page.getByTestId("walkthrough-menu").click();
+    await openTutorials(page);
     const group = page.locator('[data-testid^="tutorials-section-"]').first();
     await expectFoldTurns(group);
     await expectEveryArrowMatches(page);
-    await page.keyboard.press("Escape");
+    await closeTutorials(page);
 
     // Settings: a section's heading.
     await page.getByTestId("settings-button").click();

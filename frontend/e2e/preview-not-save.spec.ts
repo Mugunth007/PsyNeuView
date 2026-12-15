@@ -8,7 +8,7 @@
  *
  * These assert on the bytes on disk, because that is the actual promise.
  */
-import { readOnlyTest as test, expect } from "./test-base";
+import { readOnlyTest as test, expect, showSaveButton } from "./test-base";
 import { readFileSync, writeFileSync, mkdtempSync } from "fs";
 import { tmpdir } from "os";
 import path from "path";
@@ -49,6 +49,9 @@ async function typeIntoEditor(page: any, text: string) {
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.insertText(text);
 }
+
+// The toolbar's Save button is hidden by default (#772); this spec uses it.
+test.beforeEach(async ({ page }) => showSaveButton(page));
 
 test("typing previews on the canvas without writing the file (#1029)", { tag: "@ci" }, async ({ page }) => {
   test.setTimeout(180_000);

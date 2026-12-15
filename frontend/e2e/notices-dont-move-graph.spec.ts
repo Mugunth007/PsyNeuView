@@ -12,7 +12,7 @@
  * canvas shrank for the length of a save or a run and the graph was fitted
  * again, twice.
  */
-import { mutatingTest as test, expect, closePalette } from "./test-base";
+import { mutatingTest as test, expect, closePalette, showSaveButton } from "./test-base";
 import type { Page } from "@playwright/test";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -70,6 +70,9 @@ async function watch(page: Page, action: () => Promise<void>, afterMs: number) {
   await sampler;
   return readings;
 }
+
+// The toolbar's Save button is hidden by default (#772); this spec uses it.
+test.beforeEach(async ({ page }) => showSaveButton(page));
 
 test.describe("notices never move the graph (#533)", { tag: "@ci" }, () => {
   test("saving and running leave the graph's zoom and pan alone, and no node under a notice", async ({ page }) => {

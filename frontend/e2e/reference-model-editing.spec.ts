@@ -20,7 +20,7 @@
  * which the e2e backend can't be pointed at; they are covered by
  * backend/tests/test_reference_edit_local_source.py.
  */
-import { mutatingTest as test, expect, canvasNode } from "./test-base";
+import { mutatingTest as test, expect, canvasNode, showSaveButton } from "./test-base";
 import { readFileSync, writeFileSync, renameSync, unlinkSync } from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -107,6 +107,9 @@ async function editorTail(page: Page): Promise<string> {
   return (await editor(page).textContent()) ?? "";
 }
 const conflictModal = (page: Page) => page.getByTestId("external-change-modal");
+
+// The toolbar's Save button is hidden by default (#772); this spec uses it.
+test.beforeEach(async ({ page }) => showSaveButton(page));
 
 test.describe("Reference model editing (#1242)", { tag: "@ci" }, () => {
   test("reopening a reference keeps the edits saved to it, and says so (case 4)", async ({ page }) => {

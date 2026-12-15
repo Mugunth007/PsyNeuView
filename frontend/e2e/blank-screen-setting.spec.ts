@@ -17,7 +17,7 @@
 import { mkdtempSync, readFileSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import path from "path";
-import { mutatingTest, readOnlyTest as test, expect, LAYOUT_BOTTOM_VISIBLE_KEY, LAYOUT_CODE_VISIBLE_KEY } from "./test-base";
+import { mutatingTest, readOnlyTest as test, expect, LAYOUT_BOTTOM_VISIBLE_KEY, LAYOUT_CODE_VISIBLE_KEY, openTutorials } from "./test-base";
 import { fixturePath, type FixtureName } from "./fixtures";
 import { EVERYTHING, GRAPH_ONLY, GRAPH_VISIBLE_KEY, PALETTE_OPEN_KEY, expectPanels, type Panels } from "./panels";
 import { modLabel } from "./hostPlatform";
@@ -363,7 +363,7 @@ test.describe("a blank screen by choice (#215)", { tag: "@ci" }, () => {
     await openApp(page);
     await expectPanels(page, NOTHING);
 
-    await page.getByTestId("walkthrough-menu").click();
+    await openTutorials(page);
     await page.getByTestId(`walkthrough-${TOUR}`).click();
     await expect(page.getByTestId("tour-bar")).toBeVisible();
     await expectPanels(page, EVERYTHING);
@@ -375,7 +375,7 @@ test.describe("a blank screen by choice (#215)", { tag: "@ci" }, () => {
     await expect(hint(page)).toBeVisible();
 
     // Again, with the setting turned off meanwhile: the graph, not a blank.
-    await page.getByTestId("walkthrough-menu").click();
+    await openTutorials(page);
     await page.getByTestId(`walkthrough-${TOUR}`).click();
     await expect(page.getByTestId("tour-bar")).toBeVisible();
     await expectPanels(page, EVERYTHING);

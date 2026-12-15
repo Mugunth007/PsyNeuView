@@ -8,7 +8,7 @@
  * says what's missing and offers to open it. Replacing unsaved work offers to
  * save it first (#172).
  */
-import { mutatingTest as test, expect, canvasNode } from "../test-base";
+import { mutatingTest as test, expect, canvasNode, openTutorials } from "../test-base";
 import { loadWalkthrough, waitForModelOpen } from "../tourDriver";
 
 const demo = loadWalkthrough("demo");
@@ -29,7 +29,7 @@ async function openOther(page: import("@playwright/test").Page) {
 }
 
 async function startDemo(page: import("@playwright/test").Page) {
-  await page.getByTestId("walkthrough-menu").click();
+  await openTutorials(page);
   await page.getByTestId("walkthrough-demo").click();
   await expect(page.getByTestId("tour-bar")).toBeVisible();
 }
@@ -37,7 +37,7 @@ async function startDemo(page: import("@playwright/test").Page) {
 // With unsaved work open, starting one asks where (#172): replace it here,
 // then save the work first or not.
 async function startDemoHere(page: import("@playwright/test").Page, unsaved: "save" | "discard") {
-  await page.getByTestId("walkthrough-menu").click();
+  await openTutorials(page);
   await page.getByTestId("walkthrough-demo").click();
   await page.getByTestId("tutorial-choice-here").click();
   await expect(page.getByTestId("tutorial-choice")).toContainText("Save your changes first?");
