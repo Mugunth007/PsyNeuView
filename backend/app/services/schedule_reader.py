@@ -16,24 +16,12 @@ import ast
 import inspect
 import re
 
-from app.services.condition_catalog import condition_classes, is_ordering
+from app.services.condition_catalog import condition_classes, is_ordering, scale_name
 from app.services.schedule_source import Found, Scheduling, class_name, find_scheduling
-
-_SCALES = {
-    "CONSIDERATION_SET_EXECUTION": "TIME_STEP",
-    "ENVIRONMENT_STATE_UPDATE": "TRIAL",
-    "ENVIRONMENT_SEQUENCE": "RUN",
-}
 
 # The compositions a person builds node by node. Others (EMComposition,
 # GRUComposition…) come with a schedule PsyNeuLink writes.
 _PLAIN = ("Composition", "AutodiffComposition")
-
-
-def scale_name(scale) -> str:
-    """PsyNeuLink's own name for a time scale: TRIAL, not graph-scheduler's."""
-    name = getattr(scale, "name", str(scale))
-    return _SCALES.get(name, name)
 
 
 def read_schedules(pnl, module, comps: dict, source: str, line_map: dict, name_to_var: dict) -> list[dict]:
@@ -155,6 +143,10 @@ class _Reader:
             "order": order,
             "after": {n.name: by_place(graph[n]) for n in nodes if n in graph and graph[n]},
         }
+        # The arrows alone, before any ordering condition changed the graph.
+        base = (getattr(sched, "_graphs", None) or [graph])[0]
+        if sched.conditions.structural_condition_order:
+            entry["arrows"] = {n.name: by_place(base[n]) for n in nodes if n in base and base[n]}
         if nodes and not order:
             entry["problem"] = (
                 "These ordering conditions go round in a circle, so PsyNeuLink can't work out an order."

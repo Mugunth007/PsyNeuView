@@ -250,3 +250,71 @@ def test_counts_are_the_schedulers_own_nested_ones_too():
     assert result["outer"]["inner"] == {"total": 2, "least": 1, "most": 1}
     assert result["inner"] == {"x": {"total": 6, "least": 3, "most": 3}, "y": {"total": 2, "least": 1, "most": 1}}
     assert counts.result(3) is None  # trials it didn't see: say nothing
+
+
+# ── Through the app ─────────────────────────────────────────────────────
+
+def test_what_psyneulink_cannot_build_is_put_back(tmp_path):
+    """The file is as it was, and the reason comes back."""
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    path = tmp_path / "model.py"
+    path.write_text(SIMPLE)
+    reply = TestClient(app).post("/api/model/structural-change", json={"file_path": str(path), "changes": {
+        "action": "set_condition", "composition": "comp", "owner_var": "b",
+        "condition": {"type": "AfterNCalls", "args": {"dependency": "nobody", "n": 1}}}})
+    assert reply.status_code == 400 and "nobody" in reply.json()["detail"]
+    assert path.read_text() == SIMPLE
+
+
+def test_an_order_that_goes_round_in_a_circle_is_put_back(tmp_path):
+    """PsyNeuLink only warns, and then no node runs."""
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    path = tmp_path / "model.py"
+    path.write_text(ORDERED)
+    reply = TestClient(app).post("/api/model/structural-change", json={"file_path": str(path), "changes": {
+        "action": "set_ordering", "composition": "comp", "owner_var": "C",
+        "condition": {"type": "WithNode", "args": {"node": "A"}}, "line": None}})
+    assert reply.status_code == 400 and "circle" in reply.json()["detail"], reply.text
+    assert path.read_text() == ORDERED
+
+
+ORDERED = """import psyneulink as pnl
+
+A = pnl.TransferMechanism(name='A')
+B = pnl.TransferMechanism(name='B')
+C = pnl.TransferMechanism(name='C')
+D = pnl.TransferMechanism(name='D')
+comp = pnl.Composition(name='comp')
+comp.add_linear_processing_pathway([A, B, C])
+comp.add_node(D)
+"""
+
+
+def test_the_one_chosen_takes_out_those_it_contradicts(tmp_path):
+    """In one change: one goes, one keeps the nodes the two agree about."""
+    source = ORDERED + (
+        "comp.scheduler.add_condition(D, pnl.BeforeNodes(A, C))\n"
+        "comp.scheduler.add_condition(A, pnl.AfterNode(D))\n"
+    )
+    new = write(source, "set_ordering", composition="comp", owner_var="D",
+                condition={"type": "AfterNode", "args": {"nodes": ["A"]}}, line=None,
+                drop=[{"owner_var": "D", "line": 10, "condition": {"type": "BeforeNode", "args": {"nodes": ["C"]}}},
+                      {"owner_var": "A", "line": 11}])
+    assert new == ORDERED + (
+        "comp.scheduler.add_condition(D, pnl.BeforeNode(C))\n"
+        "comp.scheduler.add_condition(D, pnl.AfterNode(A))\n"
+    )
+    schedule = schedules(tmp_path, new)["comp"]
+    assert schedule["order"] == [["A"], ["D"], ["B"], ["C"]]
+
+
+def test_taking_out_all_but_one_leaves_it_plain():
+    source = SIMPLE + "comp.scheduler.add_condition(b, pnl.All(pnl.AtPass(1), pnl.AfterNCalls(a, 2)))\n"
+    new = write(source, "set_condition", composition="comp", owner_var="b", condition={"keep": [1]})
+    assert new.endswith("comp.scheduler.add_condition(b, pnl.AfterNCalls(a, 2))\n")

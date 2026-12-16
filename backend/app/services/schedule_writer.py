@@ -84,9 +84,21 @@ def _set_ordering(source: str, changes: dict) -> str:
     if spec.get("type") not in ORDERING:
         raise ValueError(f"{spec.get('type')} isn't an ordering condition.")
     code = _code(source, spec, None)
+    # Others that contradict it, which the user chose it over: taken out, or
+    # left with only the nodes the two agree about. One change, so one Undo.
+    edits = [
+        (_ordering_at(source, comp, _ident(d["owner_var"], "The node"), d["line"]),
+         _code(source, d["condition"], None) if d.get("condition") else None)
+        for d in changes.get("drop") or []
+    ]
+    if changes.get("line") is not None:
+        edits.append((_ordering_at(source, comp, owner, changes["line"]), code))
+    # From the bottom up, so the lines above keep their places.
+    for found, new in sorted(edits, key=lambda e: e[0].line, reverse=True):
+        source = _delete(source, found) if new is None else _replace(source, found.value, new)
     if changes.get("line") is None:
-        return _insert(source, comp, f"{comp}.scheduler.add_condition({owner}, {code})")
-    return _replace(source, _ordering_at(source, comp, owner, changes["line"]).value, code)
+        source = _insert(source, comp, f"{comp}.scheduler.add_condition({owner}, {code})")
+    return source
 
 
 def _remove_ordering(source: str, changes: dict) -> str:

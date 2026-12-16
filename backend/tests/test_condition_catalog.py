@@ -306,3 +306,14 @@ def _spec(condition):
         return [value(x) for x in v] if isinstance(v, list) else v
 
     return {"type": condition["type"], "args": {k: value(v) for k, v in condition["args"].items()}}
+
+
+def test_the_pages_tests_use_this_list():
+    """frontend/src/utils/schedule.test.ts reads a copy of the list, so its
+    sentences are the app's. Write it again with PNV_WRITE_CATALOG=1."""
+    path = BACKEND.parent / "frontend" / "src" / "utils" / "__fixtures__" / "conditionCatalog.json"
+    now = {**catalog(pnl), "pnlVersion": "test"}
+    if os.environ.get("PNV_WRITE_CATALOG"):
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(json.dumps(now, indent=1) + "\n")
+    assert json.loads(path.read_text()) == now

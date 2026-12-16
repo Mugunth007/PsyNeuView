@@ -3429,6 +3429,13 @@ def _structural_change(request: StructuralChangeRequest, path: Path):
             else:
                 detail = f"PsyNeuLink couldn't build the model with this change, so it wasn't made: {model['error']}"
             raise HTTPException(status_code=400, detail=detail)
+        circle = next((x["name"] for x in model.get("schedules") or [] if x.get("problem")), None)
+        if circle and action == "set_ordering":
+            # #770: PsyNeuLink builds it with only a warning, and then runs no node at all.
+            write_generated_source(path, original_source, operation="change the graph", checkpoint=False)
+            raise HTTPException(status_code=400, detail=(
+                f"PsyNeuLink couldn't work out an order for {circle} with this change: the order and the "
+                "model's arrows go round in a circle. So it wasn't made."))
         why = trial_sets.failed_to_build(updated_source, request.changes, model) if is_set else None
         if why:
             raise RuntimeError(why)

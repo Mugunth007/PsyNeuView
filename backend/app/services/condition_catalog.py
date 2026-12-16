@@ -174,7 +174,18 @@ _KINDS = {
     "repeat": "duration", "start": "duration", "end": "duration", "t": "duration",
 }
 
-COMPOSITES = ("All", "Any", "And", "Or", "Not", "NWhen")
+# graph-scheduler's names for PsyNeuLink's time scales.
+_SCALES = {
+    "CONSIDERATION_SET_EXECUTION": "TIME_STEP",
+    "ENVIRONMENT_STATE_UPDATE": "TRIAL",
+    "ENVIRONMENT_SEQUENCE": "RUN",
+}
+
+
+def scale_name(scale) -> str:
+    """PsyNeuLink's own name for a time scale: TRIAL, not graph-scheduler's."""
+    name = getattr(scale, "name", str(scale))
+    return _SCALES.get(name, name)
 
 
 def _args(name: str, cls) -> list[dict]:
@@ -189,8 +200,11 @@ def _args(name: str, cls) -> list[dict]:
         arg = {"name": "conditions" if composite else pname, "kind": kind}
         if variadic:
             arg["variadic"] = True
-        if p.default is not p.empty:
+        # A count with no default value is one it can't run without: it only says so in the run.
+        if p.default is not p.empty and not (kind == "count" and p.default is None):
             arg["optional"] = True
+            if kind == "scale":
+                arg["default"] = scale_name(p.default)
         out.append(arg)
     # A class made for one node says so with its base, not its signature.
     if any(b.__name__ == "_GSCSingleNode" for b in cls.__mro__):
