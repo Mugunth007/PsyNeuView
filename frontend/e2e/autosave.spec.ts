@@ -118,6 +118,39 @@ test.describe("autosave (#1347)", { tag: "@ci" }, () => {
     await expect(page.getByTestId("unsaved-dot")).toBeVisible();
   });
 
+  test("a click made before Settings has finished reading the setting stays (#774)", async ({ page }) => {
+    test.setTimeout(180_000);
+    // The open model's editor reads the setting first, so the switch works as
+    // soon as Settings shows it; hold the read that Settings makes.
+    const first = page.waitForResponse((r) => r.url().endsWith("/api/settings/autosave"));
+    await openModel(page, scratchModel());
+    await first;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let answered = false;
+    await page.route("**/api/settings/autosave", async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      const reply = await route.fetch(); // the old value, read before the click
+      await held;
+      await route.fulfill({ response: reply });
+      answered = true;
+    });
+    const asked = page.waitForRequest((r) => r.url().endsWith("/api/settings/autosave") && r.method() === "GET");
+    await openModelFilesSettings(page);
+    await asked;
+    const box = page.getByTestId("setting-autosave");
+    const saved = page.waitForResponse((r) => r.url().endsWith("/api/settings/autosave") && r.request().method() === "POST");
+    await box.check();
+    expect((await saved).ok()).toBe(true);
+    release();
+    await expect.poll(() => answered).toBe(true);
+    // Through the moment the old reply lands, and after it.
+    await holdsFor(page, 750, () => undefined);
+    await expect(box).toBeChecked();
+    expect((await (await page.request.get("/api/settings/autosave")).json()).enabled).toBe(true);
+    await page.unrouteAll({ behavior: "wait" });
+  });
+
   test("on, after N idle seconds the file is saved, and the status says so", async ({ page }) => {
     test.setTimeout(180_000);
     const model = scratchModel();

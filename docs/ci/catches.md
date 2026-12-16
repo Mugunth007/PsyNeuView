@@ -21,6 +21,34 @@ The file is the narrative record; the label is the filter. (We deliberately
 don't use a single GitHub issue as the ledger — it gets noisy and is awkward to
 format.) Tracked as a process in #709.
 
+## The Autosave switch unticked itself after a click (2026-12-15)
+
+**Caught by:** e2e on `devel` after the release batch #766 (run 49550529391)
+→ `autosave.spec.ts`: "on, after N idle seconds the file is saved…", on both
+attempts: "Clicking the checkbox did not change its state".
+
+A product bug (#774). Opening Settings ▸ General reads the autosave setting
+again, while the switch already works. The click landed while that read was
+out, and its reply, holding the old value, unticked the switch. On the runner
+the save's reply put it right a moment later. When the read answers last, the
+switch stays off, and the page doesn't autosave, though the saved setting is
+on. Settings ▸ General sends eight reads at once and a browser sends six at a
+time, so the read can also wait its turn behind slower ones.
+
+Connect to GitHub and Keep automatic versions had the same fault, as did the
+AI assistant's switch, settings and key. **Fix:** each store now sets aside a
+reply that set off before the latest change (`utils/latestChange.ts`).
+`settingsStaleReply.test.ts` releases the replies in each order for every
+store, and `autosave.spec.ts` holds the read past the click.
+
+**The same run, not a product bug:** `run-panel-dock-right.spec.ts` found the
+first result card 1 to 5.5 px above the bottom of the Run row. A finished run
+scrolls smoothly to that card, and the spec read the row, then the card about
+100 ms later, so it compared two moments of one scroll. The video shows the
+card below the row throughout. Read in the same frame, the gap is never less
+than 111 px on a Mac. The spec now reads both in every frame until the scroll
+ends, so it would also see a card that was covered only on the way.
+
 ## A Save's late reply marked a Restore as saved (2026-12-11)
 
 **Caught by:** e2e shard 1 on the 0.6.21-rc1 batch (#725) →

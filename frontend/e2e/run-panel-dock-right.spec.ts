@@ -36,6 +36,59 @@ async function box(page: Page, testId: string) {
   return (await page.getByTestId(testId).boundingBox())!;
 }
 
+interface RunRowWatch {
+  __runRowWatch: { frames: number; smallestGap: number };
+}
+
+/**
+ * In every frame, the space between the pinned Run row and the first result
+ * card. A finished run scrolls smoothly to the card, so the two have to be
+ * read in the same frame: read one after the other, on a slow computer, the
+ * row is where it was and the card where it has got to (#774).
+ */
+async function watchRunRowAndCard(page: Page) {
+  await page.evaluate(() => {
+    const watch = { frames: 0, smallestGap: Infinity };
+    (window as unknown as RunRowWatch).__runRowWatch = watch;
+    const look = () => {
+      const row = document.querySelector('[data-testid="run-sticky-row"]');
+      const card = document.querySelector('[data-testid="run-trial-card-1"]');
+      if (row && card) {
+        watch.frames += 1;
+        watch.smallestGap = Math.min(watch.smallestGap, card.getBoundingClientRect().top - row.getBoundingClientRect().bottom);
+      }
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+}
+
+/**
+ * The scroll to the first card is over: the card is wholly in view, and the
+ * panel has stood still for 10 frames. Polled from here, as waitForFunction
+ * takes the promise itself for a yes.
+ */
+async function runPanelSettled(page: Page) {
+  const settled = () =>
+    page.evaluate(
+      () =>
+        new Promise<boolean>((resolve) => {
+          const panel = document.querySelector('[data-testid="run-panel"]')!;
+          const at = panel.scrollTop;
+          let still = 0;
+          const look = () => {
+            const p = panel.getBoundingClientRect();
+            const c = document.querySelector('[data-testid="run-trial-card-1"]')!.getBoundingClientRect();
+            if (panel.scrollTop !== at || c.top < p.top - 1 || c.bottom > p.bottom + 1) return resolve(false);
+            if (++still >= 10) return resolve(true);
+            requestAnimationFrame(look);
+          };
+          requestAnimationFrame(look);
+        }),
+    );
+  await expect.poll(settled, { message: "the scroll to the first result has ended", timeout: 20_000 }).toBe(true);
+}
+
 test.describe("the Run panel docks on the right (#533)", { tag: "@ci" }, () => {
   test("dock right: the graph keeps its full height and the Run panel works", async ({ page }) => {
     test.setTimeout(180_000);
@@ -72,11 +125,16 @@ test.describe("the Run panel docks on the right (#533)", { tag: "@ci" }, () => {
     // Run: the inputs and results stack in one column; stepping works.
     await page.getByTestId("tab-run").click();
     await expect(page.getByTestId("run-columns")).toHaveAttribute("data-stacked", "true");
+    await watchRunRowAndCard(page);
     await page.getByRole("button", { name: /Run Model/ }).click();
     await expect(page.getByTestId("run-trial-card-1")).toBeVisible({ timeout: 90_000 });
-    const sticky = await box(page, "run-sticky-row");
+    await runPanelSettled(page);
+    // The results come below the inputs, and the pinned Run row never covers
+    // them: in no frame, from the card's first to the end of the scroll to it.
+    const seen = await page.evaluate(() => (window as unknown as RunRowWatch).__runRowWatch);
+    expect(seen.frames).toBeGreaterThan(0);
+    expect(seen.smallestGap, "results below the inputs").toBeGreaterThan(0);
     const card = await box(page, "run-trial-card-1");
-    expect(card.y, "results below the inputs").toBeGreaterThan(sticky.y + sticky.height);
     expect(card.x + card.width).toBeLessThanOrEqual(panel.x + panel.width + 1);
     const bar = page.getByTestId("trace-bar");
     await expect(bar).toHaveAttribute("data-dock", "panel");

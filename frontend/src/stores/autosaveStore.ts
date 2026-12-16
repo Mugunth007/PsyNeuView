@@ -3,13 +3,14 @@
  *
  * The setting is stored by the backend in the app preferences, beside the
  * sidecar-placement default (Settings ▸ General ▸ Model files), and loaded
- * once when the page starts. The rules are in utils/autosave.ts and the
- * timer in hooks/useAutosave.ts.
+ * when the page starts and each time Settings shows it. The rules are in
+ * utils/autosave.ts and the timer in hooks/useAutosave.ts.
  */
 
 import { create } from "zustand";
 import { recordSettingChanged } from "@/utils/activityLog";
 import { AUTOSAVE_DEFAULT_SECONDS } from "@/utils/autosave";
+import { latestChange } from "@/utils/latestChange";
 
 export interface AutosaveSetting {
   enabled: boolean;
@@ -53,6 +54,9 @@ async function post(patch: Partial<AutosaveSetting>): Promise<AutosaveSetting> {
   return resp.json();
 }
 
+// Opening Settings loads again while the switch works: an old reply must not undo a click (#774).
+const latest = latestChange();
+
 export const useAutosaveStore = create<AutosaveState>((set, get) => ({
   enabled: false,
   seconds: AUTOSAVE_DEFAULT_SECONDS,
@@ -65,10 +69,12 @@ export const useAutosaveStore = create<AutosaveState>((set, get) => ({
   due: false,
 
   load: async () => {
+    const current = latest.read();
     try {
       const resp = await fetch("/api/settings/autosave");
       if (!resp.ok) return;
       const data = (await resp.json()) as AutosaveSetting;
+      if (!current()) return;
       set({ enabled: !!data.enabled, seconds: data.seconds, loaded: true });
     } catch {
       // Unknown means off: the default, and the safe side.
@@ -77,15 +83,22 @@ export const useAutosaveStore = create<AutosaveState>((set, get) => ({
 
   update: async (patch) => {
     const before = { enabled: get().enabled, seconds: get().seconds };
+    const change = latest.change();
     set(patch); // optimistic; put back if the backend refuses
     try {
       const saved = await post(patch);
-      set({ enabled: saved.enabled, seconds: saved.seconds, loaded: true });
+      if (change.isLatest()) set({ enabled: saved.enabled, seconds: saved.seconds, loaded: true });
       if (patch.enabled !== undefined) recordSettingChanged("autosave", saved.enabled);
       if (patch.seconds !== undefined) recordSettingChanged("autosave-delay", saved.seconds);
     } catch (e) {
-      set(before);
+      change.done();
+      if (change.isLatest()) {
+        set(before);
+        void get().load(); // a reply set aside meanwhile may have known better
+      }
       throw e;
+    } finally {
+      change.done();
     }
   },
 
