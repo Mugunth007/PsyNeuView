@@ -113,11 +113,12 @@ test("an inspector edit commits the buffer first, not stale source (#1029)", { t
   await page.keyboard.type("2.5");
   await page.keyboard.press("Enter");
 
-  // Both the buffered edit and the inspector edit are in the file.
+  // Both the buffered edit and the inspector edit are in the file: the typed
+  // code is written first, then the edit to it (#784).
   await expect
     .poll(() => readFileSync(model, "utf8"), { timeout: 30_000 })
-    .toContain("extra_mech");
-  expect(readFileSync(model, "utf8")).toMatch(/gain\s*=\s*2\.5/);
+    .toMatch(/gain\s*=\s*2\.5/);
+  expect(readFileSync(model, "utf8")).toContain("extra_mech");
 });
 
 test("a preview firing mid-save must not abort the save (#1029)", { tag: "@ci" }, async ({ page }) => {

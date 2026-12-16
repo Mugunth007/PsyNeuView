@@ -21,6 +21,19 @@ The file is the narrative record; the label is the filter. (We deliberately
 don't use a single GitHub issue as the ledger — it gets noisy and is awkward to
 format.) Tracked as a process in #709.
 
+## Undo pressed while an edit was being made lost the typed code (2026-12-15)
+
+**Caught by:** e2e on pull request #785 (shard 2/3) → `inspector-condition-undo.spec.ts`:
+"the step is taken before the edit", on both attempts. It passed locally.
+
+A product bug in that pull request (#784), never released. An edit is written
+to the file before its reply, the rebuilt model, comes back, and on CI the test
+pressed Undo in between. Undo took back the step before, the code just typed,
+and the reply then put the edit on top: the edit stayed and the typed code was
+gone. Undo, Redo and a jump in History now wait for an edit that is on its way.
+A browser test holds the reply back and presses Undo, for delete, connect, add a
+node and removing a condition; all five edits lost the code without the wait.
+
 ## The Autosave switch unticked itself after a click (2026-12-15)
 
 **Caught by:** e2e on `devel` after the release batch #766 (run 49550529391)
