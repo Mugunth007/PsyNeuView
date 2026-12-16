@@ -14,7 +14,7 @@ from collections import OrderedDict
 from contextlib import contextmanager
 from pathlib import Path
 
-from app.services import checkpoints, edit_lock, pnl_source_guard, trial_sets
+from app.services import checkpoints, edit_lock, pnl_source_guard, schedule_writer, trial_sets
 from app.services.code_view import code_only_lines, code_only_text
 from app.services.watcher import file_watcher
 
@@ -736,8 +736,9 @@ def apply_structural_change(file_path: str, changes: dict) -> str:
         source = _remove_basic_condition(source, changes)
     elif action == "set_termination":
         source = _set_termination_conditions(source, changes)
-    elif action == "set_scheduler_mode":
-        source = _set_scheduler_mode(source, changes)
+    elif action in schedule_writer.ACTIONS:
+        # #770: conditions, ordering, stopping rules and the scheduler's mode.
+        source = schedule_writer.apply(source, changes)
     elif action in ("add_learning_pathway", "remove_learning_pathway"):
         # #657: PsyNeuLink's own learning call, written or taken out.
         from app.services.learning_pathway_writer import add_learning_pathway, remove_learning_pathway
@@ -1441,49 +1442,6 @@ def _set_termination_conditions(source: str, changes: dict) -> str:
                 lines.append("")
                 lines.append(assignment)
         return "\n".join(lines)
-
-
-def _set_scheduler_mode(source: str, changes: dict) -> str:
-    """Set (or clear) the scheduler mode for a composition.
-
-    changes dict:
-        composition: comp variable name
-        mode: "STANDARD" | "EXACT_TIME"
-
-    STANDARD is PsyNeuLink's default, so selecting it removes any explicit
-    assignment rather than writing a redundant line; EXACT_TIME writes
-    ``<comp>.scheduler.mode = pnl.SchedulingMode.EXACT_TIME``.
-    """
-    comp_var = changes["composition"]
-    mode = changes["mode"]
-    if mode not in ("STANDARD", "EXACT_TIME"):
-        raise ValueError(f"Unknown scheduler mode: {mode}")
-
-    # Drop any existing mode assignment for this composition.
-    pattern = re.compile(rf"^{re.escape(comp_var)}\.scheduler\.mode\s*=")
-    lines = [l for l in source.splitlines() if not pattern.match(l.strip())]
-
-    if mode == "STANDARD":
-        return "\n".join(lines)
-
-    assignment = f"{comp_var}.scheduler.mode = pnl.SchedulingMode.{mode}"
-    source = "\n".join(lines)
-    sched_start, sched_end = _find_section(source, "Scheduling")
-    lines = source.splitlines()
-    if sched_start >= 0:
-        lines.insert(sched_end, assignment)
-    else:
-        last_sched = -1
-        for i, l in enumerate(lines):
-            if re.match(r"^\w+\.scheduler\.", l.strip()):
-                last_sched = i
-        if last_sched >= 0:
-            lines.insert(last_sched + 1, assignment)
-        else:
-            lines.append("")
-            lines.append("# Scheduling")
-            lines.append(assignment)
-    return "\n".join(lines)
 
 
 def _append_to_composition(

@@ -94,7 +94,7 @@ from app.services import deployment_mode
 from app.services import experimental
 from app.services.assistant.same_site import same_site
 from app.services import run_limits
-from app.services import trial_sets
+from app.services import schedule_writer, trial_sets
 from app.services.sidecar_placement import CONCRETE as PLACEMENT_CONCRETE, migrate as migrate_placement
 from app.services import sidecar_copy
 from app.services.converter import is_standardized_format, detect_format_issues, convert_to_standard_format, convert_star_imports
@@ -3419,8 +3419,8 @@ def _structural_change(request: StructuralChangeRequest, path: Path):
     try:
         model = load_and_introspect(request.file_path, flat=request.flat, pytorch=request.pytorch)
         action = str(request.changes.get("action", ""))
-        if model.get("error") and (action.endswith("learning_pathway") or action in ("add_port", "remove_port", "set_input_shapes")):
-            # #657, #656: learning and ports are added (or taken out) only
+        if model.get("error") and (action.endswith("learning_pathway") or action in ("add_port", "remove_port", "set_input_shapes", *schedule_writer.ACTIONS)):
+            # #657, #656, #770: learning, ports and the schedule are added (or taken out) only
             # when PsyNeuLink can build the result. Otherwise the file goes
             # back as it was and the reason comes back instead: nothing to undo.
             write_generated_source(path, original_source, operation="change the graph", checkpoint=False)
@@ -4788,6 +4788,18 @@ def palette_availability():
 
     result = run_in_sandbox("palette_check", {})
     if "unavailable" not in result:
+        raise HTTPException(status_code=503, detail=result.get("error", "No answer"))
+    return result
+
+
+@router.get("/scheduling/conditions")
+def scheduling_conditions():
+    """Every scheduling condition this PsyNeuLink has, in plain words (#770):
+    the one list the Inspector offers and reads conditions back with."""
+    from app.services.sandbox import run_in_sandbox
+
+    result = run_in_sandbox("scheduling_conditions", {})
+    if "conditions" not in result:
         raise HTTPException(status_code=503, detail=result.get("error", "No answer"))
     return result
 

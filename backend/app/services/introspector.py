@@ -289,11 +289,17 @@ def _load_and_introspect_inprocess(
         if id(obj) not in nested_ids:
             compositions.append(_serialize_composition(name, obj, line_map, name_to_var))
 
+    from app.services.schedule_reader import read_schedules
+
+    # #770: each composition's schedule, nested ones included.
+    schedules = read_schedules(pnl, module, all_comps, source, line_map, name_to_var)
+
     # Clean up
     del sys.modules["user_model"]
 
     result = {
         "compositions": compositions,
+        "schedules": schedules,
         "lineMap": line_map,
         "header": header,
     }
@@ -680,7 +686,7 @@ def _explain_condition(d: dict) -> str:
 
     children = d.get("children")
     if children is not None:
-        kid_text = [c.get("explanation") or _explain_condition(c) for c in children]
+        kid_text = [c.get("explanation") or _explain_condition(c) for c in children if isinstance(c, dict)]
         if cond_type == "Not":
             inner = kid_text[0] if kid_text else "that condition"
             return f"not ({inner})"

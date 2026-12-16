@@ -1400,6 +1400,10 @@ def task_introspect(params):
     diagnostics = _compute_diagnostics(module, compositions, line_map, pnl)
 
     result = {"compositions": compositions, "lineMap": line_map, "header": header, "diagnostics": diagnostics}
+    # #770: each composition's schedule, nested ones included.
+    from app.services.schedule_reader import read_schedules
+
+    result["schedules"] = read_schedules(pnl, module, all_comps, source, line_map, name_to_var)
     if params.get("show_graph") and compositions and not developer_mode:
         try:
             result["showGraph"] = _show_graph_while_loaded(
@@ -2028,6 +2032,11 @@ def task_run(params):
 
         def on_trial(count, seconds):
             _emit_trial_progress(count, seconds, _trial_output(comp, count))
+    # #770: how often each node ran in each trial, nested compositions' too
+    # (before the timing hook, which then times only the trial).
+    from app.services.run_counts import watch_run_counts
+
+    run_counts = watch_run_counts(pnl, comp, run_kwargs)
     trial_seconds = add_trial_timing(run_kwargs, on_trial=on_trial)
 
     debugger_snapshots, execution_trial_boundaries, snapshots_dropped = _run_capturing_debugger_snapshots(
@@ -2110,6 +2119,8 @@ def task_run(params):
         "executionTrace": execution_trace,
         "executionTrialBoundaries": execution_trial_boundaries,
         "executionCounts": execution_counts,
+        # #770: None when the run kept no record to count (compiled modes).
+        "runCounts": run_counts.result(len(trial_results)),
         "debuggerSnapshots": debugger_snapshots,
         "debuggerHookAvailable": _debugger_hook_available(),
         # #468: how long building the model took, and whether a kept build
@@ -3395,6 +3406,15 @@ def task_palette_check(params):
     except Exception:
         pass
     return {"unavailable": out, "pnl_version": version}
+
+
+def task_scheduling_conditions(params):
+    """The scheduling conditions the PsyNeuLink in use has (#770)."""
+    import psyneulink as pnl
+
+    from app.services.condition_catalog import catalog
+
+    return catalog(pnl)
 
 
 def task_connection_targets(params):
@@ -5729,6 +5749,7 @@ def _handle_one_task(payload_str: str) -> str:
         "connection_options": task_connection_options,
         "connection_targets": task_connection_targets,
         "palette_check": task_palette_check,
+        "scheduling_conditions": task_scheduling_conditions,
     }
 
     try:
