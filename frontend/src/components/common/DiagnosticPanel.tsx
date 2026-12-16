@@ -19,6 +19,7 @@ import { OutOfDateSummary } from "./OutOfDateSummary";
 import { useStatusBarSlotStore } from "@/stores/statusBarSlotStore";
 import { useMenuBarStore } from "@/stores/menuBarStore";
 import { DIALOG_SCRIM_BOTTOM } from "@/constants/zLayers";
+import { editModel } from "@/utils/modelEdit";
 import { modelViewOptions } from "@/utils/showGraphLoadRequest";
 
 /** Format a load-time total (ms) as seconds: "2.3s" (1 decimal under 10s). */
@@ -415,19 +416,11 @@ export function ConvertButton({
     setConfirmOpen(false);
     setConverting(true);
     try {
-      const resp = await fetch("/api/model/convert", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ file_path: filePath, backup: true, ...modelViewOptions() }), // #431
-      });
-      if (resp.ok) {
-        const data = await resp.json();
-        useModelStore.getState().setSource(data.source);
-        useModelStore.getState().loadModelFromServer(data.model, data.layout);
+      const edit = await editModel("/api/model/convert", { backup: true }, { step: "Converted to standard format" });
+      if (edit.ok) {
         addNotification("success", "Converted to standard format. Original backed up as .original.py — use 'Revert to Original' to undo.");
       } else {
-        const err = await resp.json();
-        addNotification("error", `Conversion failed: ${err.detail}`);
+        addNotification("error", `Conversion failed: ${edit.reason}`);
       }
     } catch (e) {
       addNotification("error", `Conversion failed: ${e}`);

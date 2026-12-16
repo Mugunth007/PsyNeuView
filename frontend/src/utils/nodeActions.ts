@@ -9,9 +9,8 @@ import { keepAutoLayoutAcrossFold, NODE_HEIGHT, NODE_WIDTH, useModelStore, usesF
 import { shapedBoxFor } from "@/utils/nodeBox";
 import { useGraphSettings } from "@/stores/graphSettingsStore";
 import { useStatusStore } from "@/stores/statusStore";
-import { recordAction } from "@/utils/history";
+import { editModel } from "@/utils/modelEdit";
 import { assignedNames, generateDefaultVarName } from "@/utils/defaultNaming";
-import { modelLoadOptions, modelViewOptions } from "@/utils/showGraphLoadRequest";
 import { useNotificationStore } from "@/stores/notificationStore";
 import { withBusy } from "@/stores/busyStore";
 import { blameGraphEdit } from "@/utils/graphEditBlame";
@@ -153,11 +152,7 @@ export async function renameNode(
     .filter((n) => n.type === "mechanismNode" || n.type === "compositionNode")
     .map((n) => (n.data as { label?: string } | undefined)?.label)
     .filter((l): l is string => !!l && l !== currentName);
-  const err = await renameDeclaration(varName, currentName, newName, existing, !!opts?.renameVariable);
-  // The step holds the renamed model, as adding a node's does: Undo goes back
-  // to the step before it.
-  if (!err && newName.trim() && newName.trim() !== currentName) recordAction(`Renamed ${currentName} to ${newName.trim()}`);
-  return err;
+  return renameDeclaration(varName, currentName, newName, existing, !!opts?.renameVariable);
 }
 
 /**
@@ -166,9 +161,7 @@ export async function renameNode(
  * the result; otherwise the code is left as it was and the reason comes back.
  */
 export async function setNodeSize(varName: string, label: string, value: string): Promise<string | null> {
-  const err = await structuralChange({ action: "set_input_shapes", var_name: varName, value });
-  if (!err) recordAction(`Set the size of ${label} to ${value}`);
-  return err;
+  return structuralChange({ action: "set_input_shapes", var_name: varName, value }, `Set the size of ${label} to ${value}`);
 }
 
 /**
@@ -188,38 +181,23 @@ export async function renameProjection(
   return renameDeclaration(varName, currentName, newName, existing);
 }
 
-/** Apply a structural change and load the result; null, or what went wrong. */
-async function structuralChange(changes: Record<string, unknown>): Promise<string | null> {
-  const { filePath, setSource, loadModelFromServer } = useModelStore.getState();
-  if (!filePath) return "No model is open";
-  try {
-    await useModelStore.getState().flushBuffer();
-    const resp = await fetch("/api/model/structural-change", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      // The model sent back is in the view shown (#252).
-      body: JSON.stringify({ file_path: filePath, changes, ...modelViewOptions() }),
-    });
-    const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) return data.detail || "The file couldn't be changed";
-    setSource(data.source);
-    loadModelFromServer(data.model, data.layout);
-    return null;
-  } catch (e) {
-    return (e as Error).message;
-  }
+/** Apply a structural change and load the result as the step `done`; null, or what went wrong. */
+async function structuralChange(changes: Record<string, unknown>, done: string): Promise<string | null> {
+  const edit = await editModel("/api/model/structural-change", { changes }, { step: done });
+  return edit.ok ? null : edit.reason;
 }
 
 /** #261: delete an arrow (a projection) from the file. */
 export async function deleteProjection(varName: string, label: string): Promise<string | null> {
-  recordAction(`Deleted projection ${label}`);
-  return structuralChange({ action: "remove_projection", var_name: varName });
+  return structuralChange({ action: "remove_projection", var_name: varName }, `Deleted projection ${label}`);
 }
 
 /** #261: delete a scheduling arrow: the condition it draws. */
 export async function deleteSchedulingCondition(owner: string, gscType: string, target: string): Promise<string | null> {
-  recordAction(`Removed ${gscType} condition on ${owner}`);
-  return structuralChange({ action: "remove_gsc", owner_var: owner, gsc_type: gscType, target_var: target });
+  return structuralChange(
+    { action: "remove_gsc", owner_var: owner, gsc_type: gscType, target_var: target },
+    `Removed ${gscType} condition on ${owner}`,
+  );
 }
 
 async function renameDeclaration(
@@ -230,34 +208,19 @@ async function renameDeclaration(
   renameVariable = false,
 ): Promise<string | null> {
   const trimmed = newName.trim();
-  const { filePath, setSource, loadModelFromServer } = useModelStore.getState();
-  if (!filePath || !trimmed || trimmed === currentName) return null;
-  try {
-    // #1029: rename is applied to the file on disk, so unsaved editor text
-    // must reach it first or the rename is computed from stale source.
-    await useModelStore.getState().flushBuffer();
-    const resp = await fetch("/api/model/rename-node", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        file_path: filePath,
-        var_name: varName,
-        new_name: trimmed,
-        existing_names: existing,
-        current_name: currentName,
-        rename_variable: renameVariable,
-        ...modelViewOptions(), // #431: the model sent back is in the view shown
-      }),
-    });
-    const text = await resp.text();
-    const data = text ? JSON.parse(text) : {};
-    if (!resp.ok) return data.detail || "Rename failed";
-    setSource(data.source);
-    loadModelFromServer(data.model, data.layout);
-    return null;
-  } catch (e) {
-    return (e as Error).message;
-  }
+  if (!useModelStore.getState().filePath || !trimmed || trimmed === currentName) return null;
+  const edit = await editModel(
+    "/api/model/rename-node",
+    {
+      var_name: varName,
+      new_name: trimmed,
+      existing_names: existing,
+      current_name: currentName,
+      rename_variable: renameVariable,
+    },
+    { step: `Renamed ${currentName} to ${trimmed}` },
+  );
+  return edit.ok ? null : edit.reason;
 }
 
 /**
@@ -290,8 +253,6 @@ export async function addNodeToModel(
   filePath: string,
   mechType: string,
   defaults: Record<string, string>,
-  setSource: (s: string) => void,
-  loadModel: (m: any, l?: any) => void,
   addNotification: (type: any, msg: string) => void,
   // #1159: where the user dropped it, in flow coordinates. Dragging from the
   // palette is the one moment they say exactly where a node goes, and without
@@ -315,7 +276,7 @@ export async function addNodeToModel(
   // back: two placements made together (Option-clicks, a drop and a click)
   // both picked New_<Type>_1, and the second write was declared twice.
   const placementId = newPlacementId();
-  return oneAtATime(() => placeNode(filePath, mechType, defaults, setSource, loadModel, addNotification, placementId, dropPosition, composition));
+  return oneAtATime(() => placeNode(filePath, mechType, defaults, addNotification, placementId, dropPosition, composition));
 }
 
 let placing: Promise<unknown> = Promise.resolve();
@@ -340,8 +301,6 @@ async function placeNode(
   filePath: string,
   mechType: string,
   defaults: Record<string, string>,
-  setSource: (s: string) => void,
-  loadModel: (m: any, l?: any) => void,
   addNotification: (type: any, msg: string) => void,
   placementId: string,
   dropPosition?: { x: number; y: number },
@@ -364,29 +323,15 @@ async function placeNode(
   const expected = expectedNodeSize(varName);
   if (dropPosition) dropPosition = { x: dropPosition.x - expected.width / 2, y: dropPosition.y - expected.height / 2 };
 
-  // #252: putting a node down where you chose, like dragging one, makes the
-  // layout Custom where it stands. In Auto, the reload would lay everything
-  // out again and the new node would go wherever the layout engine put it.
-  if (dropPosition && useModelStore.getState().autoLayout) useModelStore.getState().setAutoLayout(false);
-
   const { setStatus, clearStatus } = useStatusStore.getState();
   setStatus(`Adding ${mechType}: ${varName}…`);
 
-  // Find the composition name
-  const resp = await fetch("/api/model/load", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ file_path: filePath, ...modelLoadOptions() }),
-  });
-  const loadData = await resp.json();
-  const compVarName = composition ?? outermostComposition(loadData.model?.compositions ?? []);
+  const compVarName = composition ?? outermostComposition(useModelStore.getState().compositionList);
 
   try {
-    const result = await fetch("/api/model/structural-change", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        file_path: filePath, ...modelViewOptions(),
+    const edit = await editModel(
+      "/api/model/structural-change",
+      {
         changes: {
           action: "add_node",
           var_name: varName,
@@ -395,40 +340,38 @@ async function placeNode(
           composition: compVarName,
           placement_id: placementId,
         },
-      }),
-    });
-    if (!result.ok) {
-      const err = await result.json();
-      addNotification("error", `Failed to add node: ${err.detail}`);
+      },
+      {
+        step: `Added ${mechType} "${varName}"`,
+        beforeLoad: async (data) => {
+          // #353: if what this wrote doesn't run, the warning names this add.
+          useModelStore.getState().noteGraphEdit("add", varName);
+          if (!dropPosition) return undefined;
+          // #252: putting a node down where you chose, like dragging one, makes the
+          // layout Custom where it stands. In Auto, the reload would lay everything
+          // out again and the new node would go wherever the layout engine put it.
+          if (useModelStore.getState().autoLayout) useModelStore.getState().setAutoLayout(false);
+          // Record the drop position before the model loads, so the rebuild finds it
+          // already saved and the node is not treated as one we have never placed
+          // (#1159). varName is generated above, so we know the key without having to
+          // discover what the new node ended up being called.
+          await saveDroppedPosition(filePath, varName, dropPosition);
+          // The reply's layout was read before the drop position was saved, so it
+          // doesn't have the new node: loaded as it is, the node counted as never
+          // placed and went wherever the layout put it (in Like show_graph, a
+          // column to the right of the graph). Load it with the position (#252).
+          const key = usesFlatPositions() ? "flatPositions" : "positions";
+          return { ...(data.layout ?? {}), [key]: { ...(data.layout?.[key] ?? {}), [varName]: dropPosition } };
+        },
+      },
+    );
+    if (!edit.ok) {
+      addNotification("error", `Failed to add node: ${edit.reason}`);
       return false;
     }
-    const data = await result.json();
-
-    // Record the drop position before the model loads, so the rebuild finds it
-    // already saved and the node is not treated as one we have never placed
-    // (#1159). varName is generated above, so we know the key without having to
-    // discover what the new node ended up being called.
-    if (dropPosition) {
-      await saveDroppedPosition(filePath, varName, dropPosition);
-    }
-
-    // The reply's layout was read before the drop position was saved, so it
-    // doesn't have the new node: loaded as it is, the node counted as never
-    // placed and went wherever the layout put it (in Like show_graph, a
-    // column to the right of the graph). Load it with the position (#252).
-    const key = usesFlatPositions() ? "flatPositions" : "positions";
-    const layout = dropPosition
-      ? { ...(data.layout ?? {}), [key]: { ...(data.layout?.[key] ?? {}), [varName]: dropPosition } }
-      : data.layout;
-
-    // #353: if what this wrote doesn't run, the warning names this add.
-    useModelStore.getState().noteGraphEdit("add", varName);
-    setSource(data.source);
-    loadModel(data.model, layout);
     if (centre && dropPosition) centreOnceDrawn(filePath, varName, dropPosition, expected);
-    recordAction(`Added ${mechType} "${varName}"`);
     // A model it broke says so instead (#353).
-    if (editBroke(data.model)) return false;
+    if (editBroke(edit.reply.model)) return false;
     // #699: say where it is named and sized.
     addNotification("success", `Added ${mechType} "${varName}". ${/Mechanism$/.test(mechType) ? "Name it and set its size" : "Name it"} in the Inspector.`);
     return true;
@@ -567,30 +510,22 @@ export async function setMechanismFunction(
   varName: string,
   label: string,
   fnType: string,
-  setSource: (s: string) => void,
-  loadModel: (m: any, l?: any) => void,
   addNotification: (type: any, msg: string) => void,
 ): Promise<boolean> {
-  recordAction(`Changed function of ${varName} to ${fnType}`);
-  // Unsaved editor text must reach the file first (#1029).
-  await useModelStore.getState().flushBuffer();
-  try {
-    const resp = await fetch("/api/model/update-function-type", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ file_path: filePath, var_name: varName, new_function_class: fnType, ...modelViewOptions() }), // #431
-    });
-    const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) throw new Error(data.detail || "Function change failed");
-    // #353: if what this wrote doesn't run, the warning names this change.
-    if (data.source) useModelStore.getState().noteGraphEdit("function", `${label}'s function to ${fnType}`);
-    if (data.source) setSource(data.source);
-    if (data.model) loadModel(data.model, data.layout);
-    if (editBroke(data.model)) return false;
-    addNotification("success", `${label} now uses ${fnType}`);
-    return true;
-  } catch (e: any) {
-    addNotification("error", `Function change failed: ${e.message ?? e}`);
+  const edit = await editModel(
+    "/api/model/update-function-type",
+    { var_name: varName, new_function_class: fnType },
+    {
+      step: `Changed function of ${varName} to ${fnType}`,
+      // #353: if what this wrote doesn't run, the warning names this change.
+      beforeLoad: () => useModelStore.getState().noteGraphEdit("function", `${label}'s function to ${fnType}`),
+    },
+  );
+  if (!edit.ok) {
+    addNotification("error", `Function change failed: ${edit.reason}`);
     return false;
   }
+  if (editBroke(edit.reply.model)) return false;
+  addNotification("success", `${label} now uses ${fnType}`);
+  return true;
 }

@@ -8,7 +8,6 @@ import { ControllerSection } from "./ControllerSection";
 import { canvasComposition } from "@/utils/controllerActions";
 import { TrialSetsCard } from "./TrialSetsCard";
 import { DisclosureDetails } from "@/components/common/Disclosure";
-import { modelViewOptions } from "@/utils/showGraphLoadRequest";
 import { useCallback, useState, useEffect, useRef } from "react";
 import { useModelStore } from "@/stores/modelStore";
 import type { MechanismData, ParamMeta } from "@/stores/modelStore";
@@ -21,7 +20,7 @@ import { useStatusStore } from "@/stores/statusStore";
 import { useLoadTimingStore } from "@/stores/loadTimingStore";
 import { useUIStore } from "@/stores/uiStore";
 import { useTextScale } from "@/stores/textSizeStore";
-import { recordAction } from "@/utils/history";
+import { editModel } from "@/utils/modelEdit";
 import { findGscEdgeId } from "@/utils/gscEdgeId";
 import { renameProjection, renameNode, setNodeSize } from "@/utils/nodeActions";
 import { nodeNameProblem, sizeProblem, sizeText } from "@/utils/nodeNameSize";
@@ -229,153 +228,16 @@ export function applyOptimisticUpdate(
   return null; // couldn't compute — fall back to backend
 }
 
-async function sendParamUpdate(
-  filePath: string,
-  varName: string,
-  paramName: string,
-  newValue: string,
-  context: string,
-  isDefault: boolean = false,
-  skipIntrospect: boolean = false,
-  signal?: AbortSignal,
-  // Class of the owner's function, e.g. "DriftDiffusionAnalytical". Sent so
-  // the backend can write the default in when the declaration has no
-  // `function=` at all — a palette-added mechanism is bare, while the
-  // Inspector still shows its inherited parameters (#1200).
-  functionClass?: string,
-) {
-  // #1029: these endpoints edit the file on disk, so unsaved editor
-  // text must reach it first or the edit is computed from stale source.
-  await useModelStore.getState().flushBuffer();
-  const resp = await fetch("/api/model/update-param", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      file_path: filePath,
-      var_name: varName,
-      param_name: paramName,
-      new_value: newValue,
-      context,
-      is_default: isDefault,
-      skip_introspect: skipIntrospect,
-      function_class: functionClass,
-      ...modelViewOptions(), // #431: the model sent back is in the view shown
-    }),
-    signal,
-  });
-  const text = await resp.text();
-  if (!text) throw new Error("Server returned empty response (may be reloading)");
-  let data;
-  try { data = JSON.parse(text); } catch { throw new Error("Server returned invalid JSON (may be reloading)"); }
-  if (!resp.ok) throw new Error(data.detail || "Update failed");
-  return data;
-}
-
-async function sendFunctionTypeUpdate(
-  filePath: string,
-  varName: string,
-  newFunctionClass: string,
-  signal?: AbortSignal,
-) {
-  // #1029: these endpoints edit the file on disk, so unsaved editor
-  // text must reach it first or the edit is computed from stale source.
-  await useModelStore.getState().flushBuffer();
-  const resp = await fetch("/api/model/update-function-type", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      file_path: filePath,
-      var_name: varName,
-      new_function_class: newFunctionClass,
-      ...modelViewOptions(), // #431
-    }),
-    signal,
-  });
-  const text = await resp.text();
-  if (!text) throw new Error("Server returned empty response (may be reloading)");
-  let data;
-  try { data = JSON.parse(text); } catch { throw new Error("Server returned invalid JSON (may be reloading)"); }
-  if (!resp.ok) throw new Error(data.detail || "Function-type update failed");
-  return data;
-}
-
 type PortKind = "input" | "output";
 
-// #459, step 4: write a node's PsyNeuLink input or output labels into its
-// code. The whole new set for the kind is sent; the backend keeps the form
-// the user wrote and refuses an edit after which the model wouldn't build.
-async function sendLabelsUpdate(
-  filePath: string,
-  varName: string,
-  kind: LabelKind,
-  groups: EditGroup[],
-  portNames: string[],
-  signal?: AbortSignal,
-) {
-  // #1029: these endpoints edit the file on disk, so unsaved editor
-  // text must reach it first or the edit is computed from stale source.
-  await useModelStore.getState().flushBuffer();
-  const resp = await fetch("/api/model/update-labels", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      file_path: filePath,
-      var_name: varName,
-      kind,
-      groups,
-      port_names: portNames,
-      ...modelViewOptions(), // #431
-    }),
-    signal,
-  });
-  const text = await resp.text();
-  if (!text) throw new Error("Server returned empty response (may be reloading)");
-  let data;
-  try { data = JSON.parse(text); } catch { throw new Error("Server returned invalid JSON (may be reloading)"); }
-  if (!resp.ok) throw new Error(data.detail || "Labels update failed");
-  return data;
-}
-
-async function sendPortRename(
-  filePath: string,
-  varName: string,
-  portKind: PortKind,
-  currentNames: string[],
-  oldName: string,
-  newName: string,
-  signal?: AbortSignal,
-) {
-  // #1029: these endpoints edit the file on disk, so unsaved editor
-  // text must reach it first or the edit is computed from stale source.
-  await useModelStore.getState().flushBuffer();
-  const resp = await fetch("/api/model/rename-port", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      file_path: filePath,
-      var_name: varName,
-      port_kind: portKind,
-      current_names: currentNames,
-      old_name: oldName,
-      new_name: newName,
-      ...modelViewOptions(), // #431
-    }),
-    signal,
-  });
-  const text = await resp.text();
-  if (!text) throw new Error("Server returned empty response (may be reloading)");
-  let data;
-  try { data = JSON.parse(text); } catch { throw new Error("Server returned invalid JSON (may be reloading)"); }
-  if (!resp.ok) throw new Error(data.detail || "Port rename failed");
-  return data;
-}
-
-// AbortController for cancelling stale param update requests
-let paramUpdateController: AbortController | null = null;
-let functionTypeController: AbortController | null = null;
-let portController: AbortController | null = null;
-
 // ─── Main Component ──────────────────────────────────────────────
+
+/** One of the Inspector's changes to the model's structure; says why when it isn't made. */
+async function inspectorEdit(changes: Record<string, unknown>, step: string, failed: string): Promise<boolean> {
+  const edit = await editModel("/api/model/structural-change", { changes }, { step });
+  if (!edit.ok) useNotificationStore.getState().addNotification("error", `${failed}: ${edit.reason}`);
+  return edit.ok;
+}
 
 // Clickable scheduler-mode badge (#381). Toggles the active composition's
 // scheduler between STANDARD and EXACT_TIME and persists via the
@@ -383,27 +245,14 @@ let portController: AbortController | null = null;
 export function SchedulerModeToggle({ mode, fontPx }: { mode: string; fontPx: number }) {
   const next = mode === "STANDARD" ? "EXACT_TIME" : "STANDARD";
   const onClick = async () => {
-    const { filePath, setSource, loadModelFromServer, activeComposition, compositionNames } =
-      useModelStore.getState();
+    const { filePath, activeComposition, compositionNames } = useModelStore.getState();
     const comp = activeComposition || compositionNames[0];
     if (!filePath || !comp) return;
-    recordAction(`Set scheduler mode → ${next}`);
-    try {
-      const resp = await fetch("/api/model/structural-change", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          file_path: filePath, ...modelViewOptions(),
-          changes: { action: "set_scheduler_mode", composition: comp, mode: next },
-        }),
-      });
-      if (!resp.ok) return;
-      const data = await resp.json();
-      setSource(data.source);
-      loadModelFromServer(data.model, data.layout);
-    } catch {
-      useNotificationStore.getState().addNotification("error", "Failed to change scheduler mode");
-    }
+    await inspectorEdit(
+      { action: "set_scheduler_mode", composition: comp, mode: next },
+      `Set scheduler mode → ${next}`,
+      "Failed to change scheduler mode",
+    );
   };
   return (
     <button
@@ -454,8 +303,6 @@ export function InspectorPanel() {
   useEffect(() => {
     if (modelSource) void useDeclaredPorts.getState().refresh(modelSource);
   }, [modelSource]);
-  const setSource = useModelStore((s) => s.setSource);
-  const loadModelFromServer = useModelStore((s) => s.loadModelFromServer);
   const addNotification = useNotificationStore((s) => s.addNotification);
   // #111: the app's text size multiplies the Inspector's own A− A+ scale.
   const fontScale = useUIStore((s) => s.inspectorFontScale) * useTextScale();
@@ -474,9 +321,6 @@ export function InspectorPanel() {
     ) => {
       if (!filePath) return;
 
-      // Record state before change for undo
-      recordAction(`Modified ${paramName} in ${varName}`);
-
       // Numeric-aware default comparison: "0" matches "0.0", "1" matches "1.0", etc.
       const isDefault = (() => {
         if (defaultValue === null || defaultValue === undefined) return false;
@@ -489,118 +333,69 @@ export function InspectorPanel() {
         return false;
       })();
 
-      // Step 1: Optimistic update — apply to code editor immediately
-      const currentSource = useModelStore.getState().source;
-      const optimistic = applyOptimisticUpdate(currentSource, varName, paramName, newValue, context, isDefault);
-      if (optimistic) {
-        setSource(optimistic);
-        if (!isDefault) {
-          setTimeout(() => scrollToParam(varName, paramName, context), 10);
-        }
-      }
+      // Which function class this mechanism uses, for the case where the
+      // declaration has no `function=` yet (#1200): a palette-added mechanism is
+      // bare, while the Inspector still shows its inherited parameters. Read
+      // from the model rather than threaded through every caller, since the
+      // node already carries it.
+      const owner = useModelStore
+        .getState()
+        .nodes.find((n) => (n.data as { varName?: string } | undefined)?.varName === varName);
+      const functionClass = (owner?.data as { function?: { type?: string } | null } | undefined)?.function?.type;
 
-      // Step 2: Persist to file AND re-introspect in background.
-      // Cancel any previous in-flight request (avoids piling up stale requests
-      // when uvicorn reloads after each file write).
-      if (paramUpdateController) paramUpdateController.abort();
-      paramUpdateController = new AbortController();
-      const { signal } = paramUpdateController;
-
-      try {
-        // Which function class this mechanism uses, for the case where the
-        // declaration has no `function=` yet (#1200). Read from the model
-        // rather than threaded through every caller, since the node already
-        // carries it.
-        const owner = useModelStore
-          .getState()
-          .nodes.find((n) => (n.data as { varName?: string } | undefined)?.varName === varName);
-        const functionClass = (owner?.data as { function?: { type?: string } | null } | undefined)
-          ?.function?.type;
-
-        const data = await sendParamUpdate(
-          filePath, varName, paramName, newValue, context, isDefault, false, signal,
-          context === "function" ? functionClass : undefined,
-        );
-        // Reconcile source from backend (canonical)
-        if (data.source) {
-          setSource(data.source);
-        }
-        // Update Inspector metadata from re-introspection
-        if (data.model) {
-          loadModelFromServer(data.model, data.layout);
-        }
-      } catch (e: any) {
-        // Silently ignore aborted requests and transient server-reload errors.
-        // The optimistic update already handled the UI; the backend will
-        // catch up on the next successful request or on Save (Cmd+S).
-        if (e.name === "AbortError") return;
-        if (e.message?.includes("reloading")) {
-          console.warn("Param persist deferred (server reloading):", e.message);
-          return;
-        }
-        // Only show errors for genuine failures
-        setSource(currentSource);
-        addNotification("error", `Parameter update failed: ${e.message}`);
-      }
+      const edit = await editModel(
+        "/api/model/update-param",
+        {
+          var_name: varName,
+          param_name: paramName,
+          new_value: newValue,
+          context,
+          is_default: isDefault,
+          skip_introspect: false,
+          function_class: context === "function" ? functionClass : undefined,
+        },
+        {
+          step: `Modified ${paramName} in ${varName}`,
+          // The same value set again while one is waiting: only the newest is written.
+          replaces: `${varName}.${context}.${paramName}`,
+          // Shown in the code editor at once; the reply's code takes its place.
+          meanwhile: (source) => {
+            const optimistic = applyOptimisticUpdate(source, varName, paramName, newValue, context, isDefault);
+            if (optimistic && !isDefault) setTimeout(() => scrollToParam(varName, paramName, context), 10);
+            return optimistic;
+          },
+        },
+      );
+      if (!edit.ok && !edit.replaced) addNotification("error", `Parameter update failed: ${edit.reason}`);
     },
-    [filePath, setSource, loadModelFromServer, addNotification]
+    [filePath, addNotification]
   );
 
   const handleFunctionTypeChange = useCallback(
     async (varName: string, newFunctionClass: string) => {
       if (!filePath) return;
 
-      recordAction(`Changed function of ${varName} to ${newFunctionClass}`);
-
-      if (functionTypeController) functionTypeController.abort();
-      functionTypeController = new AbortController();
-      const { signal } = functionTypeController;
-
-      try {
-        const data = await sendFunctionTypeUpdate(filePath, varName, newFunctionClass, signal);
-        if (data.source) setSource(data.source);
-        if (data.model) loadModelFromServer(data.model, data.layout);
-      } catch (e: any) {
-        if (e.name === "AbortError") return;
-        if (e.message?.includes("reloading")) {
-          console.warn("Function-type persist deferred (server reloading):", e.message);
-          return;
-        }
-        addNotification("error", `Function change failed: ${e.message}`);
-      }
+      const edit = await editModel(
+        "/api/model/update-function-type",
+        { var_name: varName, new_function_class: newFunctionClass },
+        { step: `Changed function of ${varName} to ${newFunctionClass}`, replaces: `${varName}.function` },
+      );
+      if (!edit.ok && !edit.replaced) addNotification("error", `Function change failed: ${edit.reason}`);
     },
-    [filePath, setSource, loadModelFromServer, addNotification]
-  );
-
-  const runPortOp = useCallback(
-    async (label: string, op: (signal: AbortSignal) => Promise<any>) => {
-      if (!filePath) return;
-      recordAction(label);
-      if (portController) portController.abort();
-      portController = new AbortController();
-      try {
-        const data = await op(portController.signal);
-        if (data.source) setSource(data.source);
-        if (data.model) loadModelFromServer(data.model, data.layout);
-      } catch (e: any) {
-        if (e.name === "AbortError") return;
-        if (e.message?.includes("reloading")) {
-          console.warn("Port op deferred (server reloading):", e.message);
-          return;
-        }
-        addNotification("error", `${label} failed: ${e.message}`);
-      }
-    },
-    [filePath, setSource, loadModelFromServer, addNotification]
+    [filePath, addNotification]
   );
 
   const handlePortRename = useCallback(
-    (varName: string, portKind: PortKind, currentNames: string[], oldName: string, newName: string) =>
-      runPortOp(
-        `Renamed ${portKind} port ${oldName} → ${newName} on ${varName}`,
-        (signal) => sendPortRename(filePath!, varName, portKind, currentNames, oldName, newName, signal),
-      ),
-    [runPortOp, filePath]
+    async (varName: string, portKind: PortKind, currentNames: string[], oldName: string, newName: string) => {
+      const step = `Renamed ${portKind} port ${oldName} → ${newName} on ${varName}`;
+      const edit = await editModel(
+        "/api/model/rename-port",
+        { var_name: varName, port_kind: portKind, current_names: currentNames, old_name: oldName, new_name: newName },
+        { step },
+      );
+      if (!edit.ok) addNotification("error", `${step} failed: ${edit.reason}`);
+    },
+    [addNotification]
   );
 
   // Rename a node's display name (#612). Renames the PNL `name=`; collisions
@@ -626,20 +421,22 @@ export function InspectorPanel() {
   const handleLabelsEdit = useCallback(
     async (varName: string, kind: LabelKind, groups: EditGroup[], description: string, portNames: string[]) => {
       if (!filePath) return "No model is open.";
-      recordAction(description);
-      try {
-        const data = await sendLabelsUpdate(filePath, varName, kind, groups, portNames);
-        if (data.source) setSource(data.source);
-        if (data.model) loadModelFromServer(data.model, data.layout);
-        if (data.note) addNotification("info", data.note, 8000);
-        return null;
-      } catch (e: any) {
-        const message = e.message || "Labels update failed";
-        addNotification("error", `${description} failed: ${message}`);
-        return message as string;
+      // #459, step 4: the whole new set for the kind is sent; the backend keeps
+      // the form the user wrote and refuses an edit after which the model
+      // wouldn't build.
+      const edit = await editModel(
+        "/api/model/update-labels",
+        { var_name: varName, kind, groups, port_names: portNames },
+        { step: description },
+      );
+      if (!edit.ok) {
+        addNotification("error", `${description} failed: ${edit.reason}`);
+        return edit.reason;
       }
+      if (edit.reply.note) addNotification("info", edit.reply.note, 8000);
+      return null;
     },
-    [filePath, setSource, loadModelFromServer, addNotification]
+    [filePath, addNotification]
   );
 
   // #404: persist a port display-name override into the sidecar
@@ -1148,29 +945,11 @@ export function InspectorPanel() {
             onClick={async () => {
               if (!filePath) return;
               if (!confirm(`Remove this ${gscType} condition?`)) return;
-              // Record state before change for undo (#1369).
-              recordAction(`Removed ${gscType} condition on ${ed.owner}`);
-              try {
-                const resp = await fetch("/api/model/structural-change", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({
-                    file_path: filePath, ...modelViewOptions(),
-                    changes: {
-                      action: "remove_gsc",
-                      owner_var: ed.owner,
-                      gsc_type: gscType,
-                      target_var: ed.targetNode,
-                    },
-                  }),
-                });
-                if (!resp.ok) return;
-                const data = await resp.json();
-                setSource(data.source);
-                loadModelFromServer(data.model, data.layout);
-              } catch {
-                addNotification("error", "Failed to remove condition");
-              }
+              await inspectorEdit(
+                { action: "remove_gsc", owner_var: ed.owner, gsc_type: gscType, target_var: ed.targetNode },
+                `Removed ${gscType} condition on ${ed.owner}`,
+                "Failed to remove condition",
+              );
             }}
           >
             Remove Condition
@@ -1751,8 +1530,6 @@ export function InspectorPanel() {
           }}
           fontScale={fontScale}
           filePath={filePath}
-          setSource={setSource}
-          loadModelFromServer={loadModelFromServer}
           addNotification={addNotification}
           allNodeNames={nodes.filter((n) => n.type === "mechanismNode").map((n) => (n.data as any)?.varName).filter(Boolean)}
         />
@@ -2727,8 +2504,6 @@ function SchedulingSection({
   onSelectGSC,
   fontScale,
   filePath,
-  setSource,
-  loadModelFromServer,
   addNotification,
   allNodeNames,
 }: {
@@ -2739,8 +2514,6 @@ function SchedulingSection({
   onSelectGSC: (gscId: string, node?: string) => void;
   fontScale: number;
   filePath: string | null;
-  setSource: (s: string) => void;
-  loadModelFromServer: (m: any, l?: any) => void;
   addNotification: (type: "error" | "warning" | "info" | "success", msg: string) => void;
   allNodeNames: string[];
 }) {
@@ -2793,22 +2566,11 @@ function SchedulingSection({
               style={{ fontSize: s(11) }}
               onClick={async () => {
                 if (!confirm("Remove this execution condition?")) return;
-                // Record state before change for undo (#1369).
-                recordAction(`Removed execution condition on ${varName}`);
-                try {
-                  const resp = await fetch("/api/model/structural-change", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                      file_path: filePath, ...modelViewOptions(),
-                      changes: { action: "remove_basic_condition", owner_var: varName },
-                    }),
-                  });
-                  if (!resp.ok) return;
-                  const data = await resp.json();
-                  setSource(data.source);
-                  loadModelFromServer(data.model, data.layout);
-                } catch { addNotification("error", "Failed to remove condition"); }
+                await inspectorEdit(
+                  { action: "remove_basic_condition", owner_var: varName },
+                  `Removed execution condition on ${varName}`,
+                  "Failed to remove condition",
+                );
               }}
               data-tip="Remove condition"
               aria-label="Remove condition"
@@ -2821,8 +2583,6 @@ function SchedulingSection({
             allNodeNames={allNodeNames}
             initialSpec={builderMode === "edit" && basicCond ? conditionInfoToSpec(basicCond.condition) : undefined}
             filePath={filePath}
-            setSource={setSource}
-            loadModelFromServer={loadModelFromServer}
             addNotification={addNotification}
             fontScale={fontScale}
             onDone={() => setBuilderMode(false)}
@@ -2981,36 +2741,19 @@ function SchedulingSection({
                   onClick={async () => {
                     if (!filePath || !addTarget) return;
                     setAdding(true);
-                    // Record state before change for undo (#1369).
-                    recordAction(`Added ${addType} condition on ${varName}`);
                     try {
-                      // Need composition varName
-                      const compVarName = useModelStore.getState().compositionNames[0];
-                      const resp = await fetch("/api/model/structural-change", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({
-                          file_path: filePath, ...modelViewOptions(),
-                          changes: {
-                            action: "add_gsc",
-                            composition: compVarName,
-                            owner_var: varName,
-                            gsc_type: addType,
-                            target_vars: [addTarget],
-                          },
-                        }),
-                      });
-                      if (!resp.ok) {
-                        const err = await resp.json();
-                        addNotification("error", err.detail || "Failed to add condition");
-                        return;
-                      }
-                      const data = await resp.json();
-                      setSource(data.source);
-                      loadModelFromServer(data.model, data.layout);
-                      setShowAddForm(false);
-                    } catch {
-                      addNotification("error", "Failed to add condition");
+                      const added = await inspectorEdit(
+                        {
+                          action: "add_gsc",
+                          composition: useModelStore.getState().compositionNames[0],
+                          owner_var: varName,
+                          gsc_type: addType,
+                          target_vars: [addTarget],
+                        },
+                        `Added ${addType} condition on ${varName}`,
+                        "Failed to add condition",
+                      );
+                      if (added) setShowAddForm(false);
                     } finally {
                       setAdding(false);
                     }
@@ -3319,8 +3062,6 @@ function ConditionBuilder({
   allNodeNames,
   initialSpec,
   filePath,
-  setSource,
-  loadModelFromServer,
   addNotification,
   fontScale,
   onDone,
@@ -3329,8 +3070,6 @@ function ConditionBuilder({
   allNodeNames: string[];
   initialSpec?: CondSpec;
   filePath: string | null;
-  setSource: (s: string) => void;
-  loadModelFromServer: (m: any, l?: any) => void;
   addNotification: (type: "error" | "warning" | "info" | "success", msg: string) => void;
   fontScale: number;
   onDone: () => void;
@@ -3346,34 +3085,19 @@ function ConditionBuilder({
     if (!filePath) return;
     setSubmitting(true);
     try {
-      const compVarName = useModelStore.getState().compositionNames[0];
       const change = specToChange(spec);
-      recordAction(`Set execution condition on ${varName}`);
-      const resp = await fetch("/api/model/structural-change", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          file_path: filePath, ...modelViewOptions(),
-          changes: {
-            action: "add_basic_condition",
-            composition: compVarName,
-            owner_var: varName,
-            condition_type: change.type,
-            args: change.args,
-          },
-        }),
-      });
-      if (!resp.ok) {
-        const err = await resp.json().catch(() => ({}));
-        addNotification("error", err.detail || "Failed to set condition");
-        return;
-      }
-      const data = await resp.json();
-      setSource(data.source);
-      loadModelFromServer(data.model, data.layout);
-      onDone();
-    } catch {
-      addNotification("error", "Failed to set condition");
+      const set = await inspectorEdit(
+        {
+          action: "add_basic_condition",
+          composition: useModelStore.getState().compositionNames[0],
+          owner_var: varName,
+          condition_type: change.type,
+          args: change.args,
+        },
+        `Set execution condition on ${varName}`,
+        "Failed to set condition",
+      );
+      if (set) onDone();
     } finally {
       setSubmitting(false);
     }
@@ -3466,28 +3190,14 @@ export function TerminationSection({
   const meta = BASIC_CONDITION_TYPES.find((t) => t.type === condType);
 
   const persist = async (next: Record<string, { type: string; args: Record<string, unknown> }>) => {
-    const { filePath, setSource, loadModelFromServer, activeComposition, compositionNames } =
-      useModelStore.getState();
+    const { filePath, activeComposition, compositionNames } = useModelStore.getState();
     const comp = activeComposition || compositionNames[0];
     if (!filePath || !comp) return false;
-    recordAction("Edit termination conditions");
-    const resp = await fetch("/api/model/structural-change", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        file_path: filePath, ...modelViewOptions(),
-        changes: { action: "set_termination", composition: comp, conditions: next },
-      }),
-    });
-    if (!resp.ok) {
-      const err = await resp.json().catch(() => ({}));
-      useNotificationStore.getState().addNotification("error", err.detail || "Failed to update termination conditions");
-      return false;
-    }
-    const data = await resp.json();
-    setSource(data.source);
-    loadModelFromServer(data.model, data.layout);
-    return true;
+    return inspectorEdit(
+      { action: "set_termination", composition: comp, conditions: next },
+      "Edit termination conditions",
+      "Failed to update termination conditions",
+    );
   };
 
   // Existing conditions, converted to the {type, args} change shape.

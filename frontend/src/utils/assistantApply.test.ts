@@ -27,6 +27,7 @@ beforeEach(() => {
   useModelStore.setState({
     filePath: "/m.py",
     source: "a = 1\n",
+    savedSource: "a = 1\n",
     nodes: [{ id: "a", type: "mechanismNode", position: { x: 0, y: 0 }, data: { label: "a", varName: "a", inputPorts: [{ name: "in" }], outputPorts: [{ name: "out" }] } }] as never,
     setSource,
     flushBuffer: vi.fn(async () => true),
@@ -85,6 +86,13 @@ describe("applyAppEdit (#179)", () => {
     // The route's answer is what reaches the editor, never the proposal's text.
     expect(setSource).toHaveBeenCalledWith("a = 2\n");
     expect(setSource).not.toHaveBeenCalledWith(HOSTILE);
+  });
+
+  it("applies nothing when code that isn't saved can't be saved first (#784)", async () => {
+    useModelStore.setState({ source: "a = 1\ntyped = 1\n", lastGoodSource: "a = 1\ntyped = 1\n", flushBuffer: vi.fn(async () => false) } as never);
+    await expect(applyAppEdit(proposal([{ op: "update_param", args: { var_name: "a", param_name: "slope", new_value: "2" } }]))).rejects.toThrow(/couldn't be saved/);
+    expect(calls).toEqual([]);
+    expect(setSource).not.toHaveBeenCalled();
   });
 
   it("the list of ops is exactly the backend's", () => {

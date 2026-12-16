@@ -18,6 +18,7 @@
 import type { Proposal, ProposalOp } from "@/stores/assistantTypes";
 import { useModelStore } from "@/stores/modelStore";
 import { recordAction } from "./history";
+import { saveTypedCode } from "./modelEdit";
 
 type Applier = (filePath: string, args: Record<string, unknown>) => Promise<void>;
 
@@ -149,7 +150,9 @@ export async function applyAppEdit(proposal: Proposal): Promise<void> {
   const unknown = proposal.ops.find((op) => !isKnownOp(op));
   if (unknown) throw new Error(`refused: "${unknown.op}" isn't a structured edit the page applies`);
   if (proposal.ops.length === 0) throw new Error("refused: the proposal has no ops");
-  await store.flushBuffer();
+  // Code not saved goes in the file first; if it can't, nothing is applied (#784).
+  const refused = await saveTypedCode();
+  if (refused) throw new Error(refused);
   for (const op of proposal.ops) {
     await APP_EDIT_APPLIERS[op.op](filePath, op.args);
   }

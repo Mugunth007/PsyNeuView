@@ -20,7 +20,6 @@ function serve(replies: Record<string, Reply>) {
   );
 }
 
-const loaded = { ok: true, body: { model: { compositions: [{ varName: "comp", nodes: [] }] } } };
 const noop = () => {};
 
 describe("the add functions say whether the add worked (#625)", () => {
@@ -32,37 +31,35 @@ describe("the add functions say whether the add worked (#625)", () => {
       removeItem: (k: string) => void store.delete(k),
       clear: () => store.clear(),
     });
-    useModelStore.setState({ lineMap: {}, lastGraphEdit: null, source: "" } as never);
+    useModelStore.setState({ lineMap: {}, lastGraphEdit: null, filePath: "/m.py", source: "", savedSource: "" } as never);
   });
 
   it("an add the server refuses resolves false", async () => {
-    serve({ "/api/model/load": loaded, "/api/model/structural-change": { ok: false, body: { detail: "read-only file" } } });
+    serve({ "/api/model/structural-change": { ok: false, body: { detail: "read-only file" } } });
     const notes: string[] = [];
-    const ok = await addNodeToModel("/m.py", "DDM", {}, noop, noop, (_t, m) => notes.push(m));
+    const ok = await addNodeToModel("/m.py", "DDM", {}, (_t: string, m: string) => notes.push(m));
     expect(ok).toBe(false);
     expect(notes.join(" ")).toContain("Failed to add node");
   });
 
   it("an add that fails on the way resolves false", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
-      if (url.endsWith("/api/model/load")) return { ok: true, json: async () => loaded.body };
+    vi.stubGlobal("fetch", vi.fn(async () => {
       throw new Error("network down");
     }));
-    expect(await addNodeToModel("/m.py", "DDM", {}, noop, noop, noop)).toBe(false);
+    expect(await addNodeToModel("/m.py", "DDM", {}, noop)).toBe(false);
   });
 
   it("an add that worked resolves true", async () => {
     serve({
-      "/api/model/load": loaded,
       "/api/model/structural-change": { ok: true, body: { source: "x = 1\n", model: { compositions: [] }, layout: {} } },
     });
-    expect(await addNodeToModel("/m.py", "DDM", {}, noop, noop, noop)).toBe(true);
+    expect(await addNodeToModel("/m.py", "DDM", {}, noop)).toBe(true);
   });
 
   it("a function change the server refuses resolves false; one that worked, true", async () => {
     serve({ "/api/model/update-function-type": { ok: false, body: { detail: "no" } } });
-    expect(await setMechanismFunction("/m.py", "a", "a", "Linear", noop, noop, noop)).toBe(false);
+    expect(await setMechanismFunction("/m.py", "a", "a", "Linear", noop)).toBe(false);
     serve({ "/api/model/update-function-type": { ok: true, body: { source: "x = 1\n", model: {} } } });
-    expect(await setMechanismFunction("/m.py", "a", "a", "Linear", noop, noop, noop)).toBe(true);
+    expect(await setMechanismFunction("/m.py", "a", "a", "Linear", noop)).toBe(true);
   });
 });

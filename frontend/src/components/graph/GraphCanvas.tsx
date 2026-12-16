@@ -36,7 +36,7 @@ import { useRefitOnSpaceChange } from "@/hooks/useRefitOnSpaceChange";
 import { clearViewUndo } from "@/utils/viewUndo";
 import { computeShiftTable, shiftPosition, unshiftPosition } from "@/utils/viewTransform";
 
-import { useModelStore, type MechanismData, autoSizeGroups, fitFramesAndMakeRoom, usesFlatPositions, NODE_WIDTH, NODE_HEIGHT } from "@/stores/modelStore";
+import { useModelStore, type MechanismData, autoSizeGroups, fitFramesAndMakeRoom, usesFlatPositions, NODE_WIDTH, NODE_HEIGHT, selectExecPath } from "@/stores/modelStore";
 import { clearDroppedNodes, dropOverlapNotice, overlapNotice, separateOverlappingNodes } from "@/utils/nodeOverlap";
 import { recordAction } from "@/utils/history";
 import { useNotificationStore } from "@/stores/notificationStore";
@@ -90,7 +90,7 @@ import { useEdgeAttach } from "@/stores/edgeAttachStore";
 import { prunePositions } from "@/utils/prunePositions";
 import { useGraphPointerStore } from "@/stores/graphPointerStore";
 import { graphCursorVars, graphPointerClass } from "@/utils/graphCursor";
-import { modelLoadOptions, modelViewOptions } from "@/utils/showGraphLoadRequest";
+import { editModel, putGraphBack, type ModelEditResult } from "@/utils/modelEdit";
 import { clampIoDrag, tidyIoRows } from "@/utils/ioRows";
 import { canvasNodesChanged, ioRowsNotApplying, registerCanvasTidy, useIoRowsStore } from "@/stores/ioRowsStore";
 import { noteDragEnd, noteDragStart, noteLayoutMove } from "@/utils/layoutMoves";
@@ -199,13 +199,17 @@ export function arrowAt(x: number, y: number): { varName: string; label: string 
   return null;
 }
 
+/**
+ * The model the graph is drawn from, for asking PsyNeuLink what connects: the
+ * preview copy while the code isn't saved, so that a node just typed can be
+ * connected too (#784). Asking never writes the file.
+ */
+const drawnModel = () => selectExecPath(useModelStore.getState());
+
 async function createProjectionOnServer(
-  filePath: string,
   sourceNode: string,
   targetNode: string,
   compVarName: string,
-  setSource: (s: string) => void,
-  loadModel: (m: any, l?: any) => void,
   senderPort?: string,
   receiverPort?: string,
   projType?: string,
@@ -213,39 +217,47 @@ async function createProjectionOnServer(
   // port it goes into and, from PsyNeuLink's answer, its own variable.
   extra?: { receiverPortKind?: string; varName?: string },
 ): Promise<boolean> {
-  const { setStatus, clearStatus } = useStatusStore.getState();
   const projName = extra?.varName || `${sourceNode}_to_${targetNode}`.replace(/-\d+/g, "");
-  recordAction(`Added projection ${sourceNode} → ${targetNode}`);
-  setStatus(`Adding projection: ${projName}...`);
-  try {
-    const changes: Record<string, string> = {
-      action: "add_projection",
-      var_name: projName,
-      sender: sourceNode.replace(/-\d+$/, ""),
-      receiver: targetNode.replace(/-\d+$/, ""),
-      composition: compVarName,
-    };
-    if (senderPort) changes.sender_port = senderPort;
-    if (receiverPort) changes.receiver_port = receiverPort;
-    if (projType) changes.type = projType;
-    if (extra?.receiverPortKind) changes.receiver_port_kind = extra.receiverPortKind;
-
-    const resp = await fetch("/api/model/structural-change", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ file_path: filePath, ...modelViewOptions(), changes }),
-    });
-    if (!resp.ok) return false;
-    const data = await resp.json();
+  const changes: Record<string, string> = {
+    action: "add_projection",
+    var_name: projName,
+    sender: sourceNode.replace(/-\d+$/, ""),
+    receiver: targetNode.replace(/-\d+$/, ""),
+    composition: compVarName,
+  };
+  if (senderPort) changes.sender_port = senderPort;
+  if (receiverPort) changes.receiver_port = receiverPort;
+  if (projType) changes.type = projType;
+  if (extra?.receiverPortKind) changes.receiver_port_kind = extra.receiverPortKind;
+  const edit = await editOnGraph(changes, {
+    doing: `Adding projection: ${projName}...`,
+    step: `Added projection ${sourceNode} → ${targetNode}`,
+    failed: "Couldn't add the projection",
     // #353: if what this wrote doesn't run, the warning names this connection.
-    useModelStore.getState().noteGraphEdit("connect", `${changes.sender} to ${changes.receiver}`);
-    setSource(data.source);
-    loadModel(data.model, data.layout);
-    // #625: true only when it was made and the model still runs.
-    return !editBroke(data.model);
-  } catch {
-    // Silently fail — connection will be reverted on next model load
-    return false;
+    beforeLoad: () => useModelStore.getState().noteGraphEdit("connect", `${changes.sender} to ${changes.receiver}`),
+  });
+  // #625: true only when it was made and the model still runs.
+  return edit.ok && !editBroke(edit.reply.model);
+}
+
+/**
+ * An edit made on the canvas. Refused, it says why and draws the graph as it
+ * was: the canvas has already taken the node off, or drawn the arrow, and a
+ * quiet refusal left it showing something the code doesn't have (#1092).
+ */
+async function editOnGraph(
+  changes: Record<string, unknown>,
+  say: { doing: string; step: string; failed: string; beforeLoad?: () => void },
+): Promise<ModelEditResult> {
+  const { setStatus, clearStatus } = useStatusStore.getState();
+  setStatus(say.doing);
+  try {
+    const edit = await editModel("/api/model/structural-change", { changes }, { step: say.step, beforeLoad: say.beforeLoad });
+    if (!edit.ok) {
+      useNotificationStore.getState().addNotification("error", `${say.failed}: ${edit.reason}`);
+      putGraphBack();
+    }
+    return edit;
   } finally {
     clearStatus();
   }
@@ -255,114 +267,30 @@ async function createProjectionOnServer(
 // add_basic_condition call: the owner runs per `conditionType`, with `args`
 // naming any dependency. e.g. WhenFinished + {dependency: "responseLayer"} →
 // `comp.scheduler.add_condition(decisionGate, pnl.WhenFinished(responseLayer))`.
-async function addBasicConditionOnServer(
-  filePath: string,
+function addBasicConditionOnServer(
   composition: string,
   ownerVar: string,
   conditionType: string,
   args: Record<string, unknown>,
-  setSource: (s: string) => void,
-  loadModel: (m: any, l?: any) => void
+  step: string,
 ) {
-  const { setStatus, clearStatus } = useStatusStore.getState();
-  setStatus(`Adding condition: ${ownerVar} ${conditionType}...`);
-  try {
-    const resp = await fetch("/api/model/structural-change", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        file_path: filePath, ...modelViewOptions(),
-        changes: {
-          action: "add_basic_condition",
-          composition,
-          owner_var: ownerVar,
-          condition_type: conditionType,
-          args,
-        },
-      }),
-    });
-    if (!resp.ok) return;
-    const data = await resp.json();
-    setSource(data.source);
-    loadModel(data.model, data.layout);
-  } catch {
-    // Silently fail — condition will be absent on next model load
-  } finally {
-    clearStatus();
-  }
+  return editOnGraph(
+    { action: "add_basic_condition", composition, owner_var: ownerVar, condition_type: conditionType, args },
+    { doing: `Adding condition: ${ownerVar} ${conditionType}...`, step, failed: "Couldn't add the condition" },
+  );
 }
 
-async function deleteNodeOnServer(
-  filePath: string,
-  varNames: string | string[],
-  setSource: (s: string) => void,
-  loadModel: (m: any, l?: any) => void,
-  addNotification: (type: any, msg: string) => void,
-) {
+function deleteNodesOnServer(names: string[]) {
   // #261: several at once is one change to the file, so one Undo.
-  const names = Array.isArray(varNames) ? varNames : [varNames];
-  const varName = names.join(", ");
-  const { setStatus, clearStatus } = useStatusStore.getState();
-  setStatus(`Removing ${names.length > 1 ? "nodes" : "node"}: ${varName}...`);
-  try {
-    const resp = await fetch("/api/model/structural-change", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        file_path: filePath, ...modelViewOptions(),
-        changes:
-          names.length > 1
-            ? { action: "remove_nodes", var_names: names }
-            : { action: "remove_node", var_name: names[0] },
-      }),
-    });
-    if (!resp.ok) {
-      // #1092: this used to `return` silently. React Flow has already taken the
-      // node off the canvas by then, so a quiet return left the user looking at
-      // a deletion that never reached the file — the graph lying about the code.
-      let detail = "the file couldn't be edited";
-      try {
-        const err = await resp.json();
-        if (err?.detail) detail = err.detail;
-      } catch {
-        // Not JSON; the generic wording stands.
-      }
-      addNotification("error", `Failed to delete node: ${detail}`);
-      await resyncFromFile(filePath, setSource, loadModel);
-      return;
-    }
-    const data = await resp.json();
-    setSource(data.source);
-    loadModel(data.model, data.layout);
-    recordAction(`Deleted ${names.length > 1 ? "nodes" : "node"} ${varName}`);
-  } catch (e) {
-    addNotification("error", `Failed to delete node: ${e}`);
-    await resyncFromFile(filePath, setSource, loadModel);
-  } finally {
-    clearStatus();
-  }
-}
-
-/// Re-read the model from disk so a refused edit cannot leave the canvas
-/// showing something the file does not contain. (#1092)
-async function resyncFromFile(
-  filePath: string,
-  setSource: (s: string) => void,
-  loadModel: (m: any, l?: any) => void,
-) {
-  try {
-    const resp = await fetch("/api/model/load", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ file_path: filePath, ...modelLoadOptions() }),
-    });
-    if (!resp.ok) return;
-    const data = await resp.json();
-    setSource(data.source);
-    loadModel(data.model, data.layout);
-  } catch {
-    // The error notification above already told the user the edit did not take.
-  }
+  const what = `${names.length > 1 ? "nodes" : "node"}`;
+  return editOnGraph(
+    names.length > 1 ? { action: "remove_nodes", var_names: names } : { action: "remove_node", var_name: names[0] },
+    {
+      doing: `Removing ${what}: ${names.join(", ")}...`,
+      step: `Deleted ${what} ${names.join(", ")}`,
+      failed: "Failed to delete node",
+    },
+  );
 }
 
 /** #608 decision 3: a short name in the hint is followed by its class name. */
@@ -374,8 +302,6 @@ export function GraphCanvas() {
   const storeNodes = useModelStore((s) => s.nodes);
   const storeEdges = useModelStore((s) => s.edges);
   const filePath = useModelStore((s) => s.filePath);
-  const setSource = useModelStore((s) => s.setSource);
-  const loadModelFromServer = useModelStore((s) => s.loadModelFromServer);
   const setSelectedNodeId = useModelStore((s) => s.setSelectedNodeId);
   const autoLayout = useModelStore((s) => s.autoLayout);
   const pointer = useGraphPointerStore((s) => s.pointer);
@@ -644,7 +570,7 @@ export function GraphCanvas() {
     const resp = await fetch("/api/model/connection-options", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ file_path: filePath, sender, receiver }),
+      body: JSON.stringify({ file_path: drawnModel(), sender, receiver }),
     });
     if (!resp.ok) {
       addNotification("error", "Couldn't work out what to connect.");
@@ -669,24 +595,16 @@ export function GraphCanvas() {
       receiverLabel: onArrow ? onArrow.label : ((node(targetId)?.data as any)?.label as string) || receiver,
     });
   }, [filePath, addNotification]);
-  const makeDraggedConnection = useCallback(async (sender: string, receiver: string, o: ConnectionOption) => {
-    if (!filePath) return;
-    const resp = await fetch("/api/model/load", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ file_path: filePath, ...modelLoadOptions() }),
-    });
-    const data = await resp.json();
+  const makeDraggedConnection = useCallback((sender: string, receiver: string, o: ConnectionOption) => {
     // Into a collapsed composition, PsyNeuLink names the composition holding
     // both ends; otherwise the model's first one, as before.
-    const compVarName = o.composition || data.model?.compositions?.[0]?.varName;
+    const compVarName = o.composition || useModelStore.getState().compositionNames[0];
     if (!compVarName) return;
-    createProjectionOnServer(
-      filePath, sender, receiver, compVarName, setSource, loadModelFromServer,
-      o.sender_port, o.receiver_port, o.type,
+    void createProjectionOnServer(
+      sender, receiver, compVarName, o.sender_port, o.receiver_port, o.type,
       { receiverPortKind: o.receiver_port_kind, varName: o.var_name },
     );
-  }, [filePath, setSource, loadModelFromServer]);
+  }, []);
 
   // #253: while a connection is dragged from a node's connector, PsyNeuLink
   // says which nodes it could be dropped on; they light up, the rest dim.
@@ -698,7 +616,7 @@ export function GraphCanvas() {
     void fetch("/api/model/connection-targets", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ file_path: filePath, sender }),
+      body: JSON.stringify({ file_path: drawnModel(), sender }),
     })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => { if (data?.targets) useConnectTargets.getState().answer(sender, data.targets); })
@@ -730,34 +648,16 @@ export function GraphCanvas() {
 
       // Then persist to .py file
       if (filePath && connection.source && connection.target) {
-        const senderPort = connection.sourceHandle || undefined;
-        const receiverPort = connection.targetHandle || undefined;
-        // Need composition varName
-        const loadAndConnect = async () => {
-          const resp = await fetch("/api/model/load", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ file_path: filePath, ...modelLoadOptions() }),
-          });
-          const data = await resp.json();
-          const compVarName = data.model?.compositions?.[0]?.varName;
-          if (compVarName) {
-            createProjectionOnServer(
-              filePath,
-              connection.source!,
-              connection.target!,
-              compVarName,
-              setSource,
-              loadModelFromServer,
-              senderPort,
-              receiverPort
-            );
-          }
-        };
-        loadAndConnect();
+        const compVarName = useModelStore.getState().compositionNames[0];
+        if (compVarName) {
+          void createProjectionOnServer(
+            connection.source, connection.target, compVarName,
+            connection.sourceHandle || undefined, connection.targetHandle || undefined,
+          );
+        }
       }
     },
-    [filePath, setEdges, setSource, loadModelFromServer, connectFromDrag]
+    [filePath, setEdges, connectFromDrag]
   );
 
   const setSelectedEdgeId = useModelStore((s) => s.setSelectedEdgeId);
@@ -800,11 +700,10 @@ export function GraphCanvas() {
     }
     // #625: Recently Used records it only once it is on the mechanism.
     void setMechanismFunction(
-      filePath, d?.varName || onNode.id, d?.label || d?.varName || onNode.id, fnType,
-      setSource, loadModelFromServer, addNotification,
+      filePath, d?.varName || onNode.id, d?.label || d?.varName || onNode.id, fnType, addNotification,
     ).then((ok) => { if (ok) usePaletteStore.getState().addRecentlyUsed(fnType); });
     return true;
-  }, [filePath, setSource, loadModelFromServer, addNotification]);
+  }, [filePath, addNotification]);
 
   // #696: placements one after another, so each new name is worked out from
   // the model the one before it made (quick clicks never reuse a name).
@@ -874,12 +773,12 @@ export function GraphCanvas() {
     // #625: Recently Used records it only once it was added.
     const point = origin ? { x: at.x - origin.x, y: at.y - origin.y } : at;
     placeQueue.current = placeQueue.current
-      .then(() => addNodeToModel(filePath, pick.type, pick.defaults, setSource, loadModelFromServer, addNotification, point, composition))
+      .then(() => addNodeToModel(filePath, pick.type, pick.defaults, addNotification, point, composition))
       .then((ok) => { if (ok) usePaletteStore.getState().addRecentlyUsed(pick.type); })
       .catch(() => {});
     if (!keep) usePaletteStore.getState().setArmed(null);
     return true;
-  }, [filePath, setSource, loadModelFromServer, addNotification, screenToFlowPosition, getInternalNode, putFunctionOn, setPendingProjectionGesture]);
+  }, [filePath, addNotification, screenToFlowPosition, getInternalNode, putFunctionOn, setPendingProjectionGesture]);
   // #411: picked up from the keyboard, KeyboardPlacer puts it down: at a
   // point it chose (a component, top level), or on the mechanism it chose (a
   // function). The same changes a click makes.
@@ -887,10 +786,10 @@ export function GraphCanvas() {
     const pick = usePaletteStore.getState().armed;
     // #618: a projection is never put down as a node.
     if (!pick || !filePath || isProjectionType(pick.type)) return;
-    void addNodeToModel(filePath, pick.type, pick.defaults, setSource, loadModelFromServer, addNotification, at)
+    void addNodeToModel(filePath, pick.type, pick.defaults, addNotification, at)
       .then((ok) => { if (ok) usePaletteStore.getState().addRecentlyUsed(pick.type); });
     if (!keep) usePaletteStore.getState().setArmed(null);
-  }, [filePath, setSource, loadModelFromServer, addNotification]);
+  }, [filePath, addNotification]);
   const giveFunctionFromKeyboard = useCallback((node: { id: string; type?: string; data?: any }, keep: boolean) => {
     const pick = usePaletteStore.getState().armed;
     if (!pick) return;
@@ -919,20 +818,12 @@ export function GraphCanvas() {
   // #618: the projection, made once its direction is known.
   const makePanelProjection = useCallback(async (d: Direction, projType: string) => {
     if (!filePath) return;
-    const resp = await fetch("/api/model/load", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ file_path: filePath, ...modelLoadOptions() }),
-    });
-    const data = await resp.json();
-    const compVarName = data.model?.compositions?.[0]?.varName;
+    const compVarName = useModelStore.getState().compositionNames[0];
     if (!compVarName) return;
-    const made = await createProjectionOnServer(
-      filePath, d.sender, d.receiver, compVarName, setSource, loadModelFromServer, undefined, undefined, projType,
-    );
+    const made = await createProjectionOnServer(d.sender, d.receiver, compVarName, undefined, undefined, projType);
     // #625: a projection from the panel is recorded once it is made.
     if (made) usePaletteStore.getState().addRecentlyUsed(projType);
-  }, [filePath, setSource, loadModelFromServer]);
+  }, [filePath]);
   // #618: Either order, with both ways possible: which way, asked here.
   const [directionChooser, setDirectionChooser] = useState<
     { x: number; y: number; projType: string; options: Direction[] } | null
@@ -952,7 +843,7 @@ export function GraphCanvas() {
         const r = await fetch("/api/model/connection-targets", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ file_path: filePath, sender }),
+          body: JSON.stringify({ file_path: drawnModel(), sender }),
         });
         return r.ok ? ((await r.json()).targets ?? {}) : {};
       } catch {
@@ -1035,17 +926,12 @@ export function GraphCanvas() {
           useModelStore.getState().activeComposition ||
           useModelStore.getState().compositionNames[0];
         if (comp && filePath) {
-          recordAction(
-            `${gesture.ownerVarName} ${gesture.conditionType}(${targetVar})`
-          );
-          addBasicConditionOnServer(
-            filePath,
+          void addBasicConditionOnServer(
             comp,
             gesture.ownerVarName,
             gesture.conditionType,
             { dependency: targetVar },
-            setSource,
-            loadModelFromServer
+            `${gesture.ownerVarName} ${gesture.conditionType}(${targetVar})`,
           );
         }
         return;
@@ -1324,10 +1210,10 @@ export function GraphCanvas() {
           ? `Delete node "${varNames[0]}"?`
           : `Delete ${varNames.length} nodes (${varNames.join(", ")})?`;
       if (confirm(question)) {
-        void deleteNodeOnServer(filePath, varNames, setSource, loadModelFromServer, addNotification);
+        void deleteNodesOnServer(varNames);
       }
     },
-    [filePath, setSource, loadModelFromServer, addNotification],
+    [filePath, addNotification],
   );
   const deleteSelectedNode = useCallback(() => {
     const { selectedNodeId, selectedEdgeId } = useModelStore.getState();
@@ -1421,11 +1307,11 @@ export function GraphCanvas() {
       // have put it. The projection branch above uses the same point to find a
       // receiver; this is the plain-node case, which used to discard it.
       void addNodeToModel(
-        filePath, mechType, defaults, setSource, loadModelFromServer, addNotification,
+        filePath, mechType, defaults, addNotification,
         screenToFlowPosition({ x: e.clientX, y: e.clientY }),
       ).then((ok) => { if (ok) usePaletteStore.getState().addRecentlyUsed(mechType); });
     },
-    [filePath, setSource, loadModelFromServer, addNotification, setPendingProjectionGesture, screenToFlowPosition, putFunctionOn]
+    [filePath, addNotification, setPendingProjectionGesture, screenToFlowPosition, putFunctionOn]
   );
 
   // Defer rendering ReactFlow until the container has non-zero dimensions.

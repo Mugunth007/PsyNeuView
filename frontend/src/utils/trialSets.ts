@@ -6,8 +6,7 @@
 import { create } from "zustand";
 import type { InputSet } from "@/types/model";
 import { useModelStore } from "@/stores/modelStore";
-import { recordAction } from "@/utils/history";
-import { modelViewOptions } from "@/utils/showGraphLoadRequest";
+import { editModel } from "@/utils/modelEdit";
 import type { TrialInput } from "@/utils/pnlLabels";
 
 /** Where the docs page the hint links to is read. */
@@ -84,26 +83,8 @@ export async function changeTrialSet(
   changes: Record<string, unknown>,
   description: string,
 ): Promise<string | null> {
-  const { filePath } = useModelStore.getState();
-  if (!filePath) return "No model is open";
-  try {
-    // The write is made to the file on disk; unsaved typing must reach it first.
-    await useModelStore.getState().flushBuffer();
-    recordAction(description);
-    const resp = await fetch("/api/model/structural-change", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ file_path: filePath, changes, ...modelViewOptions() }),
-    });
-    const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) return typeof data.detail === "string" ? data.detail : "The code couldn't be changed";
-    const store = useModelStore.getState();
-    store.setSource(data.source);
-    store.loadModelFromServer(data.model, data.layout);
-    return null;
-  } catch (e) {
-    return (e as Error).message;
-  }
+  const edit = await editModel("/api/model/structural-change", { changes }, { step: description });
+  return edit.ok ? null : edit.reason;
 }
 
 /** Read trials from a file's text (a browser) or its path (the Mac app's picker). */

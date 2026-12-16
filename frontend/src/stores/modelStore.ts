@@ -407,6 +407,8 @@ interface ModelState {
 
   // Compositions metadata
   compositionNames: string[];
+  /** The compositions as the last build lists them, with their nodes' names: an edit finds its composition here. */
+  compositionList: { varName?: string; name?: string; nodes: { name?: string; varName?: string }[] }[];
   activeComposition: string | null;
   // #763: executionModes is the per-composition capability matrix from the
   // backend (structure x install availability). Absent on models loaded by an
@@ -815,6 +817,7 @@ export const useModelStore = create<ModelState>((set, get) => ({
   edges: [],
   lineMap: {},
   compositionNames: [],
+  compositionList: [],
   activeComposition: null,
   compositionMeta: {},
   compositionControl: {},
@@ -2358,6 +2361,11 @@ export const useModelStore = create<ModelState>((set, get) => ({
     set({
       ...(markSaved ? { savedSource: get().source, previewPath: null } : {}),
       nodes: layoutNodes, edges, lineMap,
+      compositionList: allComps.map((c: any) => ({
+        varName: c.varName,
+        name: c.name,
+        nodes: (c.nodes || []).map((n: any) => ({ name: n.name, varName: n.varName })),
+      })),
       compositionNames: compNames, activeComposition: activeComp, compositionMeta, compositionControl,
       compositionDisplayNames,
       compositionOptions,

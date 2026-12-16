@@ -16,8 +16,7 @@ import { create } from "zustand";
 import { useModelStore } from "@/stores/modelStore";
 import { useNotificationStore } from "@/stores/notificationStore";
 import { useStatusStore } from "@/stores/statusStore";
-import { recordAction } from "@/utils/history";
-import { modelViewOptions } from "@/utils/showGraphLoadRequest";
+import { editModel } from "@/utils/modelEdit";
 
 export type AddPortKind = "input" | "output" | "control" | "gating";
 
@@ -170,37 +169,12 @@ export function declaredKind(ports: DeclaredPorts, varName: string, shownAs: "in
 // ---- Writing it ---------------------------------------------------------------
 
 async function structuralChange(changes: Record<string, unknown>, done: string): Promise<string | null> {
-  const { filePath } = useModelStore.getState();
-  if (!filePath) return "No model is open.";
   const { setStatus, clearStatus } = useStatusStore.getState();
   setStatus(`${done}…`);
   try {
-    // Unsaved editor text reaches the file first, or the change is made to old code.
-    await useModelStore.getState().flushBuffer();
-    const resp = await fetch("/api/model/structural-change", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ file_path: filePath, ...modelViewOptions(), changes }),
-    });
-    if (!resp.ok) {
-      let detail = `the change was refused (${resp.status})`;
-      try {
-        const err = await resp.json();
-        if (err?.detail) detail = typeof err.detail === "string" ? err.detail : JSON.stringify(err.detail);
-      } catch {
-        // Not JSON; the generic wording stands.
-      }
-      return detail;
-    }
-    const data = await resp.json();
-    const store = useModelStore.getState();
-    store.setSource(data.source);
-    store.loadModelFromServer(data.model, data.layout);
     // One step in History: one Undo takes the whole change back.
-    recordAction(done);
-    return null;
-  } catch (e) {
-    return String(e);
+    const edit = await editModel("/api/model/structural-change", { changes }, { step: done });
+    return edit.ok ? null : edit.reason;
   } finally {
     clearStatus();
   }
