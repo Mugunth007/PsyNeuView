@@ -53,6 +53,12 @@ export interface ModelEditOptions {
   beforeLoad?: (reply: Reply) => unknown;
   /** The code as it should look while the edit is out, or null to leave it as it is. */
   meanwhile?: (source: string) => string | null;
+  /**
+   * Asked once it is this edit's turn and typed code is in the file, so the
+   * page shows the model the edit will change: why it can no longer be made as
+   * it was worked out, or what to add to the request (#770).
+   */
+  ready?: () => string | Record<string, unknown>;
   /** A newer edit with the same key takes the place of one still waiting its turn. */
   replaces?: string;
 }
@@ -161,13 +167,15 @@ async function makeEdit(
   filePath: string,
   route: ModelEditRoute,
   body: Record<string, unknown>,
-  { step, beforeLoad, meanwhile }: ModelEditOptions,
+  { step, beforeLoad, meanwhile, ready }: ModelEditOptions,
 ): Promise<ModelEditResult> {
   const another = { ok: false as const, reason: "Another model was opened first." };
   if (useModelStore.getState().filePath !== filePath) return another;
   const refused = await saveTypedCode();
   if (refused) return { ok: false, reason: refused };
   if (useModelStore.getState().filePath !== filePath) return another;
+  const added = ready?.();
+  if (typeof added === "string") return { ok: false, reason: added };
   // Typed while that code was being saved: the edit is made to what was
   // saved, and the rest is put back on top of it below.
   const base = useModelStore.getState().savedSource ?? useModelStore.getState().source;
@@ -184,7 +192,7 @@ async function makeEdit(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       // The model sent back is in the view shown (#252, #431).
-      body: JSON.stringify({ file_path: filePath, ...modelViewOptions(), ...body }),
+      body: JSON.stringify({ file_path: filePath, ...modelViewOptions(), ...body, ...added }),
     });
     reply = await resp.json().catch(() => null);
     if (!resp.ok || !reply) {
