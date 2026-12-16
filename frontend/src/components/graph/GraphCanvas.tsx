@@ -97,6 +97,7 @@ import { canvasNodesChanged, ioRowsNotApplying, registerCanvasTidy, useIoRowsSto
 import { noteDragEnd, noteDragStart, noteLayoutMove } from "@/utils/layoutMoves";
 import { FIT_SETTLE_MS, noteGraphShown, noteUserViewMove, registerViewFit } from "@/utils/viewFit";
 import { LineNamePlacer } from "./LineNamePlacer";
+import { ScheduleMarks } from "./ScheduleMarks";
 
 /** How long after a model opens (or the view switches) the graph may still settle and be re-fitted (#346). */
 
@@ -1563,6 +1564,8 @@ export function GraphCanvas() {
               <Background />
               {/* #508: line names placed clear of each other and the nodes. */}
               <LineNamePlacer />
+              {/* #770: a clock by each node with a scheduling condition. */}
+              <ScheduleMarks />
               {armed?.viaKeyboard && (
                 <KeyboardPlacer
                   // A new pick starts afresh.

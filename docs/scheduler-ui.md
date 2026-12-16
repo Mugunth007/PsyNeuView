@@ -31,7 +31,11 @@ node's name selects it on the graph.
 
 On the graph: a node's right-click menu has **Remove condition ▸** with each of
 its conditions in words, and **Runs when… finishes**, where the next click is
-the node it waits for. The Delete key doesn't remove conditions.
+the node it waits for. The Delete key doesn't remove conditions. A small clock
+marks each node that has one: hover or focus reads the condition, a click opens
+the node's Scheduling section (Settings ▸ Appearance ▸ Scheduling hides it). It
+is placed clear of the nodes, lines, names and badges; a node with no clear
+place near it has no clock, and only the Inspector says it.
 
 ## Several conditions, and conflicts
 
@@ -65,6 +69,7 @@ decides whether it runs on its turn.
 | Sentences | `frontend/src/utils/schedule.ts` |
 | Contradictions, orders against arrows, conditions that can never be met | `frontend/src/utils/scheduleChecks.ts` |
 | Putting a condition on a node, with the questions | `frontend/src/utils/placeCondition.ts` |
+| The clocks on the graph, and where they go | `frontend/src/components/graph/ScheduleMarks.tsx`, `frontend/src/utils/scheduleMarkPlacement.ts` |
 | The Inspector's sections | `frontend/src/components/inspector/scheduling/` |
 
 A condition the list doesn't know is shown as its code.

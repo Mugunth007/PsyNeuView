@@ -1051,8 +1051,21 @@ settings:
       not recognised read as Below the wheel. Problem reports record each
       wait's start and stop times whatever this says.
 
+  - id: graph-schedule-marks
+    label: Appearance ▸ Scheduling ▸ Clock on nodes with a condition
+    keywords: ["condition", "scheduler", "clock"]
+    home: settings
+    section: appearance
+    storage: browser localStorage (psyneuview.graph.scheduleMarks); inside the Mac app, the app keeps it (PagePreferences, #218)
+    control: setting-graph-schedule-marks
+    notes: >-
+      Shown (default, the owner's decision on #770) or Hidden. A small clock
+      by each node whose schedule has a condition on it, placed clear of the
+      nodes, lines and names; hovering reads the condition, a click opens the
+      node's Scheduling section in the Inspector.
+
   - id: graph-scheduling-arrows
-    label: Appearance ▸ Scheduling arrows ▸ Scheduling-condition arrows
+    label: Appearance ▸ Scheduling ▸ Scheduling-condition arrows
     keywords: ["condition", "scheduler"]
     home: settings
     section: appearance
