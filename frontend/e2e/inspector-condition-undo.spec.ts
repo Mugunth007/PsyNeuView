@@ -144,8 +144,11 @@ test.describe("Inspector condition removes record their own undo step (#1369)", 
     test.setTimeout(180_000);
     const model = scratchModel();
     await openFromPath(page, model);
-    // Hold every preview back, so the typed line reaches no step on its own.
-    await page.route("**/api/model/preview", (route) => route.abort());
+    // Hold the editor's own previews back, so the typed line reaches no step
+    // on its own. The edit's check that the code builds goes through (#784).
+    await page.route("**/api/model/preview", (route) =>
+      route.request().headers()["x-psyneuview-background"] ? route.abort() : route.continue(),
+    );
 
     await editor(page).click();
     await page.keyboard.press("ControlOrMeta+End");
