@@ -10,8 +10,10 @@
 
 import { useModelStore } from "@/stores/modelStore";
 import { useGraphSettings } from "@/stores/graphSettingsStore";
-import { showGraphLoadRequest } from "@/utils/showGraphLoadRequest";
+import { modelLoadOptions } from "@/utils/showGraphLoadRequest";
 import { errorDetail } from "@/utils/errorDetail";
+import { layoutMoveCount } from "@/utils/layoutMoves";
+import { resolveSidecars } from "@/utils/sidecarApi";
 
 // Which of the three graph views is showing (#717): a frame button's reload
 // has to carry the same flags as any other reload, or the canvas silently
@@ -83,52 +85,59 @@ export function sameView(a: GraphView, b: GraphView): boolean {
   );
 }
 
-// Rebuild the graph from the open file with the view settings as they now
-// stand. modelStore reads collapsedCompositions, insetCompositions and
-// focusedComposition at dispatch time, so flipping them isn't enough — the
-// graph has to be rebuilt, and refetching /api/model/load is the cheapest way
-// to do that today without caching raw modelData in the store. Returns null
-// when the graph was rebuilt, else the reason it wasn't.
-//
-// `step` names the History step the rebuild records, "Entered EM" for a
-// frame button (#204); without it the step is called "Model updated".
-export async function rebuildGraph(step?: string): Promise<string | null> {
-  const { filePath, source, savedSource, setSource, loadModelFromServer } = useModelStore.getState();
+/**
+ * Rebuild the graph with the display settings as they now stand: the view,
+ * the folded and entered compositions, learning, the controller, the layout.
+ * modelStore reads those when it builds the graph, so changing one isn't
+ * enough; every display choice comes through here afterwards.
+ *
+ * A display choice never changes the code (#780). With unsaved code in the
+ * editor the graph is built from that code, as typing builds it, and the code
+ * stays unsaved. Loading the file then would put its older text back over it.
+ *
+ * Returns null when the graph was rebuilt, or is about to be by something
+ * newer; else the reason it wasn't. Code that doesn't build keeps the graph on
+ * screen, and the line above it says why.
+ *
+ * `step` names the History step the rebuild records, "Entered EM" for a
+ * frame button (#204); without it the step is called "Model updated".
+ * `yieldToMoves` drops the answer if something was moved on the canvas while
+ * it was out: the Layout: Auto / Custom switch rebuilds only to pick up the
+ * saved layout, and a node dragged since is already saved as that (#444).
+ */
+export async function rebuildGraph(step?: string, opts: { yieldToMoves?: boolean } = {}): Promise<string | null> {
+  const { filePath, source, savedSource } = useModelStore.getState();
   if (!filePath) return null;
-  const gs = useGraphSettings.getState();
+  const movesBefore = layoutMoveCount();
+  const unsaved = source !== savedSource;
+  const post = (url: string, body: object) =>
+    fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   try {
-    // Unsaved edits (#773): the graph is built from the code in the editor.
-    // Loading the file would put its older text back over them.
-    if (source !== savedSource) {
-      const resp = await fetch("/api/model/preview", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ file_path: filePath, source, flat: gs.flat, pytorch: gs.pytorch }),
-      });
-      if (!resp.ok) return await errorDetail(resp);
-      const data = await resp.json();
-      const now = useModelStore.getState();
-      // Edited again, saved, or another model since: that has its own build coming.
-      if (now.filePath !== filePath || now.source !== source || now.savedSource !== savedSource) return null;
-      now.applyPreviewModel(data.model, data.preview_path, source, step);
-      return null;
-    }
-    const resp = await fetch("/api/model/load", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        file_path: filePath,
-        flat: gs.flat,
-        pytorch: gs.pytorch,
-        ...showGraphLoadRequest(),
-      }),
-    });
+    const [resp, sidecars] = await Promise.all([
+      unsaved
+        ? post("/api/model/preview", { file_path: filePath, source, ...modelLoadOptions() })
+        : post("/api/model/load", { file_path: filePath, ...modelLoadOptions() }),
+      // A preview doesn't bring the saved layout with it, and the view being switched to has its own.
+      unsaved ? resolveSidecars(filePath).catch(() => null) : null,
+    ]);
     if (!resp.ok) return await errorDetail(resp);
     const data = await resp.json();
-    setSource(data.source);
+    const now = useModelStore.getState();
+    // Another model, an edit or a save since: this answer isn't for it, and
+    // each of those builds the graph itself, with the same settings.
+    if (now.filePath !== filePath || now.source !== source || now.savedSource !== savedSource) return null;
+    if (opts.yieldToMoves && layoutMoveCount() !== movesBefore) return null;
+    if (unsaved) {
+      const built = now.applyPreviewModel(data.model, data.preview_path, source, {
+        step,
+        layout: sidecars?.layout ?? undefined,
+      });
+      return built ? null : useModelStore.getState().modelError || "the code doesn't build as it stands";
+    }
+    if (data.source) now.setSource(data.source);
     // The labels, bundle and sidecars too: leaving them out clears the
     // sidecar's port labels on every rebuild (#611).
-    loadModelFromServer(data.model, data.layout, data.labels, data.bundle, data.sidecars, { step });
+    now.loadModelFromServer(data.model, data.layout, data.labels, data.bundle, data.sidecars, { step });
     return null;
   } catch (e) {
     return (e as Error).message || "the server could not be reached";
