@@ -14,7 +14,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import path from "path";
 import { mutatingTest as test, expect, VIEW_OPTION_IDS } from "./test-base";
-import { BACKEND_DIR, openModel, settledBoxes } from "./showGraphViews";
+import { BACKEND_DIR, openModel, settledBoxes, viewSelect } from "./showGraphViews";
 
 const canvas = (page: Page) => page.getByTestId("graph-canvas");
 const editor = (page: Page) => page.locator(".cm-content");
@@ -157,6 +157,28 @@ test.describe("a display choice keeps code that isn't saved (#780)", () => {
     await kept(page, opened, "Leave");
     await expect(extra(page)).toHaveCount(1);
     await undoes(page, opened);
+  });
+
+  test("the view menu, without asking @ci", async ({ page }) => {
+    let asked = 0;
+    page.on("dialog", (d) => {
+      asked += 1;
+      void d.accept();
+    });
+    const opened = await openAndType(page, "nested_compositions", "outer_comp");
+    for (const view of ["outer_comp", "inner_comp", "__flat__"]) {
+      await redraws(page, async () => void (await viewSelect(page).selectOption(view)));
+      await kept(page, opened, `view ${view}`);
+    }
+    await expect(extra(page)).toHaveCount(1);
+    await undoes(page, opened);
+    expect(asked, "nothing is lost, so nothing is asked").toBe(0);
+  });
+
+  test("the PyTorch view @ci", async ({ page }) => {
+    const opened = await openAndType(page, "autodiff_feedforward", "autodiff_comp");
+    await redraws(page, async () => void (await viewSelect(page).selectOption("__pytorch__")));
+    await kept(page, opened, "PyTorch view");
   });
 
   test("code that doesn't build stays, with the last graph and the reason @ci", async ({ page }) => {

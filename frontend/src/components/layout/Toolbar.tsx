@@ -35,6 +35,7 @@ import { displayBinding } from "@/shortcuts/binding";
 import { runCommand } from "@/shortcuts/commands";
 import { setPanelVisibleOrExplain } from "@/shortcuts/lastPanel";
 import { useResolvedShortcuts, useShortcutKeys } from "@/shortcuts/useAppShortcuts";
+import { rebuildGraph } from "@/utils/graphView";
 import { focusComposition } from "@/utils/nodeActions";
 import { hasFileBridge, pickSavePath } from "@/utils/fileBridge";
 import { exportAndTell } from "@/utils/exportAndTell";
@@ -1087,8 +1088,7 @@ export function Toolbar() {
       openPath: (path) => loadFromPath(path),
       // #172: the view modes changed back after a walkthrough; same file, same layout.
       reloadView: async () => {
-        const path = useModelStore.getState().filePath;
-        if (path) await loadFromPath(path, { fresh: false });
+        await rebuildGraph();
       },
       // #172: a bundled model as it shipped, so replacing it loses nothing.
       isUntouched: () => {
@@ -2662,13 +2662,13 @@ export function Toolbar() {
               gs.setPytorch(false);
               gs.setFlat(true);
               // Same file, different view — keep the user's layout mode (#906).
-              if (filePath) loadFromPath(filePath, { fresh: false });
+              void rebuildGraph();
               return;
             }
             if (val === "__pytorch__") {
               gs.setFlat(false);
               gs.setPytorch(true);
-              if (filePath) loadFromPath(filePath, { fresh: false });
+              void rebuildGraph();
               return;
             }
             // A specific composition — leave the flattened views.
@@ -2682,7 +2682,7 @@ export function Toolbar() {
             } else {
               useModelStore.getState().setFocusedComposition(null);
               useModelStore.getState().setActiveComposition(val);
-              if (filePath) loadFromPath(filePath, { fresh: false });
+              void rebuildGraph();
             }
           }}
           data-tip="View a composition — nested ones open in focus mode"
