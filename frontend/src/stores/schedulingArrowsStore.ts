@@ -6,7 +6,7 @@
  * PsyNeuLink's show_graph() doesn't draw them, so a canvas without them
  * matches show_graph's picture. Hidden by default since #123 (the clean look,
  * #109); a choice someone already stored wins, so "shown" stays shown. The
- * Scheduler panel lists the conditions either way. Remembered per browser,
+ * Inspector lists the conditions either way. Remembered per browser,
  * like the legend (graphLegendStore); storage can be blocked, so every access
  * is wrapped and the default stands in.
  */

@@ -78,7 +78,7 @@ test("every condition offered can be added, changed, undone and removed", async 
       if (type === "Never") await question(page).getByTestId("schedule-question-go").click();
       await onDisk(file).toMatch(new RegExp(`add_condition\\(B, pnl\\.${type}\\(`));
       const several = ["All", "Any"].includes(type);
-      await expect(section(page).getByTestId("node-condition")).toContainText(several ? "of these are true" : `pnl.${type}(`);
+      await expect(section(page).getByTestId("node-condition")).toContainText(several ? /of these (are|is) true/ : `pnl.${type}(`);
       const added = readFileSync(file, "utf8");
 
       const number = section(page).getByTestId("schedule-number").first();
