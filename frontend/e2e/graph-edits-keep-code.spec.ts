@@ -251,6 +251,51 @@ test.describe("an edit made on the graph keeps code that isn't saved (#784)", ()
     }
   });
 
+  // Undo pressed after the file is written and before the reply is loaded, as
+  // a slow machine allows. Undo took back the typed code, and the reply then
+  // put the edit on top. The reply is held, so this doesn't depend on speed.
+  test("Undo pressed while an edit is being made takes back the edit, not the typed code @ci", async ({ page }) => {
+    const { file, typed } = await openAndType(page);
+    for (const e of named(/^delete a node with the key$/, /^drag a connection to a node$/, /^add a node with a click$/, /^Inspector: remove an execution/, /^Inspector: remove a graph/)) {
+      await test.step(e.name, async () => {
+        await page.keyboard.press("Escape");
+        await closePalette(page);
+        await fitGraph(page);
+        await settledBoxes(page);
+        // Typed just before, so it isn't a step in History yet.
+        const just = `${typed}# just before: ${e.name}\n`;
+        await typeCode(page, just);
+        let release = () => {};
+        const held = new Promise<void>((r) => (release = r));
+        const route = /\/api\/model\/structural-change$/;
+        await page.route(route, async (r) => {
+          const answer = await r.fetch();
+          await held;
+          await r.fulfill({ response: answer });
+        });
+        await e.press(page);
+        const onDisk = expect.poll(() => readFileSync(file, "utf8"), { message: `${e.name}: written`, timeout: 30_000 });
+        if (e.has) await onDisk.toMatch(e.has);
+        if (e.not) await onDisk.not.toMatch(e.not);
+        expect(readFileSync(file, "utf8")).toContain(`# just before: ${e.name}`);
+        await page.getByTestId("undo-button").click();
+        // Long enough for an Undo that doesn't wait to have changed the code.
+        await page.waitForTimeout(500);
+        expect(await code(page), `${e.name}: Undo waits`).toBe(just);
+        const loaded = page.waitForResponse((r) => route.test(r.url()));
+        const undone = page.waitForResponse((r) => r.url().endsWith("/api/model/preview"));
+        release();
+        await loaded;
+        await undone;
+        await settledBoxes(page);
+        expect(await code(page), `${e.name}: only the edit is taken back`).toBe(just);
+        await expect(node(page, "d")).toBeVisible();
+        await expect(unsaved(page)).toBeVisible();
+        await page.unroute(route);
+      });
+    }
+  });
+
   test("code typed just before an edit, and while it is being made, stays @ci", async ({ page }) => {
     const { file, typed } = await openAndType(page);
     // Before the live preview has built it, so it isn't a step in History yet.
