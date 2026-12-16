@@ -1,0 +1,1411 @@
+{
+ "groups": [
+  {
+   "id": "nodes",
+   "label": "After another node"
+  },
+  {
+   "id": "time",
+   "label": "By pass, step, trial or run"
+  },
+  {
+   "id": "value",
+   "label": "By value"
+  },
+  {
+   "id": "simple",
+   "label": "Always or never"
+  },
+  {
+   "id": "combine",
+   "label": "Combine"
+  },
+  {
+   "id": "clock",
+   "label": "By model time"
+  },
+  {
+   "id": "order",
+   "label": "Order of nodes"
+  },
+  {
+   "id": "other",
+   "label": "Others in this PsyNeuLink"
+  }
+ ],
+ "conditions": [
+  {
+   "type": "AfterNCalls",
+   "kind": "condition",
+   "known": true,
+   "group": "nodes",
+   "label": "After it has run N times",
+   "args": [
+    {
+     "name": "dependency",
+     "kind": "node"
+    },
+    {
+     "name": "n",
+     "kind": "count"
+    },
+    {
+     "name": "time_scale",
+     "kind": "scale",
+     "optional": true,
+     "default": "TRIAL"
+    }
+   ],
+   "node": true,
+   "stop": true,
+   "sentence": "after {dependency} has run {n|time|times}",
+   "note": "Then on every pass until the trial ends. Counted afresh in each trial.",
+   "least": 1,
+   "start": 1
+  },
+  {
+   "type": "EveryNCalls",
+   "kind": "condition",
+   "known": true,
+   "group": "nodes",
+   "label": "Every N times it runs",
+   "args": [
+    {
+     "name": "dependency",
+     "kind": "node"
+    },
+    {
+     "name": "n",
+     "kind": "count"
+    }
+   ],
+   "node": true,
+   "stop": false,
+   "sentence": "each time {dependency} has run {n|more time|more times}",
+   "one": "each time {dependency} has run",
+   "note": "Counted afresh in each trial.",
+   "least": 1,
+   "start": 1
+  },
+  {
+   "type": "AtNCalls",
+   "kind": "condition",
+   "known": true,
+   "group": "nodes",
+   "label": "When it has run exactly N times",
+   "args": [
+    {
+     "name": "dependency",
+     "kind": "node"
+    },
+    {
+     "name": "n",
+     "kind": "count"
+    },
+    {
+     "name": "time_scale",
+     "kind": "scale",
+     "optional": true,
+     "default": "TRIAL"
+    }
+   ],
+   "node": true,
+   "stop": true,
+   "sentence": "when {dependency} has run exactly {n|time|times}",
+   "note": "Counted afresh in each trial.",
+   "least": 1,
+   "start": 1
+  },
+  {
+   "type": "AfterCall",
+   "kind": "condition",
+   "known": true,
+   "group": "nodes",
+   "label": "After it has run more than N times",
+   "args": [
+    {
+     "name": "dependency",
+     "kind": "node"
+    },
+    {
+     "name": "n",
+     "kind": "count"
+    },
+    {
+     "name": "time_scale",
+     "kind": "scale",
+     "optional": true,
+     "default": "TRIAL"
+    }
+   ],
+   "node": true,
+   "stop": true,
+   "sentence": "after {dependency} has run more than {n|time|times}",
+   "note": "Counted afresh in each trial.",
+   "least": 1,
+   "start": 1
+  },
+  {
+   "type": "BeforeNCalls",
+   "kind": "condition",
+   "known": true,
+   "group": "nodes",
+   "label": "Until it has run N times",
+   "args": [
+    {
+     "name": "dependency",
+     "kind": "node"
+    },
+    {
+     "name": "n",
+     "kind": "count"
+    },
+    {
+     "name": "time_scale",
+     "kind": "scale",
+     "optional": true,
+     "default": "TRIAL"
+    }
+   ],
+   "node": true,
+   "stop": false,
+   "sentence": "until {dependency} has run {n|time|times}",
+   "note": "Counted afresh in each trial.",
+   "least": 1,
+   "start": 1
+  },
+  {
+   "type": "AfterNCallsCombined",
+   "kind": "condition",
+   "known": true,
+   "group": "nodes",
+   "label": "After several have run N times between them",
+   "args": [
+    {
+     "name": "dependencies",
+     "kind": "nodes",
+     "variadic": true
+    },
+    {
+     "name": "n",
+     "kind": "count"
+    },
+    {
+     "name": "time_scale",
+     "kind": "scale",
+     "optional": true,
+     "default": "TRIAL"
+    }
+   ],
+   "node": true,
+   "stop": true,
+   "sentence": "after {dependencies} have run {n|time|times} between them",
+   "one_of": "after {dependencies} has run {n|time|times}",
+   "note": "Counted afresh in each trial.",
+   "least": 1,
+   "start": 2
+  },
+  {
+   "type": "AllHaveRun",
+   "kind": "condition",
+   "known": true,
+   "group": "nodes",
+   "label": "After several have all run",
+   "args": [
+    {
+     "name": "dependencies",
+     "kind": "nodes",
+     "variadic": true
+    },
+    {
+     "name": "time_scale",
+     "kind": "scale",
+     "optional": true,
+     "default": "TRIAL"
+    }
+   ],
+   "node": true,
+   "stop": true,
+   "sentence": "after {dependencies} have all run",
+   "one_of": "after {dependencies} has run",
+   "none": "when every node has run",
+   "note": "Counted afresh in each trial."
+  },
+  {
+   "type": "JustRan",
+   "kind": "condition",
+   "known": true,
+   "group": "nodes",
+   "label": "Right after it runs",
+   "args": [
+    {
+     "name": "dependency",
+     "kind": "node"
+    }
+   ],
+   "node": true,
+   "stop": false,
+   "sentence": "right after {dependency} runs",
+   "note": "Only if it ran in the step just before."
+  },
+  {
+   "type": "WhenFinished",
+   "kind": "condition",
+   "known": true,
+   "group": "nodes",
+   "label": "When it has finished",
+   "args": [
+    {
+     "name": "dependency",
+     "kind": "node"
+    }
+   ],
+   "node": true,
+   "stop": true,
+   "sentence": "when {dependency} has finished",
+   "note": "Most nodes count as finished from the start. A DDM, or a node with a termination threshold, has finished only once it gets there."
+  },
+  {
+   "type": "WhenFinishedAny",
+   "kind": "condition",
+   "known": true,
+   "group": "nodes",
+   "label": "When any of several has finished",
+   "args": [
+    {
+     "name": "dependencies",
+     "kind": "nodes",
+     "variadic": true
+    }
+   ],
+   "node": true,
+   "stop": true,
+   "sentence": "when any of {dependencies} has finished",
+   "one_of": "when {dependencies} has finished",
+   "none": "when any node has finished",
+   "note": "Most nodes count as finished from the start. A DDM, or a node with a termination threshold, has finished only once it gets there."
+  },
+  {
+   "type": "WhenFinishedAll",
+   "kind": "condition",
+   "known": true,
+   "group": "nodes",
+   "label": "When several have all finished",
+   "args": [
+    {
+     "name": "dependencies",
+     "kind": "nodes",
+     "variadic": true
+    }
+   ],
+   "node": true,
+   "stop": true,
+   "sentence": "when {dependencies} have all finished",
+   "one_of": "when {dependencies} has finished",
+   "none": "when every node has finished",
+   "note": "Most nodes count as finished from the start. A DDM, or a node with a termination threshold, has finished only once it gets there."
+  },
+  {
+   "type": "AtPass",
+   "kind": "condition",
+   "known": true,
+   "group": "time",
+   "label": "On pass N",
+   "args": [
+    {
+     "name": "n",
+     "kind": "count"
+    },
+    {
+     "name": "time_scale",
+     "kind": "scale",
+     "optional": true,
+     "default": "TRIAL"
+    }
+   ],
+   "node": true,
+   "stop": true,
+   "sentence": "on pass {n} of each {time_scale}",
+   "note": "Passes count from 0: the first is pass 0.",
+   "least": 0,
+   "start": 0
+  },
+  {
+   "type": "BeforePass",
+   "kind": "condition",
+   "known": true,
+   "group": "time",
+   "label": "Before pass N",
+   "args": [
+    {
+     "name": "n",
+     "kind": "count"
+    },
+    {
+     "name": "time_scale",
+     "kind": "scale",
+     "optional": true,
+     "default": "TRIAL"
+    }
+   ],
+   "node": true,
+   "stop": false,
+   "sentence": "before pass {n} of each {time_scale}",
+   "note": "Passes count from 0: the first is pass 0.",
+   "least": 1,
+   "start": 1
+  },
+  {
+   "type": "AfterPass",
+   "kind": "condition",
+   "known": true,
+   "group": "time",
+   "label": "After pass N",
+   "args": [
+    {
+     "name": "n",
+     "kind": "count"
+    },
+    {
+     "name": "time_scale",
+     "kind": "scale",
+     "optional": true,
+     "default": "TRIAL"
+    }
+   ],
+   "node": true,
+   "stop": true,
+   "sentence": "after pass {n} of each {time_scale}",
+   "note": "Passes count from 0: the first is pass 0.",
+   "least": 0,
+   "start": 0
+  },
+  {
+   "type": "AfterNPasses",
+   "kind": "condition",
+   "known": true,
+   "group": "time",
+   "label": "After N passes",
+   "args": [
+    {
+     "name": "n",
+     "kind": "count"
+    },
+    {
+     "name": "time_scale",
+     "kind": "scale",
+     "optional": true,
+     "default": "TRIAL"
+    }
+   ],
+   "node": true,
+   "stop": true,
+   "sentence": "after {n|pass|passes} of each {time_scale}",
+   "least": 1,
+   "start": 1
+  },
+  {
+   "type": "EveryNPasses",
+   "kind": "condition",
+   "known": true,
+   "group": "time",
+   "label": "Every N passes",
+   "args": [
+    {
+     "name": "n",
+     "kind": "count"
+    },
+    {
+     "name": "time_scale",
+     "kind": "scale",
+     "optional": true,
+     "default": "TRIAL"
+    }
+   ],
+   "node": true,
+   "stop": false,
+   "sentence": "every {n} passes of each {time_scale}",
+   "one": "on every pass of each {time_scale}",
+   "note": "Starting with the first pass.",
+   "least": 1,
+   "start": 2
+  },
+  {
+   "type": "AtTimeStep",
+   "kind": "condition",
+   "known": true,
+   "group": "time",
+   "label": "On step N",
+   "args": [
+    {
+     "name": "n",
+     "kind": "count"
+    },
+    {
+     "name": "time_scale",
+     "kind": "scale",
+     "optional": true,
+     "default": "TRIAL"
+    }
+   ],
+   "node": true,
+   "stop": true,
+   "sentence": "on step {n} of each {time_scale}",
+   "note": "A step is one set of nodes running together. Steps count from 0.",
+   "least": 0,
+   "start": 0
+  },
+  {
+   "type": "BeforeTimeStep",
+   "kind": "condition",
+   "known": true,
+   "group": "time",
+   "label": "Before step N",
+   "args": [
+    {
+     "name": "n",
+     "kind": "count"
+    },
+    {
+     "name": "time_scale",
+     "kind": "scale",
+     "optional": true,
+     "default": "TRIAL"
+    }
+   ],
+   "node": true,
+   "stop": false,
+   "sentence": "before step {n} of each {time_scale}",
+   "note": "A step is one set of nodes running together. Steps count from 0.",
+   "least": 1,
+   "start": 1
+  },
+  {
+   "type": "AfterTimeStep",
+   "kind": "condition",
+   "known": true,
+   "group": "time",
+   "label": "After step N",
+   "args": [
+    {
+     "name": "n",
+     "kind": "count"
+    },
+    {
+     "name": "time_scale",
+     "kind": "scale",
+     "optional": true,
+     "default": "TRIAL"
+    }
+   ],
+   "node": true,
+   "stop": true,
+   "sentence": "after step {n} of each {time_scale}",
+   "note": "A step is one set of nodes running together. Steps count from 0.",
+   "least": 0,
+   "start": 0
+  },
+  {
+   "type": "AfterNTimeSteps",
+   "kind": "condition",
+   "known": true,
+   "group": "time",
+   "label": "After N steps",
+   "args": [
+    {
+     "name": "n",
+     "kind": "count"
+    },
+    {
+     "name": "time_scale",
+     "kind": "scale",
+     "optional": true,
+     "default": "TRIAL"
+    }
+   ],
+   "node": true,
+   "stop": true,
+   "sentence": "after {n|step|steps} of each {time_scale}",
+   "note": "A step is one set of nodes running together.",
+   "least": 1,
+   "start": 1
+  },
+  {
+   "type": "AtTrial",
+   "kind": "condition",
+   "known": true,
+   "group": "time",
+   "label": "On trial N",
+   "args": [
+    {
+     "name": "n",
+     "kind": "count"
+    },
+    {
+     "name": "time_scale",
+     "kind": "scale",
+     "optional": true,
+     "default": "RUN"
+    }
+   ],
+   "node": true,
+   "stop": true,
+   "sentence": "on trial {n} of each {time_scale}",
+   "note": "Trials count from 0: the first is trial 0.",
+   "least": 0,
+   "start": 0
+  },
+  {
+   "type": "BeforeTrial",
+   "kind": "condition",
+   "known": true,
+   "group": "time",
+   "label": "Before trial N",
+   "args": [
+    {
+     "name": "n",
+     "kind": "count"
+    },
+    {
+     "name": "time_scale",
+     "kind": "scale",
+     "optional": true,
+     "default": "RUN"
+    }
+   ],
+   "node": true,
+   "stop": false,
+   "sentence": "before trial {n} of each {time_scale}",
+   "note": "Trials count from 0: the first is trial 0.",
+   "least": 1,
+   "start": 1
+  },
+  {
+   "type": "AfterTrial",
+   "kind": "condition",
+   "known": true,
+   "group": "time",
+   "label": "After trial N",
+   "args": [
+    {
+     "name": "n",
+     "kind": "count"
+    },
+    {
+     "name": "time_scale",
+     "kind": "scale",
+     "optional": true,
+     "default": "RUN"
+    }
+   ],
+   "node": true,
+   "stop": true,
+   "sentence": "after trial {n} of each {time_scale}",
+   "note": "Trials count from 0: the first is trial 0.",
+   "least": 0,
+   "start": 0
+  },
+  {
+   "type": "AfterNTrials",
+   "kind": "condition",
+   "known": true,
+   "group": "time",
+   "label": "After N trials",
+   "args": [
+    {
+     "name": "n",
+     "kind": "count"
+    },
+    {
+     "name": "time_scale",
+     "kind": "scale",
+     "optional": true,
+     "default": "RUN"
+    }
+   ],
+   "node": true,
+   "stop": true,
+   "sentence": "after {n|trial|trials} of each {time_scale}",
+   "least": 1,
+   "start": 1
+  },
+  {
+   "type": "AtRun",
+   "kind": "condition",
+   "known": true,
+   "group": "time",
+   "label": "On run N",
+   "args": [
+    {
+     "name": "n",
+     "kind": "count"
+    }
+   ],
+   "node": true,
+   "stop": false,
+   "sentence": "on run {n}",
+   "note": "Runs count from 0: the first is run 0.",
+   "least": 0,
+   "start": 0
+  },
+  {
+   "type": "AfterRun",
+   "kind": "condition",
+   "known": true,
+   "group": "time",
+   "label": "After run N",
+   "args": [
+    {
+     "name": "n",
+     "kind": "count"
+    }
+   ],
+   "node": true,
+   "stop": false,
+   "sentence": "after run {n}",
+   "note": "Runs count from 0: the first is run 0.",
+   "least": 0,
+   "start": 0
+  },
+  {
+   "type": "AfterNRuns",
+   "kind": "condition",
+   "known": true,
+   "group": "time",
+   "label": "After N runs",
+   "args": [
+    {
+     "name": "n",
+     "kind": "count"
+    }
+   ],
+   "node": true,
+   "stop": false,
+   "sentence": "after {n|run|runs}",
+   "least": 1,
+   "start": 1
+  },
+  {
+   "type": "AtTrialStart",
+   "kind": "condition",
+   "known": true,
+   "group": "time",
+   "label": "On the first pass of each trial",
+   "args": [],
+   "node": true,
+   "stop": false,
+   "sentence": "on the first pass of each trial"
+  },
+  {
+   "type": "AtTrialNStart",
+   "kind": "condition",
+   "known": true,
+   "group": "time",
+   "label": "On the first pass of trial N",
+   "args": [
+    {
+     "name": "n",
+     "kind": "count"
+    },
+    {
+     "name": "time_scale",
+     "kind": "scale",
+     "optional": true,
+     "default": "RUN"
+    }
+   ],
+   "node": true,
+   "stop": false,
+   "sentence": "on the first pass of trial {n}",
+   "note": "Trials count from 0: the first is trial 0.",
+   "least": 0,
+   "start": 0
+  },
+  {
+   "type": "AtRunStart",
+   "kind": "condition",
+   "known": true,
+   "group": "time",
+   "label": "On the first trial of each run",
+   "args": [],
+   "node": true,
+   "stop": false,
+   "sentence": "on the first trial of each run"
+  },
+  {
+   "type": "AtRunNStart",
+   "kind": "condition",
+   "known": true,
+   "group": "time",
+   "label": "On the first trial of run N",
+   "args": [
+    {
+     "name": "n",
+     "kind": "count"
+    }
+   ],
+   "node": true,
+   "stop": false,
+   "sentence": "on the first trial of run {n}",
+   "note": "Runs count from 0: the first is run 0.",
+   "least": 0,
+   "start": 0
+  },
+  {
+   "type": "Threshold",
+   "kind": "condition",
+   "known": true,
+   "group": "value",
+   "label": "When a node's value passes a threshold",
+   "args": [
+    {
+     "name": "dependency",
+     "kind": "node"
+    },
+    {
+     "name": "parameter",
+     "kind": "parameter"
+    },
+    {
+     "name": "threshold",
+     "kind": "number"
+    },
+    {
+     "name": "comparator",
+     "kind": "comparator"
+    },
+    {
+     "name": "indices",
+     "kind": "indices",
+     "optional": true
+    },
+    {
+     "name": "atol",
+     "kind": "number",
+     "optional": true
+    },
+    {
+     "name": "rtol",
+     "kind": "number",
+     "optional": true
+    }
+   ],
+   "node": true,
+   "stop": true,
+   "sentence": "when {dependency}'s {parameter}{indices} is {comparator} {threshold}{atol}"
+  },
+  {
+   "type": "Always",
+   "kind": "condition",
+   "known": true,
+   "group": "simple",
+   "label": "On every pass",
+   "args": [],
+   "node": true,
+   "stop": false,
+   "sentence": "on every pass",
+   "note": "Even if the nodes before it haven't run."
+  },
+  {
+   "type": "Never",
+   "kind": "condition",
+   "known": true,
+   "group": "simple",
+   "label": "Never",
+   "args": [],
+   "node": true,
+   "stop": false,
+   "sentence": "never"
+  },
+  {
+   "type": "All",
+   "kind": "condition",
+   "known": true,
+   "group": "combine",
+   "label": "All of these are true",
+   "args": [
+    {
+     "name": "conditions",
+     "kind": "conditions",
+     "variadic": true
+    }
+   ],
+   "node": true,
+   "stop": true,
+   "sentence": "when all of these are true: {conditions}",
+   "pair": "when both are true: {conditions}"
+  },
+  {
+   "type": "And",
+   "kind": "condition",
+   "known": true,
+   "group": "combine",
+   "label": "All of these are true",
+   "args": [
+    {
+     "name": "conditions",
+     "kind": "conditions",
+     "variadic": true
+    }
+   ],
+   "node": false,
+   "stop": false,
+   "sentence": "when all of these are true: {conditions}",
+   "pair": "when both are true: {conditions}"
+  },
+  {
+   "type": "Any",
+   "kind": "condition",
+   "known": true,
+   "group": "combine",
+   "label": "Any of these is true",
+   "args": [
+    {
+     "name": "conditions",
+     "kind": "conditions",
+     "variadic": true
+    }
+   ],
+   "node": true,
+   "stop": true,
+   "sentence": "when any of these is true: {conditions}",
+   "pair": "when either is true: {conditions}"
+  },
+  {
+   "type": "Or",
+   "kind": "condition",
+   "known": true,
+   "group": "combine",
+   "label": "Any of these is true",
+   "args": [
+    {
+     "name": "conditions",
+     "kind": "conditions",
+     "variadic": true
+    }
+   ],
+   "node": false,
+   "stop": false,
+   "sentence": "when any of these is true: {conditions}",
+   "pair": "when either is true: {conditions}"
+  },
+  {
+   "type": "Not",
+   "kind": "condition",
+   "known": true,
+   "group": "combine",
+   "label": "This isn't true",
+   "args": [
+    {
+     "name": "condition",
+     "kind": "condition"
+    }
+   ],
+   "node": true,
+   "stop": true,
+   "sentence": "whenever this isn't true: {condition}"
+  },
+  {
+   "type": "NWhen",
+   "kind": "condition",
+   "known": true,
+   "group": "combine",
+   "label": "Only the first N times this is true",
+   "args": [
+    {
+     "name": "condition",
+     "kind": "condition"
+    },
+    {
+     "name": "n",
+     "kind": "count",
+     "optional": true
+    }
+   ],
+   "node": true,
+   "stop": false,
+   "sentence": "only the first {n|time|times} this is true: {condition}",
+   "note": "Counted once for all trials and runs, not afresh in each.",
+   "least": 1,
+   "start": 1
+  },
+  {
+   "type": "TimeInterval",
+   "kind": "condition",
+   "known": true,
+   "group": "clock",
+   "label": "Every so much time",
+   "args": [
+    {
+     "name": "repeat",
+     "kind": "duration",
+     "optional": true
+    },
+    {
+     "name": "start",
+     "kind": "duration",
+     "optional": true
+    },
+    {
+     "name": "end",
+     "kind": "duration",
+     "optional": true
+    },
+    {
+     "name": "unit",
+     "kind": "other",
+     "optional": true
+    },
+    {
+     "name": "start_inclusive",
+     "kind": "other",
+     "optional": true
+    },
+    {
+     "name": "end_inclusive",
+     "kind": "other",
+     "optional": true
+    }
+   ],
+   "node": true,
+   "stop": false,
+   "sentence": "{interval}",
+   "note": "In model time, not seconds on a clock. Not for a composition inside another."
+  },
+  {
+   "type": "TimeTermination",
+   "kind": "condition",
+   "known": true,
+   "group": "clock",
+   "label": "After an amount of time",
+   "args": [
+    {
+     "name": "t",
+     "kind": "duration"
+    },
+    {
+     "name": "inclusive",
+     "kind": "other",
+     "optional": true
+    },
+    {
+     "name": "unit",
+     "kind": "other",
+     "optional": true
+    }
+   ],
+   "node": false,
+   "stop": true,
+   "sentence": "after {t} of model time",
+   "note": "Use it with a time interval on a node. Without one, the trial ends before anything runs."
+  },
+  {
+   "type": "BeforeNode",
+   "kind": "ordering",
+   "known": true,
+   "group": "order",
+   "label": "Before another node",
+   "args": [
+    {
+     "name": "nodes",
+     "kind": "nodes",
+     "variadic": true,
+     "single": true
+    },
+    {
+     "name": "owner_senders",
+     "kind": "other",
+     "optional": true
+    },
+    {
+     "name": "owner_receivers",
+     "kind": "other",
+     "optional": true
+    },
+    {
+     "name": "subject_senders",
+     "kind": "other",
+     "optional": true
+    },
+    {
+     "name": "subject_receivers",
+     "kind": "other",
+     "optional": true
+    },
+    {
+     "name": "reconnect_non_subject_receivers",
+     "kind": "other",
+     "optional": true
+    },
+    {
+     "name": "remove_new_self_referential_edges",
+     "kind": "other",
+     "optional": true
+    },
+    {
+     "name": "prune_cycles",
+     "kind": "other",
+     "optional": true
+    },
+    {
+     "name": "ignore_conflicts",
+     "kind": "other",
+     "optional": true
+    }
+   ],
+   "node": true,
+   "stop": false,
+   "sentence": "before {nodes} in each pass"
+  },
+  {
+   "type": "BeforeNodes",
+   "kind": "ordering",
+   "known": true,
+   "group": "order",
+   "label": "Before several nodes",
+   "args": [
+    {
+     "name": "nodes",
+     "kind": "nodes",
+     "variadic": true
+    },
+    {
+     "name": "owner_senders",
+     "kind": "other",
+     "optional": true
+    },
+    {
+     "name": "owner_receivers",
+     "kind": "other",
+     "optional": true
+    },
+    {
+     "name": "subject_senders",
+     "kind": "other",
+     "optional": true
+    },
+    {
+     "name": "subject_receivers",
+     "kind": "other",
+     "optional": true
+    },
+    {
+     "name": "reconnect_non_subject_receivers",
+     "kind": "other",
+     "optional": true
+    },
+    {
+     "name": "remove_new_self_referential_edges",
+     "kind": "other",
+     "optional": true
+    },
+    {
+     "name": "prune_cycles",
+     "kind": "other",
+     "optional": true
+    },
+    {
+     "name": "ignore_conflicts",
+     "kind": "other",
+     "optional": true
+    }
+   ],
+   "node": true,
+   "stop": false,
+   "sentence": "before {nodes} in each pass"
+  },
+  {
+   "type": "AfterNode",
+   "kind": "ordering",
+   "known": true,
+   "group": "order",
+   "label": "After another node",
+   "args": [
+    {
+     "name": "nodes",
+     "kind": "nodes",
+     "variadic": true,
+     "single": true
+    },
+    {
+     "name": "owner_senders",
+     "kind": "other",
+     "optional": true
+    },
+    {
+     "name": "owner_receivers",
+     "kind": "other",
+     "optional": true
+    },
+    {
+     "name": "subject_senders",
+     "kind": "other",
+     "optional": true
+    },
+    {
+     "name": "subject_receivers",
+     "kind": "other",
+     "optional": true
+    },
+    {
+     "name": "reconnect_non_subject_receivers",
+     "kind": "other",
+     "optional": true
+    },
+    {
+     "name": "remove_new_self_referential_edges",
+     "kind": "other",
+     "optional": true
+    },
+    {
+     "name": "prune_cycles",
+     "kind": "other",
+     "optional": true
+    },
+    {
+     "name": "ignore_conflicts",
+     "kind": "other",
+     "optional": true
+    }
+   ],
+   "node": true,
+   "stop": false,
+   "sentence": "after {nodes} in each pass"
+  },
+  {
+   "type": "AfterNodes",
+   "kind": "ordering",
+   "known": true,
+   "group": "order",
+   "label": "After several nodes",
+   "args": [
+    {
+     "name": "nodes",
+     "kind": "nodes",
+     "variadic": true
+    },
+    {
+     "name": "owner_senders",
+     "kind": "other",
+     "optional": true
+    },
+    {
+     "name": "owner_receivers",
+     "kind": "other",
+     "optional": true
+    },
+    {
+     "name": "subject_senders",
+     "kind": "other",
+     "optional": true
+    },
+    {
+     "name": "subject_receivers",
+     "kind": "other",
+     "optional": true
+    },
+    {
+     "name": "reconnect_non_subject_receivers",
+     "kind": "other",
+     "optional": true
+    },
+    {
+     "name": "remove_new_self_referential_edges",
+     "kind": "other",
+     "optional": true
+    },
+    {
+     "name": "prune_cycles",
+     "kind": "other",
+     "optional": true
+    },
+    {
+     "name": "ignore_conflicts",
+     "kind": "other",
+     "optional": true
+    }
+   ],
+   "node": true,
+   "stop": false,
+   "sentence": "after {nodes} in each pass"
+  },
+  {
+   "type": "WithNode",
+   "kind": "ordering",
+   "known": true,
+   "group": "order",
+   "label": "In the same step as another node",
+   "args": [
+    {
+     "name": "node",
+     "kind": "node"
+    },
+    {
+     "name": "owner_receivers",
+     "kind": "other",
+     "optional": true
+    },
+    {
+     "name": "subject_receivers",
+     "kind": "other",
+     "optional": true
+    },
+    {
+     "name": "reconnect_non_subject_receivers",
+     "kind": "other",
+     "optional": true
+    },
+    {
+     "name": "remove_new_self_referential_edges",
+     "kind": "other",
+     "optional": true
+    },
+    {
+     "name": "prune_cycles",
+     "kind": "other",
+     "optional": true
+    },
+    {
+     "name": "ignore_conflicts",
+     "kind": "other",
+     "optional": true
+    }
+   ],
+   "node": true,
+   "stop": false,
+   "sentence": "in the same step as {nodes}"
+  },
+  {
+   "type": "AddEdgeTo",
+   "kind": "ordering",
+   "known": true,
+   "group": "order",
+   "label": "Makes another node wait for it",
+   "args": [
+    {
+     "name": "nodes",
+     "kind": "nodes",
+     "variadic": true,
+     "single": true
+    }
+   ],
+   "node": true,
+   "stop": false,
+   "sentence": "first: {nodes} waits for it, as if they were connected"
+  },
+  {
+   "type": "RemoveEdgeFrom",
+   "kind": "ordering",
+   "known": true,
+   "group": "order",
+   "label": "Doesn't wait for another node",
+   "args": [
+    {
+     "name": "nodes",
+     "kind": "nodes",
+     "variadic": true,
+     "single": true
+    }
+   ],
+   "node": true,
+   "stop": false,
+   "sentence": "without waiting for {nodes}, even if they are connected"
+  },
+  {
+   "type": "Condition",
+   "kind": "condition",
+   "known": false,
+   "group": "other",
+   "label": "Condition",
+   "args": [
+    {
+     "name": "func",
+     "kind": "other"
+    },
+    {
+     "name": "args",
+     "kind": "other",
+     "variadic": true
+    }
+   ],
+   "node": false,
+   "stop": false
+  },
+  {
+   "type": "CustomGraphStructureCondition",
+   "kind": "ordering",
+   "known": false,
+   "group": "other",
+   "label": "CustomGraphStructureCondition",
+   "args": [
+    {
+     "name": "process_graph_function",
+     "kind": "other"
+    }
+   ],
+   "node": false,
+   "stop": false
+  },
+  {
+   "type": "When",
+   "kind": "condition",
+   "known": false,
+   "group": "other",
+   "label": "When",
+   "args": [
+    {
+     "name": "func",
+     "kind": "other"
+    },
+    {
+     "name": "args",
+     "kind": "other",
+     "variadic": true
+    }
+   ],
+   "node": false,
+   "stop": false
+  },
+  {
+   "type": "While",
+   "kind": "condition",
+   "known": false,
+   "group": "other",
+   "label": "While",
+   "args": [
+    {
+     "name": "func",
+     "kind": "other"
+    },
+    {
+     "name": "args",
+     "kind": "other",
+     "variadic": true
+    }
+   ],
+   "node": false,
+   "stop": false
+  },
+  {
+   "type": "WhileNot",
+   "kind": "condition",
+   "known": false,
+   "group": "other",
+   "label": "WhileNot",
+   "args": [
+    {
+     "name": "func",
+     "kind": "other"
+    },
+    {
+     "name": "args",
+     "kind": "other",
+     "variadic": true
+    }
+   ],
+   "node": false,
+   "stop": false
+  }
+ ],
+ "pnlVersion": "test"
+}
