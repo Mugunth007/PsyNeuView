@@ -20,14 +20,11 @@ import { applyLayout } from "@/utils/layout";
 import { applyShowGraphLayoutNow } from "@/hooks/useShowGraphLayout";
 import { LAYOUT_STYLES } from "@/stores/graphLayoutDefaultStore";
 import { toggleColours } from "@/components/common/toolbarStyles";
-import { showGraphLoadRequest } from "@/utils/showGraphLoadRequest";
-import { layoutMoveCount } from "@/utils/layoutMoves";
+import { rebuildGraph } from "@/utils/graphView";
 import { GraphViewOptionsMenu } from "./GraphViewOptionsMenu";
 
 export function GraphToolbar() {
   const filePath = useModelStore((s) => s.filePath);
-  const setSource = useModelStore((s) => s.setSource);
-  const loadModelFromServer = useModelStore((s) => s.loadModelFromServer);
   const autoLayout = useModelStore((s) => s.autoLayout);
   const setAutoLayout = useModelStore((s) => s.setAutoLayout);
 
@@ -35,40 +32,6 @@ export function GraphToolbar() {
   const layoutStyle = useGraphSettings((s) => s.layoutStyle);
 
   const paletteOpen = usePaletteStore((s) => s.isOpen);
-
-  // `yieldToMoves`: drop the reply if the user moved something on the canvas
-  // while it was out. The Layout: Auto / Custom switch reloads only to pick
-  // up the saved layout, and a node dragged in the meantime used to be put
-  // back when the reply landed (#444). Its drag is already saved as the
-  // custom layout, so what is on screen is right.
-  const reloadModel = useCallback((opts: { yieldToMoves?: boolean } = {}) => {
-    if (!filePath) return;
-    const movesBefore = layoutMoveCount();
-    fetch("/api/model/load", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      // #658: read flat fresh from the store so a just-flipped toggle reloads
-      // with the new value (avoids a stale closure on the captured `flat`).
-      body: JSON.stringify({
-        file_path: filePath,
-        flat: useGraphSettings.getState().flat,
-        pytorch: useGraphSettings.getState().pytorch,
-      ...showGraphLoadRequest(),
-      }),
-    })
-      .then((r) => r.json())
-      .then((data) => {
-        // Another model opened since: this reply is for the old one.
-        if (useModelStore.getState().filePath !== filePath) return;
-        if (opts.yieldToMoves && layoutMoveCount() !== movesBefore) return;
-        if (data.source) setSource(data.source);
-        // Pass the sidecar labels/bundle/variants the reload just fetched —
-        // omitting them makes loadModelFromServer clear modelLabels, which
-        // dropped the YAML port labels on every Auto↔Custom layout switch (#611).
-        loadModelFromServer(data.model, data.layout, data.labels, data.bundle, data.sidecars);
-      })
-      .catch(() => {});
-  }, [filePath, setSource, loadModelFromServer]);
 
   // Persist a fresh node layout to the server (shared by Reset / Flip).
   const saveLayout = useCallback(
@@ -156,7 +119,7 @@ export function GraphToolbar() {
         onClick={() => {
           const next = !autoLayout;
           setAutoLayout(next);
-          reloadModel({ yieldToMoves: true });
+          void rebuildGraph(undefined, { yieldToMoves: true });
         }}
         style={{
           fontSize: "var(--pnv-fs-11)",
@@ -256,7 +219,6 @@ export function GraphToolbar() {
       <span style={{ width: 1, height: 20, background: "var(--pnv-border-light)", margin: "0 4px" }} />
 
       <GraphViewOptionsMenu
-        reloadModel={reloadModel}
         flipVertical={flipVertical}
         flipHorizontal={flipHorizontal}
         expandAll={expandAll}

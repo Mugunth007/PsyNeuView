@@ -26,7 +26,7 @@ import { savedOn, useLayoutUpdateStore } from "@/stores/layoutUpdateStore";
 import { useModelStore } from "@/stores/modelStore";
 import { useNotificationStore } from "@/stores/notificationStore";
 import { useGraphSettings } from "@/stores/graphSettingsStore";
-import { showGraphLoadRequest } from "@/utils/showGraphLoadRequest";
+import { rebuildGraph } from "@/utils/graphView";
 
 /** Whether the strip is up: a question, about the model that is open. */
 export function useLayoutUpdateShowing(): boolean {
@@ -58,21 +58,8 @@ export function LayoutUpdateNotice() {
       // Show it: the saved layout, now the reference one.
       const store = useModelStore.getState();
       store.setAutoLayout(false);
-      const reload = await fetch("/api/model/load", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          file_path: offer.path,
-          flat: useGraphSettings.getState().flat,
-          pytorch: useGraphSettings.getState().pytorch,
-          ...showGraphLoadRequest(),
-        }),
-      });
-      if (reload.ok && useModelStore.getState().filePath === offer.path) {
-        const data = await reload.json();
-        if (data.source) store.setSource(data.source);
-        store.loadModelFromServer(data.model, data.layout, data.labels, data.bundle, data.sidecars);
-      }
+      const why = await rebuildGraph();
+      if (why) throw new Error(why);
       addNotification(
         "success",
         `Now showing the updated reference layout. Yours is kept as the layout "${out.kept}" (code editor ▸ Layout).`,

@@ -33,6 +33,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { EDGE_ROUTING_OPTIONS, useGraphSettings, type GraphDirection } from "@/stores/graphSettingsStore";
+import { rebuildGraph } from "@/utils/graphView";
 import { useModelStore } from "@/stores/modelStore";
 import { applyLayout } from "@/utils/layout";
 import { DialogHeader } from "@/components/common/dialog/DialogHeader";
@@ -44,8 +45,6 @@ import { Z_MENU } from "@/constants/zLayers";
 import { useT } from "@/i18n/language";
 
 interface Props {
-  /** Reload the model: the "What the graph shows" options rebuild the graph. */
-  reloadModel: () => void;
   flipVertical: () => void;
   flipHorizontal: () => void;
   expandAll: () => void;
@@ -77,7 +76,7 @@ function place(button: DOMRect): Placement {
   return { top, left, width, maxHeight: Math.max(160, vh - top - MARGIN), twoColumns };
 }
 
-export function GraphViewOptionsMenu({ reloadModel, flipVertical, flipHorizontal, expandAll, collapseAll }: Props) {
+export function GraphViewOptionsMenu({ flipVertical, flipHorizontal, expandAll, collapseAll }: Props) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [placement, setPlacement] = useState<Placement | null>(null);
@@ -194,7 +193,7 @@ export function GraphViewOptionsMenu({ reloadModel, flipVertical, flipHorizontal
               </div>
               <div>
                 <LinesGroup onOpenSettings={close} />
-                <ContentsGroup reloadModel={reloadModel} />
+                <ContentsGroup />
               </div>
             </div>
           </div>,
@@ -375,12 +374,12 @@ function LinesGroup({ onOpenSettings }: { onOpenSettings: () => void }) {
   );
 }
 
-function ContentsGroup({ reloadModel }: { reloadModel: () => void }) {
+function ContentsGroup() {
   const g = useGraphSettings();
-  // Each of these rebuilds the graph, so it reloads the model as it did in More ▾.
+  // Each of these rebuilds the graph, from the code in the editor (#780).
   const flip = (set: (v: boolean) => void) => (v: boolean) => {
     set(v);
-    reloadModel();
+    void rebuildGraph();
   };
   return (
     <Group title="What the graph shows" note="Each rebuilds the graph">
