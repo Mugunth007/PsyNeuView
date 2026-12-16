@@ -29,8 +29,15 @@ const RELEASES = {
   offline: false, python_version: "3.13.7", in_use: "0.20.2.0", releases_dir: "/Users/someone/.psyneuview/releases",
 };
 
+/**
+ * The time these tests run at, in the page too (see stub): noon. With the real
+ * time, "twenty minutes ago" was yesterday from 0:00 to 0:20, and the app
+ * rightly showed its date, so the tests failed at that hour.
+ */
+const NOW = new Date(2026, 9, 6, 12, 0);
+const nowS = () => Math.floor(NOW.getTime() / 1000);
 /** A check recorded twenty minutes ago, today. */
-const checkedAt = () => Math.floor(Date.now() / 1000) - 20 * 60;
+const checkedAt = () => nowS() - 20 * 60;
 
 function freshness(behind: number) {
   return {
@@ -53,6 +60,7 @@ const checkout = (over: Record<string, unknown> = {}) => ({
 });
 
 async function stub(page: Page, state: { installed: object; updates: Record<string, unknown> }) {
+  await page.clock.setFixedTime(NOW);
   await page.route("**/api/settings/info", async (r) => {
     const real = await (await r.fetch()).json();
     return r.fulfill({ json: { ...real, psyneulink: state.installed } });
@@ -85,7 +93,7 @@ test("General: behind shows the count and when it was checked; Check now asks th
   const posted: string[] = [];
   await page.route("**/api/settings/pnl-updates/check", (r) => {
     posted.push("check");
-    state.updates = { ...state.updates, last_result: result(devel, { freshness: freshness(5) }), last_check_at: Math.floor(Date.now() / 1000) };
+    state.updates = { ...state.updates, last_result: result(devel, { freshness: freshness(5) }), last_check_at: nowS() };
     return r.fulfill({ json: { installed: state.installed, ...state.updates } });
   });
   await page.route("**/api/settings/pnl-updates/auto-update", (r) => {
