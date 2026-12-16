@@ -18,6 +18,8 @@ dependencies = [
     "pyflakes>=3.2",
     # PsyNeuView's MCP server for Claude Desktop and Claude Code (#201): app/mcp_server.py.
     "mcp>=2.3,<3",
+    # Direct HTTP client used by pnl_freshness.py and pnl_releases.py (#789).
+    "httpx>=0.27.0",
 ]
 
 [project.optional-dependencies]
