@@ -14,6 +14,7 @@ import { useGraphSettings } from "@/stores/graphSettingsStore";
 import { useHistoryStore, type Snapshot } from "@/stores/historyStore";
 import { useNotificationStore } from "@/stores/notificationStore";
 import { record } from "@/utils/activityLog";
+import { afterEdits } from "@/utils/editQueue";
 import { recordAction } from "@/utils/history";
 import { putBackSidecars, reloadSidecars } from "@/utils/checkpointSidecars";
 import { applyView, captureView, rebuildGraph, sameView } from "@/utils/graphView";
@@ -81,6 +82,11 @@ export function historyMoveCount(): number {
  * is History's, as before; a re-fit never stands between two model edits.
  */
 export function applyHistoryStep(redo: boolean): Promise<void> {
+  // An edit on its way is the latest thing done, so it is what Undo takes back (#784).
+  return afterEdits(() => applyHistoryStepNow(redo));
+}
+
+function applyHistoryStepNow(redo: boolean): Promise<void> {
   if (!redo) {
     // Undo goes back in time order (#533): code typed after the re-fit is
     // newer and goes first (it is taken as a step, which leaves the re-fit
@@ -97,7 +103,7 @@ export function applyHistoryStep(redo: boolean): Promise<void> {
     showRefitNotice("redo");
     return Promise.resolve();
   }
-  return moveInHistory(redo, 1, "step");
+  return startMove(redo, 1, "step");
 }
 
 /** The notice for an undone or redone re-fit, with the way back (#533). */
@@ -125,9 +131,11 @@ function showRefitNotice(direction: "undo" | "redo") {
  * notice ("Went back 20 steps, to Edit 37"). #1377.
  */
 export function goToHistoryStep(index: number): Promise<void> {
-  const delta = index - (useHistoryStore.getState().past.length - 1);
-  if (delta === 0) return Promise.resolve();
-  return moveInHistory(delta > 0, Math.abs(delta), "jump");
+  return afterEdits(() => {
+    const delta = index - (useHistoryStore.getState().past.length - 1);
+    if (delta === 0) return Promise.resolve();
+    return startMove(delta > 0, Math.abs(delta), "jump");
+  });
 }
 
 /** What a step is called in a notice; the first step is "the start". */
@@ -166,6 +174,10 @@ function showMoveNotice(b: Burst, single: string) {
  * a notice's button is one action of its own.
  */
 export function moveInHistory(redo: boolean, steps: number, origin: HistoryMoveOrigin): Promise<void> {
+  return afterEdits(() => startMove(redo, steps, origin));
+}
+
+function startMove(redo: boolean, steps: number, origin: HistoryMoveOrigin): Promise<void> {
   // The wheel of patience covers the whole step, backend and page (#38).
   return withBusy(redo ? "redo" : "undo", moveInHistoryNow(redo, steps, origin));
 }

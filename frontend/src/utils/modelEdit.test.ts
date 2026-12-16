@@ -4,6 +4,7 @@
  * themselves, pressed in the page, are in e2e/graph-edits-keep-code.spec.ts.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { applyHistoryStep } from "@/hooks/useUndoRedo";
 import { useHistoryStore } from "@/stores/historyStore";
 import { useModelStore } from "@/stores/modelStore";
 import { editModel, withTypedSince } from "./modelEdit";
@@ -130,6 +131,34 @@ describe("edits in turn (#784)", () => {
     expect((await edit).ok).toBe(true);
     expect(state().source).toBe(`top = 0\n${SAVED}c = 4\n`);
     expect(state().savedSource).toBe(`${SAVED}c = 4\n`);
+  });
+
+  it("Undo pressed while an edit is out waits for it and takes back only the edit", async () => {
+    let release = () => {};
+    hold = new Promise<void>((r) => (release = r));
+    state().setSource(TYPED);
+    const edit = change("add_node");
+    await vi.waitFor(() => expect(asked).toContain("structural-change"));
+    const undo = applyHistoryStep(false);
+    release();
+    await edit;
+    expect(state().source).toBe(`${TYPED}c = 4\n`);
+    await undo;
+    expect(state().source).toBe(TYPED);
+    expect(file).toBe(`${TYPED}c = 4\n`);
+  });
+
+  it("Undo keeps its place: an edit asked for after it is made after it", async () => {
+    let release = () => {};
+    hold = new Promise<void>((r) => (release = r));
+    state().setSource(TYPED);
+    const first = change("add_node");
+    await vi.waitFor(() => expect(asked).toContain("structural-change"));
+    const undo = applyHistoryStep(false);
+    const second = change("add_node");
+    release();
+    await Promise.all([first, undo, second]);
+    expect(state().source).toBe(`${TYPED}c = 4\n`);
   });
 
   it("two made together are made one after the other, the second to the first's code", async () => {

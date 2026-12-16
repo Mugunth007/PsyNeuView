@@ -17,6 +17,7 @@
  *    it can't be, the edit is refused and the code stays in the editor.
  * 4. The edit is made and loaded as one step, so one Undo takes back the edit
  *    and leaves what was typed.
+ *    Undo pressed before it is loaded waits for it (editQueue.ts).
  * 5. Code typed while the edit was out is kept, on top of the edit.
  *
  * modelEditGuard.test.ts fails when a request that changes the code is sent
@@ -26,6 +27,7 @@
 import { recordPendingCodeEdit } from "@/hooks/useUndoRedo";
 import { useHistoryStore } from "@/stores/historyStore";
 import { useModelStore } from "@/stores/modelStore";
+import { inTurn } from "@/utils/editQueue";
 import { rebuildGraph } from "@/utils/graphView";
 import { recordAction } from "@/utils/history";
 import { diffLines } from "@/utils/lineDiff";
@@ -134,7 +136,6 @@ function recordStep(step: string) {
   }
 }
 
-let last: Promise<unknown> = Promise.resolve();
 const newest = new Map<string, number>();
 let count = 0;
 
@@ -148,7 +149,7 @@ export function editModel(
   if (!filePath) return Promise.resolve({ ok: false, reason: NO_MODEL });
   const number = ++count;
   if (options.replaces) newest.set(options.replaces, number);
-  const run = last.then(async (): Promise<ModelEditResult> => {
+  return inTurn(async (): Promise<ModelEditResult> => {
     if (options.replaces) {
       if (newest.get(options.replaces) !== number) return { ok: false, reason: "", replaced: true };
       newest.delete(options.replaces);
@@ -159,8 +160,6 @@ export function editModel(
       return { ok: false, reason: (e as Error).message || String(e) };
     }
   });
-  last = run;
-  return run;
 }
 
 async function makeEdit(
