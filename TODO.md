@@ -264,9 +264,8 @@ for PsyNeuView's canvas. Source:
 
 # Scheduling ([archive#377](https://github.com/jonhanke-nam/PsyNeuView-archive/issues/377) umbrella)
 
-The scheduler as a first-class editable surface. Plan lives in umbrella
-**[archive#377](https://github.com/jonhanke-nam/PsyNeuView-archive/issues/377)** and its sub-issues (**[archive#379](https://github.com/jonhanke-nam/PsyNeuView-archive/issues/379)–[archive#389](https://github.com/jonhanke-nam/PsyNeuView-archive/issues/389)**): consolidated scheduler panel,
-editable mode / termination / composite conditions, full PsyNeuLink
+The schedule lives in the Inspector ([#770](https://github.com/jonhanke-nam/PsyNeuView/issues/770), [docs/scheduler-ui.md](docs/scheduler-ui.md)). The earlier plan was umbrella
+**[archive#377](https://github.com/jonhanke-nam/PsyNeuView-archive/issues/377)** and its sub-issues (**[archive#379](https://github.com/jonhanke-nam/PsyNeuView-archive/issues/379)–[archive#389](https://github.com/jonhanke-nam/PsyNeuView-archive/issues/389)**): editable mode / termination / composite conditions, full PsyNeuLink
 Condition-type coverage, node-centric authoring from the canvas, graphical +
 run-time consideration-queue visualization, validation, and test coverage.
 

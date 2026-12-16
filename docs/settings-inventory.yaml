@@ -1063,7 +1063,7 @@ settings:
       Whether the graph view draws the dashed graph-structure-condition
       arrows; hidden, the graph legend is hidden too. PsyNeuLink's
       show_graph() doesn't draw them. A choice already stored in the
-      browser wins over the default. The Scheduler panel lists the
+      browser wins over the default. The Inspector lists the
       conditions either way. The graph toolbar's Advanced Graph View
       Options menu links here rather than holding a second control.
 

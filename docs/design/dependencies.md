@@ -60,6 +60,7 @@ Every row uses the mechanism.
 | Trace bar (stepping) | ✓ | ✓ | ✓ | ✓ | ✓ | | | Stays, dimmed, with the note; stepping still works |
 | Value pills and run badges on the graph | ✓ | ✓ | ✓ | ✓ | ✓ | | | Dimmed, "out of date" on hover |
 | Inspector's Trajectory card | ✓ | ✓ | ✓ | ✓ | ✓ | | | Dimmed, "out of date" on hover |
+| Inspector ▸ Scheduling ▸ Last run ([#770](https://github.com/jonhanke-nam/PsyNeuView/issues/770)) | ✓ | ✓ | ✓ | ✓ | ✓ | | | Marked out of date, **Run again** |
 | Learn results and the loss chart | ✓ | ✓ | | | | ✓ | | Marked out of date, **Learn again** (never automatic) |
 | Trained-weights status ([#672](https://github.com/jonhanke-nam/PsyNeuView/issues/672)) | ✓ | ✓ | | | | ✓ | | "· since this training, …" on the weights line |
 | show_graph picture | ✓ | ✓ | | | | | ✓ | Recomputed while the tab is showing; otherwise marked out of date and redrawn on opening (or by Bring up to date) |

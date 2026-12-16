@@ -21,7 +21,7 @@ Under the name, **Start from** picks what the model begins as:
   hint, *Add components from the Components panel, or drag one onto the
   canvas*, and a button that opens the panel. The hint goes when the first
   node arrives, which is written into that composition with `add_node`.
-  Until then Run, Learn, Scheduler and show_graph say *Add a node to run this
+  Until then Run, Learn and show_graph say *Add a node to run this
   model* rather than showing an error.
 - **Simple pathway (input → output)**: two `TransferMechanism`s,
   **input_node → output_node**, wired by a `MappingProjection`. Runnable at

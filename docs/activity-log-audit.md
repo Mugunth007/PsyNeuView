@@ -76,7 +76,7 @@ shouldn't be two entries.
 
 | Control | Logged? | As |
 |---|---|---|
-| Switching tabs (Inspector, Scheduler, Run, Learn, Run State, Show Graph, Style) | yes (#177) | `click` · `Bottom tabs › Run`; the current tab is also in the state |
+| Switching tabs (Inspector, Run, Learn, Run State, Show Graph, Style) | yes (#177) | `click` · `Bottom tabs › Run`; the current tab is also in the state |
 | Run Model | yes | `click` · `Run Model`, then `run` · `Run started: <composition>` / `Run finished` with the outcome |
 | Learn | yes | `click`, then `learn` · started / finished / failed / cancelled |
 | Trace stepping: step, trial, autoplay, clear | yes | `step` · `Step 2 of 9`, `Autoplay started at 2×`, `Trace cleared` |

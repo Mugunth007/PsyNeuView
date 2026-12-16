@@ -74,7 +74,7 @@ you can look at a working model before building one.
 
 The window opens with the canvas alone. The **View** menu brings the others
 in, and so does a key each: ⌘2 for the code editor, ⌘3 for the Inspector and
-the other bottom tabs (Run, Learn, Run State, Scheduler), ⌘4 for the
+the other bottom tabs (Run, Learn, Run State), ⌘4 for the
 Components panel, and ⌘1 for the canvas itself while another panel is showing
 (Ctrl in place of ⌘ outside a Mac). The keys are listed under Settings ▸
 Keyboard shortcuts, where they can be changed; a browser keeps ⌘1 to ⌘9 for
