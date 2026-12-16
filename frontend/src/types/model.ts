@@ -50,37 +50,11 @@ export interface LabelsDicts {
   output: LabelsDictGroup[];
 }
 
-export interface GSCInfo {
-  id: string;
-  type: string;       // "BeforeNode", "AddEdgeTo", etc.
-  owner: string;      // varName of owner node
-  nodes: string[];    // varNames of target nodes
-  params: Record<string, unknown>;
-}
-
 export interface ProjectionInfo {
   name: string;
   type: string;
   sender: { mechanism: string; port: string };
   receiver: { mechanism: string; port: string };
-}
-
-export interface ConditionInfo {
-  type: string;
-  args?: Record<string, unknown>;
-  children?: ConditionInfo[];
-  n?: number;
-  explanation?: string;
-}
-
-export interface BasicConditionEntry {
-  owner: string;
-  condition: ConditionInfo;
-}
-
-export interface SchedulerConfig {
-  mode?: string;
-  considerationQueue?: string[][];
 }
 
 export interface CompositionInfo {
@@ -89,10 +63,6 @@ export interface CompositionInfo {
   kind: "composition";
   nodes: (MechanismInfo | CompositionInfo)[];
   projections: ProjectionInfo[];
-  scheduling?: GSCInfo[];
-  basicConditions?: BasicConditionEntry[];
-  terminationConditions?: Record<string, ConditionInfo>;
-  schedulerConfig?: SchedulerConfig;
 }
 
 export interface DanglingProjectionInfo {

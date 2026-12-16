@@ -5,7 +5,7 @@
  * model file in the folder, and selected, so Enter takes it; a name that
  * isn't a Python name, or is taken, is refused as you type. The model is one
  * empty Composition: no nodes, a centred hint with a button that opens the
- * Components panel, and Run, Learn, Scheduler and show_graph saying "Add a
+ * Components panel, and Run, Learn and show_graph saying "Add a
  * node to … this model" with no error. The first component placed goes into
  * that composition, and the hint goes. "Simple pathway" is still offered.
  *
@@ -70,9 +70,9 @@ test.describe("New Model starts blank (#704)", { tag: "@ci" }, () => {
       const run = page.getByTestId("panel-run");
       await expect(run.getByTestId("empty-model-state")).toHaveText(/Add a node to run this model\./);
       await expect(page.getByText("Model Error")).toHaveCount(0);
-      // Scheduler and show_graph alike.
-      await page.getByTestId("tab-scheduler").click();
-      await expect(page.getByTestId("panel-scheduler").getByTestId("empty-model-state")).toContainText("Add a node to schedule this model.");
+      // The Inspector's schedule alike.
+      await page.getByTestId("tab-inspector").click();
+      await expect(page.getByTestId("schedule-empty")).toHaveText("With no nodes yet, there is nothing to schedule.");
 
       // The hint's button opens the Components panel, with the cursor in its search.
       await hint.getByTestId("canvas-empty-open-components").click();

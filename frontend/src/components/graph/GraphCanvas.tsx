@@ -57,6 +57,7 @@ import { FailedOpenBanner } from "./FailedOpenBanner";
 import { LayoutUpdateNotice } from "./LayoutUpdateNotice";
 import { SavedWeightsNotice } from "./SavedWeightsNotice";
 import { HiddenPartsNotice } from "./HiddenPartsNotice";
+import { removeOrderingById, runsWhenFinished } from "@/utils/nodeConditions";
 import { useSchedulingArrowsStore } from "@/stores/schedulingArrowsStore";
 import { ValidationPanel } from "./ValidationPanel";
 import { FocusBreadcrumb } from "./FocusBreadcrumb";
@@ -69,7 +70,7 @@ import { NodeContextMenu } from "./NodeContextMenu";
 import { OffscreenNodesIndicator } from "./OffscreenNodesIndicator";
 import { TourOverlay } from "./TourOverlay";
 import { KeyboardPlacer } from "./KeyboardPlacer";
-import { addNodeToModel, deleteProjection, deleteSchedulingCondition, editBroke, FUNCTION_NEEDS_MECHANISM, functionRefusal, renameProjection, setMechanismFunction } from "@/utils/nodeActions";
+import { addNodeToModel, deleteProjection, editBroke, FUNCTION_NEEDS_MECHANISM, functionRefusal, renameProjection, setMechanismFunction } from "@/utils/nodeActions";
 import { isFunctionType } from "@/constants/pnlTypes";
 import { isProjectionType, findDefByType } from "@/constants/pnlTypes";
 import { ParameterEstimationDialog } from "./ParameterEstimationDialog";
@@ -261,23 +262,6 @@ async function editOnGraph(
   } finally {
     clearStatus();
   }
-}
-
-// Persist a basic scheduler condition (#385). Mirrors the Inspector's
-// add_basic_condition call: the owner runs per `conditionType`, with `args`
-// naming any dependency. e.g. WhenFinished + {dependency: "responseLayer"} →
-// `comp.scheduler.add_condition(decisionGate, pnl.WhenFinished(responseLayer))`.
-function addBasicConditionOnServer(
-  composition: string,
-  ownerVar: string,
-  conditionType: string,
-  args: Record<string, unknown>,
-  step: string,
-) {
-  return editOnGraph(
-    { action: "add_basic_condition", composition, owner_var: ownerVar, condition_type: conditionType, args },
-    { doing: `Adding condition: ${ownerVar} ${conditionType}...`, step, failed: "Couldn't add the condition" },
-  );
 }
 
 function deleteNodesOnServer(names: string[]) {
@@ -921,19 +905,7 @@ export function GraphCanvas() {
       if (gesture) {
         setPendingConditionGesture(null);
         if (node.id === gesture.ownerNodeId) return;
-        const targetVar = (node.data as any)?.varName || node.id;
-        const comp =
-          useModelStore.getState().activeComposition ||
-          useModelStore.getState().compositionNames[0];
-        if (comp && filePath) {
-          void addBasicConditionOnServer(
-            comp,
-            gesture.ownerVarName,
-            gesture.conditionType,
-            { dependency: targetVar },
-            `${gesture.ownerVarName} ${gesture.conditionType}(${targetVar})`,
-          );
-        }
+        void runsWhenFinished(gesture.ownerNodeId, node.id);
         return;
       }
       // #261: a plain click on a node inside a multi-selection selects just
@@ -997,8 +969,8 @@ export function GraphCanvas() {
         kind: "edge"; edgeId: string; source: string; target: string; name: string; x: number; y: number;
         /** A projection's variable, when the file declares it (#261: Rename, Delete). */
         varName?: string;
-        /** A scheduling arrow's condition (#261: Edit condition, Delete). */
-        gsc?: { owner: string; gscType: string; target: string };
+        /** A scheduling arrow's condition (its id; #770: Edit, Remove condition). */
+        gsc?: string;
       }
     | { kind: "pane"; x: number; y: number }
     | null
@@ -1014,9 +986,7 @@ export function GraphCanvas() {
       setSelectedEdgeId(edge.id);
       const name = typeof edge.data?.label === "string" ? edge.data.label : (typeof edge.label === "string" ? edge.label : edge.id);
       const d = edge.data ?? {};
-      const gsc = edge.type === "gscEdge" && d.owner && d.gscType && d.targetNode
-        ? { owner: d.owner, gscType: d.gscType, target: d.targetNode }
-        : undefined;
+      const gsc = edge.type === "gscEdge" ? (d.gscId as string) : undefined;
       const varName = edge.type === "projectionEdge" && d.varName && d.varName in useModelStore.getState().lineMap ? d.varName : undefined;
       setGraphMenu({ kind: "edge", edgeId: edge.id, source: edge.source, target: edge.target, name, x: e.clientX, y: e.clientY, varName, gsc });
     },
@@ -1188,14 +1158,10 @@ export function GraphCanvas() {
   // be shown — or rebound — from Settings.
   // #261: delete an arrow, from its menu or the Delete shortcut.
   const deleteEdge = useCallback(
-    async (m: { name: string; varName?: string; gsc?: { owner: string; gscType: string; target: string } }) => {
-      const what = m.gsc ? `the ${m.gsc.gscType} condition on ${m.gsc.owner}` : `projection "${m.name}"`;
-      if (!confirm(`Delete ${what}?`)) return;
-      const err = m.gsc
-        ? await deleteSchedulingCondition(m.gsc.owner, m.gsc.gscType, m.gsc.target)
-        : m.varName
-          ? await deleteProjection(m.varName, m.name)
-          : null;
+    async (m: { name: string; varName?: string }) => {
+      const what = `projection "${m.name}"`;
+      if (!m.varName || !confirm(`Delete ${what}?`)) return;
+      const err = await deleteProjection(m.varName, m.name);
       if (err) addNotification("error", `Couldn't delete ${what}: ${err}`);
     },
     [addNotification],
@@ -1220,19 +1186,21 @@ export function GraphCanvas() {
     // #261: with an arrow selected and no node, the shortcut deletes the arrow.
     if (!selectedNodeId && selectedEdgeId) {
       const edge = edges.find((ed) => ed.id === selectedEdgeId);
-      const d = (edge?.data ?? {}) as { label?: string; varName?: string; owner?: string; gscType?: string; targetNode?: string };
+      const d = (edge?.data ?? {}) as { label?: string; varName?: string };
       if (!edge) return;
-      const gsc = edge.type === "gscEdge" && d.owner && d.gscType && d.targetNode
-        ? { owner: d.owner, gscType: d.gscType, target: d.targetNode }
-        : undefined;
+      // #770: the Delete key doesn't remove a condition; its menu and the Inspector do.
+      if (edge.type === "gscEdge") {
+        addNotification("info", "The Delete key doesn't remove scheduling conditions. Use Remove in the Inspector, or Remove condition in the arrow's menu.", 8000);
+        return;
+      }
       const varName = edge.type === "projectionEdge" && d.varName && d.varName in useModelStore.getState().lineMap ? d.varName : undefined;
-      if (gsc || varName) void deleteEdge({ name: d.label ?? edge.id, varName, gsc });
+      if (varName) void deleteEdge({ name: d.label ?? edge.id, varName });
       return;
     }
     const many = nodes.filter((n) => n.selected && (n.data as unknown as MechanismData)?.varName);
     const chosen = many.length > 1 ? many : nodes.filter((n) => n.id === selectedNodeId);
     deleteNodes(chosen.map((n) => (n.data as unknown as MechanismData).varName).filter(Boolean));
-  }, [nodes, edges, deleteEdge, deleteNodes]);
+  }, [nodes, edges, deleteEdge, deleteNodes, addNotification]);
 
   useEffect(
     () => registerCommand("graph.deleteSelection", deleteSelectedNode),
@@ -1650,7 +1618,8 @@ export function GraphCanvas() {
               name={graphMenu.name}
               onRename={graphMenu.varName ? (nn) => renameProjection(graphMenu.varName!, graphMenu.name, nn) : undefined}
               onEditCondition={graphMenu.gsc ? () => { setSelectedEdgeId(graphMenu.edgeId); setGraphMenu(null); } : undefined}
-              onDelete={graphMenu.varName || graphMenu.gsc ? () => { const m = graphMenu; setGraphMenu(null); deleteEdge(m); } : undefined}
+              onRemoveCondition={graphMenu.gsc ? () => { void removeOrderingById(graphMenu.gsc!); setGraphMenu(null); } : undefined}
+              onDelete={graphMenu.varName ? () => { const m = graphMenu; setGraphMenu(null); deleteEdge(m); } : undefined}
               onClose={() => setGraphMenu(null)}
             />
           )}

@@ -51,8 +51,7 @@ const BASELINE = {
   // Execution Condition (21), its neighbour in the same panel, so the two
   // match. Measures 20–21 across macOS and Linux fonts.
   addGraphCondition: 21,
-  conditionRemove: 20, // a condition's ✕ and Edit
-  conditionRow: 20,
+  conditionRemove: 20, // a condition's Remove and Edit
   conditionFormButtons: 21, // the Inspector's inline Save / Cancel: was 23, now the tall size like + Add … Condition
   runReset: 30,
   runModel: 30, // was 28; now matches Reset beside it
@@ -204,13 +203,13 @@ test("the Inspector and the toolbars keep their row heights", { tag: "@ci" }, as
   await expectHeight(addPort, BASELINE.portHeaderButton, "Inputs +");
   await expectHeight(addPort.locator("xpath=.."), BASELINE.portHeaderRow, "the Inputs header line");
 
-  const remove = panel.locator('button[data-tip="Remove condition"]');
-  await expectHeight(remove, BASELINE.conditionRemove, "a condition's ✕");
-  await expectHeight(remove.locator("xpath=.."), BASELINE.conditionRow, "the condition's line");
-  await expectHeight(panel.locator('button[data-tip="Edit condition"]'), BASELINE.conditionRemove, "a condition's Edit");
-  await expectHeight(panel.getByRole("button", { name: "+ Add Graph Condition" }), BASELINE.addGraphCondition, "+ Add Graph Condition");
+  // #770: the condition's lines, each with its small buttons.
+  const remove = panel.getByTestId("condition-remove").first();
+  await expectHeight(remove, BASELINE.conditionRemove, "a condition's Remove");
+  await expectHeight(panel.getByTestId("condition-edit").first(), BASELINE.conditionRemove, "a condition's Edit");
+  await expectHeight(panel.getByTestId("ordering-add"), BASELINE.addGraphCondition, "+ Order it");
 
-  await panel.locator('button[data-tip="Edit condition"]').click();
+  await panel.getByTestId("condition-edit").first().click();
   const save = panel.getByRole("button", { name: "Save", exact: true });
   await expectHeight(save, BASELINE.conditionFormButtons, "the condition builder's Save");
   await expectLevel(save.locator("xpath=.."), "the condition builder's Save and Cancel");
@@ -220,9 +219,9 @@ test("the Inspector and the toolbars keep their row heights", { tag: "@ci" }, as
   await clickCanvasNode(page, "A");
   await page.getByTestId("tab-inspector").click();
   await expectHeight(
-    sidePanel(page).getByRole("button", { name: "+ Add Execution Condition" }),
+    sidePanel(page).getByTestId("condition-add"),
     BASELINE.addExecutionCondition,
-    "+ Add Execution Condition",
+    "+ Add a condition",
   );
 });
 

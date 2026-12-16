@@ -20,8 +20,7 @@ docs:
 # each trial, and a trial that ends when the decision is finished. The
 # Primer passes that as termination_processing to run(); a model file has
 # no run() call, so the demo sets the scheduler's termination_conds, which
-# the Scheduler tab shows (TimeScale.TRIAL is now named
-# ENVIRONMENT_STATE_UPDATE). See backend/demos/dynamics_of_execution.py.
+# the Inspector's Scheduling section shows. See backend/demos/dynamics_of_execution.py.
 #
 # With noise, the number of steps changes from run to run, as the Primer
 # says, so the lesson then sets noise to 0.0 to get numbers it can quote:
@@ -78,18 +77,20 @@ steps:
 
   - id: when-a-trial-ends
     anchor:
-      testid: tab-scheduler
+      testid: schedule-whole
     instruct: >-
-      Click Scheduler. Under termination conditions, the trial (shown as
-      ENVIRONMENT_STATE_UPDATE, PsyNeuLink's newer name for a trial) ends
-      WhenFinished(DECISION): when the decision has reached its threshold.
-      The Primer writes this as termination_processing in its call to run.
+      In the Inspector, under Scheduling, What waits for it says that a trial
+      ends when DECISION has finished: when it has reached its threshold. Click
+      See the whole model's schedule for the rest: the order the nodes run in,
+      and when it stops. PsyNeuLink calls this condition WhenFinished; the
+      Primer writes it as termination_processing in its call to run.
     say: >-
-      The Scheduler tab: a trial ends when the decision is finished.
+      The Inspector's Scheduling section: a trial ends when the decision is
+      finished.
     done:
-      visible: panel-scheduler
+      visible: schedule-stop-trial
     act:
-      click: tab-scheduler
+      click: schedule-whole
 
   - id: run-with-noise
     anchor:

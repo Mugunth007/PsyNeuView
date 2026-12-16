@@ -19,6 +19,8 @@
 
 import { DisclosureDetails } from "@/components/common/Disclosure";
 import { useMemo, useState, type CSSProperties } from "react";
+import { useConditionCatalog } from "@/stores/conditionCatalogStore";
+import { partsText, sentence, type Schedule } from "@/utils/schedule";
 import { useModelStore, type MechanismData } from "@/stores/modelStore";
 import { formatTraceValue } from "@/utils/traceValues";
 import {
@@ -33,17 +35,27 @@ import { OutOfDateNote } from "@/components/common/OutOfDateNote";
 import { stepInputLabels, stepOutputLabels } from "@/utils/resultLabels";
 import { InputLabelTag, OutputLabelTag } from "@/components/inspector/OutputLabelTag";
 
+interface QueueNode {
+  name: string;
+  /** What the trace may call it. */
+  known: string[];
+}
+
+function queueNode(schedule: Schedule, name: string): QueueNode {
+  const varName = schedule.nodes.find((n) => n.name === name)?.varName;
+  return { name, known: [name, name.replace(/-\d+$/, ""), ...(varName ? [varName] : [])] };
+}
+
 export function RunStatePanel() {
   const traceStep = useModelStore((s) => s.traceStep);
   const executionTrace = useModelStore((s) => s.executionTrace);
   const trialBoundaries = useModelStore((s) => s.executionTrialBoundaries);
   const snapshots = useModelStore((s) => s.debuggerSnapshots);
   const traceStepValues = useModelStore((s) => s.traceStepValues);
-  // #387: the static derived order (each entry a concurrent phase) plus the
-  // authored conditions, so the queue view can show pending/fired state and
-  // tie a node's firing back to the condition that gated it.
-  const considerationQueue = useModelStore((s) => s.schedulerConfig.considerationQueue);
-  const basicConditions = useModelStore((s) => s.basicConditions);
+  // #387: the order PsyNeuLink works out, with each node's condition in words,
+  // so the queue can show which have run and why a node waits.
+  const schedules = useModelStore((s) => s.schedules);
+  const catalog = useConditionCatalog();
   // #361 Layer 3: sidecar labels resolved per-row in the values table.
   const modelLabels = useModelStore((s) => s.modelLabels);
   // #401: need each node's outputPorts metadata to render multi-port
@@ -113,15 +125,20 @@ export function RunStatePanel() {
       ? executionTrace[traceStep]
       : [];
 
-  // #533: index of the consideration phase that contains a node firing at the
-  // current step, so the collapsed-summary line can still read "phase X firing
-  // now" without opening the panel. -1 when nothing is active.
-  const activePhaseIdx = useMemo(() => {
-    if (!considerationQueue || activeNodes.length === 0) return -1;
-    return considerationQueue.findIndex((phase) =>
-      phase.some((n) => activeNodes.includes(n)),
-    );
-  }, [considerationQueue, activeNodes]);
+  // #770: a row for each step of each composition; a nested one's are its own.
+  const queue = useMemo(
+    () => schedules.flatMap((schedule) => schedule.order.map((phase, i) => ({ schedule, i, phase: phase.map((n) => queueNode(schedule, n)) }))),
+    [schedules],
+  );
+  // The trace names a node by its variable, or by its name without PsyNeuLink's number.
+  const isIn = (names: Iterable<string>, node: QueueNode) => [...names].some((n) => node.known.includes(n));
+
+  // #533: the row with a node running now, so the summary line can still say
+  // "phase X firing now" with the section folded. -1 when nothing is.
+  const activePhaseIdx = useMemo(
+    () => queue.findIndex(({ phase }) => phase.some((n) => isIn(activeNodes, n))),
+    [queue, activeNodes],
+  );
 
   // #533: foldable Consideration queue. Defaults to open so first-use feels
   // unchanged; the user can fold it on busy compositions where it dominates
@@ -140,18 +157,6 @@ export function RunStatePanel() {
     }
     return set;
   }, [executionTrace, traceStep]);
-
-  // #387: node name -> human explanation of the condition gating it, drawn
-  // from the authored basic conditions. Surfaced as a hover so a node's
-  // place in the queue ties back to *why* it fires when it does.
-  const explanationByNode = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const bc of basicConditions) {
-      const expl = bc.condition?.explanation;
-      if (expl && bc.owner) map.set(bc.owner, expl);
-    }
-    return map;
-  }, [basicConditions]);
 
   const valuesAtStep =
     traceStep !== null ? traceStepValues.get(traceStep) : undefined;
@@ -355,7 +360,7 @@ export function RunStatePanel() {
           by the Raw snapshots section below.
           Rendered below the values table so the per-step values stay near
           the top of the panel where vertical space is scarce. */}
-      {considerationQueue && considerationQueue.length > 0 && (
+      {queue.length > 0 && (
         <DisclosureDetails
           open={queueOpen}
           onToggle={setQueueOpen}
@@ -363,13 +368,13 @@ export function RunStatePanel() {
           summaryStyle={{ cursor: "pointer", color: "var(--pnv-text-muted)", fontSize: "var(--pnv-fs-11)", textTransform: "uppercase", letterSpacing: 0.3 }}
           summary={
             <>
-              Consideration queue ({considerationQueue.length} phase{considerationQueue.length === 1 ? "" : "s"}
+              Consideration queue ({queue.length} phase{queue.length === 1 ? "" : "s"}
               {activePhaseIdx !== -1 ? ` — phase ${activePhaseIdx + 1} firing now` : ""})
             </>
           }
         >
           <div style={{ marginTop: 4, display: "flex", flexDirection: "column", gap: 4 }}>
-            {considerationQueue.map((phase, phaseIdx) => (
+            {queue.map(({ schedule, i, phase }, phaseIdx) => (
               <div key={phaseIdx} style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
                 <span
                   style={{
@@ -383,10 +388,15 @@ export function RunStatePanel() {
                   #{phaseIdx + 1}
                 </span>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-                  {phase.map((node) => {
-                    const isActive = activeNodes.includes(node);
-                    const isFired = firedNodes.has(node);
-                    const expl = explanationByNode.get(node);
+                  {schedules.length > 1 && i === 0 && (
+                    <span style={{ fontSize: "var(--pnv-fs-11)", color: "var(--pnv-text-faint)" }}>{schedule.name}:</span>
+                  )}
+                  {phase.map((placed) => {
+                    const node = placed.name;
+                    const isActive = isIn(activeNodes, placed);
+                    const isFired = isIn(firedNodes, placed);
+                    const own = schedule.conditions.find((c) => c.owner === node);
+                    const expl = own && `runs ${partsText(sentence(own.condition, catalog, { owner: node }))}`;
                     // Active beats fired (the current step's nodes are also in
                     // firedNodes since the walk is inclusive of traceStep).
                     const status = isActive

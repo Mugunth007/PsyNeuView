@@ -133,27 +133,16 @@ steps:
     act:
       click: tab-run-state
 
-  - id: the-scheduler-tab
-    anchor:
-      testid: tab-scheduler
-    instruct: >-
-      Click Scheduler. It shows the order PsyNeuLink will run the nodes in, and
-      the conditions that control it.
-    say: >-
-      The Scheduler tab shows the order things run in.
-    done:
-      visible: panel-scheduler
-    act:
-      click: tab-scheduler
-
   - id: back-to-inspector
     anchor:
       testid: tab-inspector
     instruct: >-
       Click Inspector to come back to it. The Inspector is the tab you will use
-      most: it is where a selected node's parameters are read and changed.
+      most: it is where a selected node's parameters are read and changed. Its
+      Scheduling section shows when each node runs, and in what order.
     say: >-
-      And back to the Inspector, the tab you will use most.
+      And back to the Inspector, the tab you will use most. It shows the order
+      things run in, too.
     done:
       visible: panel-inspector
     act:

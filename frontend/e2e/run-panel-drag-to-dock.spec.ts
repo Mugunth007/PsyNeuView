@@ -119,8 +119,8 @@ test.describe("drag the bottom panel to dock it (#533)", { tag: "@ci" }, () => {
     // A plain click on a tab still switches tabs.
     await page.getByTestId("tab-run").click();
     await expect(page.getByTestId("panel-run")).toBeVisible();
-    await page.getByTestId("tab-scheduler").click();
-    await expect(page.getByTestId("panel-scheduler")).toBeVisible();
+    await page.getByTestId("tab-learn").click();
+    await expect(page.getByTestId("panel-learn")).toBeVisible();
     expect(await dockOf(page)).toBe("bottom");
 
     // Right again: its widened size is kept; and over a reload.

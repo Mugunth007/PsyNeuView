@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { TrialInput } from "@/utils/pnlLabels";
+import type { RunCounts } from "@/utils/schedule";
 import type { ComputedFrom, InputKey } from "./computedFrom";
 
 // The latest completed run's results, hoisted out of RunPanel's local state so
@@ -13,6 +14,9 @@ export interface RunResults {
   outputNames?: string[];
   logs: Record<string, { trials: number[]; values: number[][][] }>;
   numTrials: number;
+  // #770: how often each node ran in each trial, by composition, counted by
+  // PsyNeuLink's schedulers. Null when the run kept no count (compiled, PyTorch).
+  runCounts?: RunCounts[] | null;
   // #459: each labelled node's output labels, per trial and output port.
   nodeOutputLabels?: Record<string, string[][][]>;
   // #540: the inputs the run was sent, by input node varName: numbers, or the

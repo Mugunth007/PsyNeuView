@@ -26,6 +26,7 @@ import { useEffect, useState } from "react";
 import { routeAroundObstacles, type Rect } from "@/utils/edgeRouter";
 import { useGraphSettings } from "@/stores/graphSettingsStore";
 import { routerClearance, useLineNodeGapStore } from "@/stores/lineNodeGapStore";
+import { ORDERING_ARROWS } from "@/utils/gscEdgeId";
 import { useModelStore } from "@/stores/modelStore";
 import { useNodeBoxes } from "@/hooks/useNodeBoxes";
 import { useLineNames } from "@/stores/lineNamesStore";
@@ -60,28 +61,6 @@ function nodeCenter(node: InternalNode) {
   };
 }
 
-/** Color mapping by GSC type: the graph-condition tokens (styles/palette.css). */
-const GSC_COLORS: Record<string, string> = {
-  BeforeNode: "var(--pnv-gsc-before)",
-  BeforeNodes: "var(--pnv-gsc-before)",
-  AfterNode: "var(--pnv-gsc-after)",
-  AfterNodes: "var(--pnv-gsc-after)",
-  AddEdgeTo: "var(--pnv-gsc-add-edge)",
-  RemoveEdgeFrom: "var(--pnv-gsc-remove-edge)",
-  WithNode: "var(--pnv-gsc-with)",
-};
-
-/** Short display labels */
-const GSC_LABELS: Record<string, string> = {
-  BeforeNode: "before",
-  BeforeNodes: "before",
-  AfterNode: "after",
-  AfterNodes: "after",
-  AddEdgeTo: "+edge",
-  RemoveEdgeFrom: "−edge",
-  WithNode: "with",
-};
-
 export function GSCEdge({
   id,
   source,
@@ -94,8 +73,8 @@ export function GSCEdge({
   selected,
 }: EdgeProps) {
   const gscType = (data as any)?.gscType || "unknown";
-  const color = (data as any)?.color || GSC_COLORS[gscType] || "var(--pnv-gsc-other)";
-  const label = GSC_LABELS[gscType] || gscType;
+  const color = ORDERING_ARROWS[gscType]?.color ?? "var(--pnv-gsc-other)";
+  const label = ORDERING_ARROWS[gscType]?.label ?? gscType;
 
   const sourceNode = useInternalNode(source);
   const targetNode = useInternalNode(target);
@@ -158,7 +137,7 @@ export function GSCEdge({
   // feedback at all — it only changed once already selected.
   const [hovered, setHovered] = useState(false);
   // React Flow's `selected` covers a click on the edge itself; a condition
-  // row in the Inspector or the Scheduler tab selects through the app store
+  // row in the Inspector selects through the app store
   // (#1370), as ProjectionEdge does (#952).
   const selectedEdgeId = useModelStore((s) => s.selectedEdgeId);
   const isSelected = selected || selectedEdgeId === id;

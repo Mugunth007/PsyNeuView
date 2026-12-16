@@ -898,32 +898,21 @@ export function CodeEditor() {
     } else if (selectedEdgeId) {
       const edge = edges.find((e) => e.id === selectedEdgeId);
       if (edge && (edge.data as any)?.gscType) {
-        // GSC edge: find the scheduler.add_condition line in source
-        const gscOwner = (edge.data as any)?.owner;
-        const gscType = (edge.data as any)?.gscType;
-        if (gscOwner && gscType) {
-          const sourceLines = source.split("\n");
-          const pattern = new RegExp(
-            `\\.scheduler\\.add_condition\\(\\s*${gscOwner}\\b.*\\b${gscType}\\b`
-          );
-          for (let i = 0; i < sourceLines.length; i++) {
-            if (pattern.test(sourceLines[i])) {
-              const lineNum = i + 1;
-              const changed = `gsc:${selectedEdgeId}` !== prevSelectionKey.current;
-              prevSelectionKey.current = `gsc:${selectedEdgeId}`;
-              view.dispatch({
-                effects: setHighlightRange.of({ from: lineNum, to: lineNum }),
-              });
-              if (changed) {
-                useModelStore.getState().setActiveParamLine(null);
-                const lineObj = view.state.doc.line(Math.min(lineNum, view.state.doc.lines));
-                view.dispatch({
-                  effects: EditorView.scrollIntoView(lineObj.from, { y: "center" }),
-                });
-              }
-              return;
-            }
+        // A scheduling arrow: the line its condition is on, while the code is
+        // what the schedule was read from.
+        const { schedules, lastGoodSource } = useModelStore.getState();
+        const id = (edge.data as { gscId?: string }).gscId;
+        const line = schedules.flatMap((x) => x.ordering).find((c) => c.id === id)?.line;
+        if (line && lastGoodSource === source) {
+          const changed = `gsc:${selectedEdgeId}` !== prevSelectionKey.current;
+          prevSelectionKey.current = `gsc:${selectedEdgeId}`;
+          view.dispatch({ effects: setHighlightRange.of({ from: line, to: line }) });
+          if (changed) {
+            useModelStore.getState().setActiveParamLine(null);
+            const lineObj = view.state.doc.line(Math.min(line, view.state.doc.lines));
+            view.dispatch({ effects: EditorView.scrollIntoView(lineObj.from, { y: "center" }) });
           }
+          return;
         }
         // GSC line not found in source — clear highlight
         view.dispatch({ effects: setHighlightRange.of(null) });

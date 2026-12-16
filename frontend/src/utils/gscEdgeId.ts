@@ -3,7 +3,7 @@
  *
  * One condition draws one dashed edge per target node, so an edge's id names
  * both its endpoints (#651): `gsc_<condition id>_<source>__<target>`. The
- * Inspector's and the Scheduler tab's condition rows used to select
+ * condition rows used to select
  * `gsc_<condition id>`, the id from before that change, which no edge has:
  * clicking a row selected nothing on the canvas.
  */
@@ -33,3 +33,14 @@ export function findGscEdgeId(edges: readonly EdgeLike[], gscId: string, node?: 
   }
   return ofCondition[0].id;
 }
+
+/** The word on a condition's arrow and its colour (the graph-condition tokens, styles/palette.css). */
+export const ORDERING_ARROWS: Record<string, { label: string; color: string }> = {
+  BeforeNode: { label: "before", color: "var(--pnv-gsc-before)" },
+  BeforeNodes: { label: "before", color: "var(--pnv-gsc-before)" },
+  AfterNode: { label: "after", color: "var(--pnv-gsc-after)" },
+  AfterNodes: { label: "after", color: "var(--pnv-gsc-after)" },
+  AddEdgeTo: { label: "+edge", color: "var(--pnv-gsc-add-edge)" },
+  RemoveEdgeFrom: { label: "−edge", color: "var(--pnv-gsc-remove-edge)" },
+  WithNode: { label: "with", color: "var(--pnv-gsc-with)" },
+};

@@ -80,7 +80,8 @@ function anchoredStyle(anchor: LegendAnchor, size: Size | null, area: Size | nul
 const sameSize = (a: Size | null, b: Size) => !!a && a.w === b.w && a.h === b.h;
 
 export function GSCLegend() {
-  const gscConditions = useModelStore((s) => s.gscConditions);
+  const schedules = useModelStore((s) => s.schedules);
+  const ordering = schedules.flatMap((x) => x.ordering);
   const schedulingArrows = useSchedulingArrowsStore((s) => s.arrows);
   const hasModel = useModelStore((s) => s.filePath) !== null;
   const filePath = useModelStore((s) => s.filePath);
@@ -249,7 +250,7 @@ export function GSCLegend() {
   // The condition rows explain the scheduling arrows, so they go when the
   // arrows are hidden (#53). With no arrows to explain and no node shape to
   // name, there is nothing to show.
-  const showConditions = gscConditions.length > 0 && schedulingArrows !== "hidden";
+  const showConditions = ordering.length > 0 && schedulingArrows !== "hidden";
   if (!hasModel || (!showConditions && shapesPresent.size === 0 && kindsPresent.size === 0)) return null;
 
   // Toggle button (always visible), at the same anchor as the panel.
@@ -286,7 +287,7 @@ export function GSCLegend() {
   }
 
   // Determine which GSC types are active in the current model
-  const activeTypes = new Set(gscConditions.map((g) => g.type));
+  const activeTypes = new Set(ordering.map((c) => c.condition.type));
   const hasProjections = useModelStore.getState().edges.some(
     (e) => !(e.data as any)?.gscType
   );

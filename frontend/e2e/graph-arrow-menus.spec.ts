@@ -77,7 +77,7 @@ test.describe("arrow menus (#261)", { tag: "@ci" }, () => {
     await expect.poll(() => readFileSync(file, "utf8")).toMatch(/name='sensory_path'/);
   });
 
-  test("a scheduling arrow's label opens its menu: Edit condition, Delete", async ({ page }) => {
+  test("a scheduling arrow's label opens its menu: Edit condition, Remove condition; the Delete key leaves it", async ({ page }) => {
     await showSchedulingArrows(page);
     const src = path.join(mkdtempSync(path.join(tmpdir(), "gsc-")), "gsc_afternodes.py");
     writeFileSync(src, readFileSync(fixturePath("gsc_afternodes"), "utf8"));
@@ -90,8 +90,13 @@ test.describe("arrow menus (#261)", { tag: "@ci" }, () => {
     await page.getByTestId("edge-menu-edit-condition").click();
     await expect(page.getByTestId("gsc-edge-badge").first()).toHaveAttribute("data-selected", "true");
 
+    // #770: the Delete key doesn't remove a condition, and says what does.
+    await page.keyboard.press("Backspace");
+    await expect(page.getByText("The Delete key doesn't remove scheduling conditions.")).toBeVisible();
+    expect(readFileSync(file, "utf8")).toMatch(/AfterNodes\(A, B, C\)/);
+
     await badge.click({ button: "right" });
-    await page.getByTestId("edge-menu-delete").click();
+    await page.getByTestId("edge-menu-remove-condition").click();
     await expect.poll(() => readFileSync(file, "utf8")).not.toMatch(/AfterNodes\(A, B, C\)/);
   });
 });

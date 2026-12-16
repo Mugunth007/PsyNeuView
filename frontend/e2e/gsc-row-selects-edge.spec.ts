@@ -2,9 +2,9 @@
  * Clicking a graph-condition row selects its dashed edge (#1370).
  *
  * One condition draws one edge per target node, so since #651 an edge's id
- * names both endpoints (`gsc_<id>_<source>__<target>`). The Inspector's and
- * the Scheduler tab's rows still selected `gsc_<id>`, which no edge has, so a
- * click selected nothing. They now look the edge up.
+ * names both endpoints (`gsc_<id>_<source>__<target>`). The Inspector's rows
+ * still selected `gsc_<id>`, which no edge has, so a click selected nothing.
+ * Show its arrow looks the edge up, for the node and for the model (#770).
  *
  * Uses the AfterNodes(A, B, C) on TARGET fixture from gsc-edge-ids.spec.ts:
  * one condition, three edges into TARGET.
@@ -16,7 +16,6 @@ import { copyFileSync, mkdtempSync } from "fs";
 import { tmpdir } from "os";
 import path from "path";
 import { fileURLToPath } from "url";
-import { tip } from "./tip";
 
 type Page = import("@playwright/test").Page;
 
@@ -73,7 +72,7 @@ test.describe("A graph-condition row selects its edge (#1370)", { tag: "@ci" }, 
     await openFromPath(page, scratchModel());
 
     await selectNode(page, "TARGET");
-    const row = inspector(page).getByText("→ A, B, C");
+    const row = inspector(page).getByTestId("ordering-show-arrow");
     await expect(row).toBeVisible({ timeout: 30_000 });
     await expect(selectedBadges(page)).toHaveCount(0);
     await shot(page, "04-1370-before-row-click");
@@ -82,33 +81,17 @@ test.describe("A graph-condition row selects its edge (#1370)", { tag: "@ci" }, 
 
     await expect(selectedBadges(page)).toHaveCount(1);
     await expect(selectedBadges(page)).toHaveAttribute("data-edge-id", /^gsc_.+__TARGET$/);
-    await expect(inspector(page).getByText("Scheduling Condition")).toBeVisible();
+    await expect(inspector(page).getByTestId("ordering-arrow")).toBeVisible();
     await shot(page, "05-1370-row-clicked-edge-selected");
   });
 
-  test("a target's row selects the edge from that target", async ({ page }) => {
+  test("the model's schedule selects it too", async ({ page }) => {
     test.setTimeout(180_000);
     await openFromPath(page, scratchModel());
 
-    await selectNode(page, "B");
-    const row = inspector(page).getByText("TARGET →");
-    await expect(row).toBeVisible({ timeout: 30_000 });
-
-    await row.click();
-
-    await expect(selectedBadges(page)).toHaveCount(1);
-    await expect(selectedBadges(page)).toHaveAttribute("data-edge-id", /_B__TARGET$/);
-  });
-
-  test("the Scheduler tab's row selects the condition's edge", async ({ page }) => {
-    test.setTimeout(180_000);
-    await openFromPath(page, scratchModel());
-
-    await page.getByRole("button", { name: "Scheduler", exact: true }).click();
-    const row = page.getByTestId("panel-scheduler").locator(tip("Click to inspect AfterNodes"));
-    await expect(row).toBeVisible({ timeout: 30_000 });
-
-    await row.click();
+    const card = inspector(page).getByTestId("schedule-overview").getByTestId("node-ordering");
+    await expect(card).toContainText("TARGET runs after A, B and C in each pass");
+    await card.getByTestId("ordering-show-arrow").click();
 
     await expect(selectedBadges(page)).toHaveCount(1);
     await expect(selectedBadges(page)).toHaveAttribute("data-edge-id", /^gsc_.+__TARGET$/);

@@ -17,7 +17,7 @@ import { ShowGraphPanel } from "./components/inspector/ShowGraphPanel";
 import { RunStatePanel } from "./components/inspector/RunStatePanel";
 import { TraceControls } from "./components/graph/TraceControls";
 import { GraphStylePanel } from "./components/graph/GraphStylePanel";
-import { SchedulerPanel } from "./components/scheduler/SchedulerPanel";
+import { ScheduleQuestion } from "./components/inspector/scheduling/ScheduleQuestion";
 import { AssistantPanel } from "./components/assistant/AssistantPanel";
 import { useAssistantStore } from "./stores/assistantStore";
 import { Toolbar } from "./components/layout/Toolbar";
@@ -66,7 +66,7 @@ import { installDiagnostics, noteUiFact } from "./utils/diagnostics";
 import "./stores/textSizeStore";
 import "./stores/reduceMotionStore";
 
-type BottomTab = "inspector" | "scheduler" | "run" | "learn" | "runstate" | "showgraph" | "style" | "assistant";
+type BottomTab = "inspector" | "run" | "learn" | "runstate" | "showgraph" | "style" | "assistant";
 
 export default function App() {
   const [bottomTab, setBottomTab] = useState<BottomTab>("inspector");
@@ -331,13 +331,6 @@ export default function App() {
                               active={bottomTab === "inspector"}
                               onClick={() => setBottomTab("inspector")}
                             />
-                            {/* Composition-wide scheduler workspace (#380): mode,
-                                derived execution order, condition roster, termination. */}
-                            <TabButton
-                              label="Scheduler"
-                              active={bottomTab === "scheduler"}
-                              onClick={() => setBottomTab("scheduler")}
-                            />
                             <TabButton
                               label="Run"
                               active={bottomTab === "run"}
@@ -395,9 +388,6 @@ export default function App() {
                             <div data-testid="panel-inspector" style={{ display: bottomTab === "inspector" ? "block" : "none", height: "100%" }}>
                               <InspectorPanel />
                             </div>
-                            <div data-testid="panel-scheduler" style={{ display: bottomTab === "scheduler" ? "block" : "none", height: "100%" }}>
-                              <SchedulerPanel />
-                            </div>
                             <div data-testid="panel-run" style={{ display: bottomTab === "run" ? "block" : "none", height: "100%" }}>
                               <RunPanel />
                             </div>
@@ -443,6 +433,7 @@ export default function App() {
         <DiaryPanel />
         <AddLearningDialog />
         <AddPortDialog />
+        <ScheduleQuestion />
         <ControllerDialog />
         <TutorialChoiceDialog />
         {/* Help ▸ Keyboard Shortcuts, ⌘/ and "?" (#292). After Settings in the

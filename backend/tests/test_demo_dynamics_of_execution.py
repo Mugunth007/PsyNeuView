@@ -64,10 +64,10 @@ def test_the_menu_calls_it_dynamics_of_execution():
 
 
 def test_a_trial_ends_when_the_decision_is_finished():
-    comp = load_and_introspect(str(DEMO))["compositions"][0]
-    trial = comp["terminationConditions"]["ENVIRONMENT_STATE_UPDATE"]
-    assert trial["type"] == "WhenFinished"
-    assert trial["args"]["positional"] == [{"_node": "DECISION"}]
+    (schedule,) = load_and_introspect(str(DEMO))["schedules"]
+    trial = next(s for s in schedule["stops"] if s["scale"] == "TRIAL")
+    assert trial["condition"]["type"] == "WhenFinished"
+    assert trial["condition"]["args"]["dependency"]["node"] == "DECISION"
 
 
 def test_with_noise_the_decision_reaches_the_threshold():

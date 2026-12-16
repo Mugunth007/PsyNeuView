@@ -1,7 +1,7 @@
 /**
  * A model with a composition and no nodes yet (#704): what Open ▸ New Model
- * makes. The canvas shows a hint where the graph will be; Run, Learn,
- * Scheduler and show_graph say plainly that there is nothing to work on yet,
+ * makes. The canvas shows a hint where the graph will be; Run, Learn
+ * and show_graph say plainly that there is nothing to work on yet,
  * rather than an error or an empty table.
  */
 

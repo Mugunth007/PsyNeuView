@@ -258,7 +258,7 @@ export function Toolbar() {
   const setBundleOrigin = useModelStore((s) => s.setBundleOrigin);
   const currentReference = useModelStore((s) => s.currentReference);
   const setCurrentReference = useModelStore((s) => s.setCurrentReference);
-  const gscConditions = useModelStore((s) => s.gscConditions);
+  const schedules = useModelStore((s) => s.schedules);
   const compositionOptions = useModelStore((s) => s.compositionOptions);
   // #717: the Flatten / PyTorch view modes live in the composition selector.
   const flatView = useGraphSettings((s) => s.flat);
@@ -756,9 +756,9 @@ export function Toolbar() {
   // before an MDF copy that the backend will likely reject.
   const gscTypesInModel = useMemo(() => {
     const types = new Set<string>();
-    for (const gsc of gscConditions) types.add(gsc.type);
+    for (const c of schedules.flatMap((x) => x.ordering)) types.add(c.condition.type);
     return Array.from(types).sort();
-  }, [gscConditions]);
+  }, [schedules]);
 
   // Nested Compositions don't survive PsyNeuLink's MDF round-trip (#82): the
   // inner Composition serializes as an opaque node, boundary projections are

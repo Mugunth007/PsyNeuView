@@ -5,8 +5,8 @@
  * the text in the editor. Deleting a node, drawing a connection, adding a
  * condition or a node and others didn't put the typed code in the file first,
  * so it was lost from the editor and the file was written without it. Each
- * edit of the model from the graph, its menus, the Inspector and the Scheduler
- * tab, with code not saved: the edit is made to that code, both are in the
+ * edit of the model from the graph, its menus, and the Inspector,
+ * with code not saved: the edit is made to that code, both are in the
  * editor and the file, and one Undo takes back the edit and leaves the code.
  * Code that can't be built refuses the edit, with nothing written.
  *
@@ -18,7 +18,6 @@ import { tmpdir } from "os";
 import path from "path";
 import { mutatingTest as test, expect, closePalette, fitGraph, showSchedulingArrows } from "./test-base";
 import { openModel, settledBoxes } from "./showGraphViews";
-import { tip } from "./tip";
 
 const MODEL = `import psyneulink as pnl
 
@@ -132,11 +131,12 @@ const EDITS: Edit[] = [
   { name: "rename a node", has: /name='delta'/, press: async (p) => { await menuOf(p, "d"); await p.getByTestId("node-context-menu").getByText("Rename").click(); await p.getByTestId("node-context-menu").locator("input").fill("delta"); await p.keyboard.press("Enter"); } },
   { name: "rename a projection", has: /name='sensory_path'/, press: async (p) => { await arrowMenu(p, "a_to_b"); await p.getByTestId("edge-menu-rename").click(); await p.getByTestId("edge-menu-rename-input").fill("sensory_path"); await p.keyboard.press("Enter"); } },
   { name: "delete a projection", not: /^a_to_b = /m, press: async (p) => { await arrowMenu(p, "a_to_b"); await p.getByTestId("edge-menu-delete").click(); } },
-  { name: "delete a scheduling arrow", not: /AfterNode\(a\)/, press: async (p) => { await p.getByTestId("gsc-edge-badge").first().click({ button: "right" }); await p.getByTestId("edge-menu-delete").click(); } },
+  { name: "remove a scheduling arrow's condition", not: /AfterNode\(a\)/, press: async (p) => { await p.getByTestId("gsc-edge-badge").first().click({ button: "right" }); await p.getByTestId("edge-menu-remove-condition").click(); } },
+  { name: "remove a condition from the node's menu", not: /EveryNCalls/, press: async (p) => { await menuOf(p, "b"); await p.getByTestId("node-menu-remove-condition").click(); await p.getByTestId("node-menu-remove-condition-0").click(); } },
   { name: "add a port", has: /copy/, press: async (p) => { await menuOf(p, "d"); await p.getByTestId("node-menu-add-port").click(); await p.getByTestId("node-menu-add-port-output").click(); await p.getByTestId("add-port-name").fill("copy"); await p.getByTestId("add-port-confirm").click(); } },
   { name: "add a controller", has: /comp\.add_controller/, press: async (p) => {
     const pane = (await canvas(p).locator(".react-flow__pane").boundingBox())!;
-    await p.mouse.click(pane.x + pane.width - 40, pane.y + 60, { button: "right" });
+    await p.mouse.click(pane.x + pane.width / 2, pane.y + 60, { button: "right" });
     await p.getByTestId("canvas-menu-controller").click();
     const dialog = p.getByTestId("controller-dialog");
     await dialog.getByTestId("controller-add-monitor").click(); await dialog.getByTestId("controller-monitor-node-0").selectOption("b");
@@ -146,12 +146,12 @@ const EDITS: Edit[] = [
   { name: "add learning to a pathway", has: /add_backpropagation_learning_pathway/, press: async (p) => { await node(p, "a").click(); await node(p, "b").click({ modifiers: ["Shift"] }); await node(p, "b").click({ button: "right" }); await p.getByTestId("node-menu-add-learning").click(); await p.getByTestId("add-learning-confirm").click(); } },
   { name: "Inspector: size", has: /^d = .*input_shapes=\[?3/m, press: async (p) => { await select(p, "d"); await p.getByTestId("inspector-size").fill("3"); await p.keyboard.press("Enter"); } },
   { name: "Inspector: a parameter", has: /slope=2\.5/, press: async (p) => { await select(p, "d"); await inspector(p).getByTestId("param-slope").fill("2.5"); await p.keyboard.press("Enter"); } },
-  { name: "Inspector: remove an execution condition", not: /EveryNCalls/, press: async (p) => { await select(p, "b"); await inspector(p).locator(tip("Remove condition", { exact: true })).click(); } },
-  { name: "Inspector: add an execution condition", has: /add_condition\(d, pnl\.EveryNCalls/, press: async (p) => { await select(p, "d"); await inspector(p).getByText("+ Add Execution Condition").click(); await inspector(p).getByRole("button", { name: /^(Set|Add|Save|Apply)/ }).last().click(); } },
-  { name: "Inspector: add a graph condition", has: /add_condition\(d, pnl\.(Before|After|Any|With|Add|Remove)/, press: async (p) => { await select(p, "d"); await inspector(p).getByText("+ Add Graph Condition").click(); await inspector(p).getByRole("button", { name: "Add", exact: true }).click(); } },
-  { name: "Inspector: remove a graph condition", not: /AfterNode\(a\)/, press: async (p) => { await p.getByTestId("gsc-edge-badge").first().click(); await p.getByTestId("tab-inspector").click(); await inspector(p).getByRole("button", { name: "Remove Condition" }).click(); } },
-  { name: "Scheduler tab: the mode", has: /EXACT_TIME/, press: async (p) => { await p.getByTestId("tab-scheduler").click(); await p.getByTestId("panel-scheduler").getByRole("button", { name: "STANDARD", exact: true }).click(); } },
-  { name: "Scheduler tab: a termination condition", has: /termination/, press: async (p) => { await p.getByTestId("tab-scheduler").click(); await p.getByTestId("panel-scheduler").getByText("+ Add Termination Condition").click(); await p.getByTestId("panel-scheduler").getByRole("button", { name: "Set", exact: true }).click(); } },
+  { name: "Inspector: remove a condition", not: /EveryNCalls/, press: async (p) => { await select(p, "b"); await inspector(p).getByTestId("condition-remove").click(); } },
+  { name: "Inspector: add a condition", has: /add_condition\(d, pnl\.AfterNCalls/, press: async (p) => { await select(p, "d"); await inspector(p).getByTestId("condition-add").click(); await inspector(p).getByTestId("condition-type").selectOption("AfterNCalls"); await inspector(p).getByTestId("condition-form-save").click(); } },
+  { name: "Inspector: add an ordering condition", has: /add_condition\(d, pnl\.(Before|After|With|Add|Remove)/, press: async (p) => { await select(p, "d"); await inspector(p).getByTestId("ordering-add").click(); await inspector(p).getByTestId("condition-form-save").click(); } },
+  { name: "Inspector: remove an ordering condition", not: /AfterNode\(a\)/, press: async (p) => { await p.getByTestId("gsc-edge-badge").first().click(); await p.getByTestId("tab-inspector").click(); await inspector(p).getByTestId("ordering-remove").click(); } },
+  { name: "Inspector: the scheduling mode", has: /EXACT_TIME/, press: async (p) => { await p.locator(".react-flow__pane").click({ position: { x: 300, y: 60 } }); await p.getByTestId("schedule-mode").selectOption("EXACT_TIME"); } },
+  { name: "Inspector: when a trial ends", has: /termination/, press: async (p) => { await p.locator(".react-flow__pane").click({ position: { x: 300, y: 60 } }); await p.getByTestId("schedule-stop-trial").getByTestId("schedule-stop-change").click(); await p.getByTestId("condition-form-save").click(); } },
 ];
 
 async function openAndType(page: Page) {
@@ -211,8 +211,8 @@ async function eachKeeps(page: Page, edits: Edit[]) {
 const named = (...names: RegExp[]) => EDITS.filter((e) => names.some((n) => n.test(e.name)));
 const GROUPS: [string, Edit[]][] = [
   ["deleting, connecting and scheduling", named(/^(delete|drag|a projection|Runs when)/)],
-  ["adding, renaming, ports, a controller and learning", named(/^(add|put|rename)/)],
-  ["the Inspector and the Scheduler tab", named(/^(Inspector|Scheduler)/)],
+  ["adding, renaming, ports, a controller and learning", named(/^(add|put|rename|remove)/)],
+  ["the Inspector", named(/^Inspector/)],
 ];
 
 test.describe("an edit made on the graph keeps code that isn't saved (#784)", () => {

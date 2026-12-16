@@ -242,8 +242,8 @@
   --pnv-role-no-gradient-tint: #fbf6ef;
   --pnv-role-no-gradient-border: #c9a16b;
 
-  /* Graph-structure conditions by type: the badge in the Inspector and the
-     Scheduler tab, and the dashed edge on the canvas. Their own set, like
+  /* Graph-structure conditions by type: the badge in the Inspector
+     and the dashed edge on the canvas. Their own set, like
      the roles: "Before" blue is not the primary blue. */
   --pnv-gsc-before: #2196f3;
   --pnv-gsc-after: #ff9800;

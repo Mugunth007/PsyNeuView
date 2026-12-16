@@ -27,7 +27,7 @@ const lesson = loadWalkthrough("pnl-dynamics-of-execution");
 test.use({ viewport: { width: 1600, height: 1000 } });
 
 interface Parsed {
-  compositions?: { terminationConditions?: Record<string, { type: string; args?: { positional?: unknown[] } }> }[];
+  schedules?: { stops: { scale: string; condition: { type: string; args: Record<string, unknown> } }[] }[];
 }
 
 test.describe(`PsyNeuLink Tutorials: ${lesson.title}`, () => {
@@ -73,11 +73,11 @@ test.describe(`PsyNeuLink Tutorials: ${lesson.title}`, () => {
     });
     await waitForWalkthroughEnd(page);
 
-    // A trial ends when DECISION is finished (TimeScale.TRIAL's newer name).
+    // A trial ends when DECISION is finished.
     expect(parsed.length, "the model was parsed").toBeGreaterThan(0);
-    const trial = parsed[0].compositions![0].terminationConditions?.ENVIRONMENT_STATE_UPDATE;
-    expect(trial?.type).toBe("WhenFinished");
-    expect(trial?.args?.positional).toEqual([{ _node: "DECISION" }]);
+    const trial = parsed[0].schedules![0].stops.find((s) => s.scale === "TRIAL")!.condition;
+    expect(trial.type).toBe("WhenFinished");
+    expect(trial.args.dependency).toMatchObject({ node: "DECISION" });
 
     // The numbers the instructions quote, on the model's own results.
     expect(runs.length, "four runs").toBe(4);

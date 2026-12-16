@@ -1,8 +1,7 @@
 /**
  * Removing a condition in the Inspector is its own undo step (#1369).
  *
- * The graph-structure condition's Remove Condition and the execution
- * condition's ✕ edited the model without recording a step first; undo only
+ * Removing an ordering condition and a node's own condition edited the model without recording a step first; undo only
  * worked because the reload after the edit happened to record one. Now each
  * records the step before the edit, as the other Inspector edits do.
  *
@@ -15,7 +14,6 @@ import { mutatingTest as test, expect, showSchedulingArrows } from "./test-base"
 import { readFileSync, writeFileSync, mkdtempSync } from "fs";
 import { tmpdir } from "os";
 import path from "path";
-import { tip } from "./tip";
 
 type Page = import("@playwright/test").Page;
 
@@ -95,8 +93,7 @@ test.describe("Inspector condition removes record their own undo step (#1369)", 
 
     // Select the condition by its dashed edge's badge on the canvas.
     await page.locator(".react-flow__edgelabel-renderer").getByText("before", { exact: true }).click();
-    await expect(inspector(page).getByText("Scheduling Condition")).toBeVisible();
-    await page.getByRole("button", { name: "Remove Condition" }).click();
+    await inspector(page).getByTestId("ordering-arrow").getByTestId("ordering-remove").click();
 
     await expect.poll(() => readFileSync(model, "utf8"), { timeout: 30_000 }).not.toContain("BeforeNode");
     await expect(editor(page)).not.toContainText("BeforeNode");
@@ -107,7 +104,7 @@ test.describe("Inspector condition removes record their own undo step (#1369)", 
     await expect(editor(page)).toContainText("pnl.BeforeNode(A)");
     // Back in the Inspector: the node's Scheduling section lists it again.
     await selectNode(page, "C");
-    await expect(inspector(page).getByText("Graph conditions (owned)")).toBeVisible({ timeout: 30_000 });
+    await expect(inspector(page).getByTestId("node-ordering")).toContainText("Runs before A", { timeout: 30_000 });
     await expect(page.getByTestId("unsaved-dot")).toBeVisible();
     // Undo never writes the file (#1349): it still holds the removal.
     await holdsFor(page, 3_000, () => expect(readFileSync(model, "utf8")).toBe(removed));
@@ -119,20 +116,19 @@ test.describe("Inspector condition removes record their own undo step (#1369)", 
     await openFromPath(page, model);
 
     await selectNode(page, "B");
-    await expect(inspector(page).getByText("Execution condition", { exact: true })).toBeVisible();
-    await inspector(page).locator(tip("Remove condition", { exact: true })).click();
+    await inspector(page).getByTestId("condition-remove").click();
 
     await expect.poll(() => readFileSync(model, "utf8"), { timeout: 30_000 }).not.toContain("EveryNCalls");
     await expect(editor(page)).not.toContainText("EveryNCalls");
-    await expect(inspector(page).getByRole("button", { name: "+ Add Execution Condition" })).toBeVisible({ timeout: 30_000 });
+    await expect(inspector(page).getByTestId("node-condition-default")).toBeVisible({ timeout: 30_000 });
     const removed = readFileSync(model, "utf8");
 
     await page.getByTestId("undo-button").click();
 
     await expect(editor(page)).toContainText("pnl.EveryNCalls(A, 2)");
     await selectNode(page, "B");
-    await expect(inspector(page).locator(tip("Edit condition", { exact: true }))).toBeVisible({ timeout: 30_000 });
-    await expect(inspector(page).locator(tip("Remove condition", { exact: true }))).toBeVisible();
+    await expect(inspector(page).getByTestId("condition-edit")).toBeVisible({ timeout: 30_000 });
+    await expect(inspector(page).getByTestId("condition-remove")).toBeVisible();
     await expect(page.getByTestId("unsaved-dot")).toBeVisible();
     await holdsFor(page, 3_000, () => expect(readFileSync(model, "utf8")).toBe(removed));
   });
@@ -154,7 +150,7 @@ test.describe("Inspector condition removes record their own undo step (#1369)", 
     await page.keyboard.press("ControlOrMeta+End");
     await page.keyboard.insertText("# typed just before the remove\n");
     await page.locator(".react-flow__edgelabel-renderer").getByText("before", { exact: true }).click();
-    await inspector(page).getByRole("button", { name: "Remove Condition" }).click();
+    await inspector(page).getByTestId("ordering-remove").click();
     await expect.poll(() => readFileSync(model, "utf8"), { timeout: 30_000 }).not.toContain("BeforeNode");
     const removed = readFileSync(model, "utf8");
 

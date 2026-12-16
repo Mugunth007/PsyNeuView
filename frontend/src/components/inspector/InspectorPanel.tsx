@@ -21,7 +21,11 @@ import { useLoadTimingStore } from "@/stores/loadTimingStore";
 import { useUIStore } from "@/stores/uiStore";
 import { useTextScale } from "@/stores/textSizeStore";
 import { editModel } from "@/utils/modelEdit";
-import { findGscEdgeId } from "@/utils/gscEdgeId";
+import { findInSchedule, findSchedule } from "@/utils/schedule";
+import { NodeSchedule } from "./scheduling/NodeSchedule";
+import { OrderingArrow } from "./scheduling/OrderingArrow";
+import { ScheduleOverview } from "./scheduling/ScheduleOverview";
+import { useScrollToSchedule } from "./scheduling/useScrollToSchedule";
 import { renameProjection, renameNode, setNodeSize } from "@/utils/nodeActions";
 import { nodeNameProblem, sizeProblem, sizeText } from "@/utils/nodeNameSize";
 import { formatTraceValue } from "@/utils/traceValues";
@@ -36,7 +40,6 @@ import {
 } from "@/utils/labels";
 import { getEnumChoices, matchEnumChoice } from "@/constants/paramEnums";
 import type { EnumChoiceSet } from "@/constants/paramEnums";
-import type { GSCInfo, BasicConditionEntry, ConditionInfo } from "@/types/model";
 import { edgeOrigin, nodeOrigin, originHint, originLabel, type LayoutOrigin } from "@/utils/layoutOrigin";
 import { useEdgeAttach } from "@/stores/edgeAttachStore";
 import { Button } from "@/components/common/Button";
@@ -231,43 +234,6 @@ export function applyOptimisticUpdate(
 type PortKind = "input" | "output";
 
 // ─── Main Component ──────────────────────────────────────────────
-
-/** One of the Inspector's changes to the model's structure; says why when it isn't made. */
-async function inspectorEdit(changes: Record<string, unknown>, step: string, failed: string): Promise<boolean> {
-  const edit = await editModel("/api/model/structural-change", { changes }, { step });
-  if (!edit.ok) useNotificationStore.getState().addNotification("error", `${failed}: ${edit.reason}`);
-  return edit.ok;
-}
-
-// Clickable scheduler-mode badge (#381). Toggles the active composition's
-// scheduler between STANDARD and EXACT_TIME and persists via the
-// set_scheduler_mode structural change, then re-introspects.
-export function SchedulerModeToggle({ mode, fontPx }: { mode: string; fontPx: number }) {
-  const next = mode === "STANDARD" ? "EXACT_TIME" : "STANDARD";
-  const onClick = async () => {
-    const { filePath, activeComposition, compositionNames } = useModelStore.getState();
-    const comp = activeComposition || compositionNames[0];
-    if (!filePath || !comp) return;
-    await inspectorEdit(
-      { action: "set_scheduler_mode", composition: comp, mode: next },
-      `Set scheduler mode → ${next}`,
-      "Failed to change scheduler mode",
-    );
-  };
-  return (
-    <button
-      onClick={onClick}
-      data-tip={`Scheduling mode: ${mode}. Click to switch to ${next}.`}
-      style={{
-        fontSize: fontPx, fontWeight: 600, fontFamily: "var(--pnv-font-mono)",
-        color: "var(--pnv-on-primary)", background: mode === "STANDARD" ? "var(--pnv-primary)" : "var(--pnv-warning-badge)",
-        padding: "1px 8px", borderRadius: 8, border: "none", cursor: "pointer",
-      }}
-    >
-      {mode}
-    </button>
-  );
-}
 
 export function InspectorPanel() {
   const selectedNodeId = useModelStore((s) => s.selectedNodeId);
@@ -506,24 +472,22 @@ export function InspectorPanel() {
     [filePath, setModelLabels, setYamlScrollIntent, addNotification],
   );
 
-  const gscConditions = useModelStore((s) => s.gscConditions);
-  const basicConditions = useModelStore((s) => s.basicConditions);
+  const schedules = useModelStore((s) => s.schedules);
   const setSelectedNodeId = useModelStore((s) => s.setSelectedNodeId);
-  const setSelectedEdgeId = useModelStore((s) => s.setSelectedEdgeId);
 
   const selectedNode = nodes.find((n) => n.id === selectedNodeId);
   const selectedEdge = edges.find((e) => e.id === selectedEdgeId);
 
-  const schedulerConfig = useModelStore((s) => s.schedulerConfig);
-  const terminationConditions = useModelStore((s) => s.terminationConditions);
+  useScrollToSchedule();
 
   if (!selectedNode && !selectedEdge) {
-    // The Scheduler tab (#380) is the single home for scheduler content; the
-    // Inspector's empty state always shows the model overview so the two tabs
-    // never render the same panel (#450).
+    // With nothing selected: the model, and the schedule of the composition
+    // shown (#770, which replaced the Scheduler tab).
     const diagnostics = useModelStore.getState().diagnostics;
     const compNames = useModelStore.getState().compositionNames;
     const activeComp = useModelStore.getState().activeComposition;
+    const shown = activeComp || compNames[0];
+    const schedule = schedules.find((x) => x.varName === shown) ?? schedules.find((x) => x.name === shown) ?? schedules[0];
     if (diagnostics && filePath) {
         return (
           <div style={{ padding: "12px 16px", overflow: "auto", height: "100%", fontSize: s(13) }}>
@@ -534,6 +498,10 @@ export function InspectorPanel() {
               {diagnostics.pnlVersion && (
                 <span style={{ fontSize: s(11), color: "var(--pnv-text-faint)" }}>PsyNeuLink {diagnostics.pnlVersion}</span>
               )}
+              <span style={{ marginLeft: "auto", display: "flex", gap: 2 }}>
+                <Button kind="small" onClick={zoomOut} data-tip="Decrease font size">A-</Button>
+                <Button kind="small" onClick={zoomIn} data-tip="Increase font size">A+</Button>
+              </span>
             </div>
             <div style={{ fontSize: s(12), color: "var(--pnv-text-secondary)", lineHeight: 2 }}>
               <div><strong>Compositions:</strong> {diagnostics.compositionCount}</div>
@@ -553,6 +521,7 @@ export function InspectorPanel() {
                 <div><strong>Format:</strong> {diagnostics.isStandardized ? "Standard format" : "Python script"}</div>
               )}
             </div>
+            {schedule && <ScheduleOverview schedule={schedule} fontPx={s} />}
             {/* #658: the shown composition's controller, or a way to add one */}
             <div style={{ marginTop: 10 }}>
               <ControllerSection composition={canvasComposition()} fontPx={s} />
@@ -736,14 +705,13 @@ export function InspectorPanel() {
   // ─── Composition Inspector ───
   if (selectedNode && selectedNode.type === "compositionNode") {
     const compData = selectedNode.data as any;
+    const schedule = findSchedule(schedules, compData);
+    const outer = findInSchedule(schedules, compData); // the composition it is a node of
     return (
       <div style={{ padding: "12px 16px", overflow: "auto", height: "100%", fontSize: s(13) }}>
         <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: 12 }}>
           <span style={{ fontSize: s(17), fontWeight: 600 }}>{compData.label || compData.varName}</span>
           <span style={{ fontSize: s(12), color: "var(--pnv-text-hint)" }}>Composition</span>
-          {schedulerConfig.mode && (
-            <SchedulerModeToggle mode={schedulerConfig.mode} fontPx={s(11)} />
-          )}
           <span style={{ marginLeft: "auto", display: "flex", gap: 2 }}>
             <Button kind="small" onClick={zoomOut} data-tip="Decrease font size">A-</Button>
             <Button kind="small" onClick={zoomIn} data-tip="Increase font size">A+</Button>
@@ -755,81 +723,15 @@ export function InspectorPanel() {
         {/* #657: the composition's learning, and Add learning… */}
         <LearningSection composition={compData.varName || null} scale={s} />
 
-        {/* Execution Order */}
-        {schedulerConfig.considerationQueue && (
-          <div style={{ marginBottom: 16 }}>
-            <div style={{ fontSize: s(12), fontWeight: 600, color: "var(--pnv-text-body)", marginBottom: 6, borderBottom: "1px solid var(--pnv-border-faint)", paddingBottom: 3 }}>
-              Execution Order
-            </div>
-            {schedulerConfig.considerationQueue.map((step, i) => (
-              <div key={i} style={{
-                display: "flex", alignItems: "center", gap: 8,
-                padding: "4px 8px", marginBottom: 2,
-                background: i % 2 === 0 ? "var(--pnv-surface-muted)" : "var(--pnv-surface)", borderRadius: 4,
-              }}>
-                <span style={{ fontSize: s(11), fontWeight: 700, color: "var(--pnv-text-faint)", minWidth: 28, fontFamily: "var(--pnv-font-mono)" }}>
-                  {i + 1}.
-                </span>
-                <span style={{ fontSize: s(12), fontFamily: "var(--pnv-font-mono)", color: "var(--pnv-text-body)" }}>
-                  {step.join(", ")}
-                </span>
-              </div>
-            ))}
-          </div>
+        {outer && (
+          <NodeSchedule
+            key={`${outer.schedule.name}/${outer.name}`} schedule={outer.schedule} name={outer.name} fontPx={s}
+            title={`Scheduling in ${outer.schedule.name}`}
+          />
         )}
-
-        {/* All conditions */}
-        {(basicConditions.length > 0 || gscConditions.length > 0) && (
-          <div style={{ marginBottom: 16 }}>
-            <div style={{ fontSize: s(12), fontWeight: 600, color: "var(--pnv-text-body)", marginBottom: 6, borderBottom: "1px solid var(--pnv-border-faint)", paddingBottom: 3 }}>
-              All Conditions ({basicConditions.length + gscConditions.length})
-            </div>
-            {basicConditions.map((bc) => (
-              <div key={bc.owner} style={{
-                display: "flex", alignItems: "flex-start", gap: 8,
-                padding: "4px 8px", marginBottom: 3,
-                background: "var(--pnv-primary-tint)", border: "1px solid var(--pnv-primary-tint-border)", borderRadius: 4,
-                cursor: "pointer",
-              }}
-                onClick={() => {
-                  const node = nodes.find((n) => (n.data as any)?.varName === bc.owner);
-                  if (node) setSelectedNodeId(node.id);
-                }}
-              >
-                <span style={{ fontSize: s(11), fontWeight: 600, color: "var(--pnv-text-secondary)", minWidth: 60 }}>{bc.owner}</span>
-                <span style={{ fontSize: s(11), fontFamily: "var(--pnv-font-mono)", color: "var(--pnv-primary)" }}>
-                  {conditionToString(bc.condition)}
-                </span>
-              </div>
-            ))}
-            {gscConditions.map((gsc) => {
-              const color = GSC_COLORS[gsc.type] || "var(--pnv-gsc-other)";
-              return (
-                <div key={gsc.id} onClick={() => setSelectedEdgeId(`gsc_${gsc.id}`)} style={{
-                  display: "flex", alignItems: "center", gap: 6,
-                  padding: "3px 8px", marginBottom: 2, cursor: "pointer", borderRadius: 4,
-                }}
-                  onMouseEnter={(e) => { e.currentTarget.style.background = "var(--pnv-surface-sunken)"; }}
-                  onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}
-                >
-                  <span style={{ fontSize: s(10), fontWeight: 600, fontFamily: "var(--pnv-font-mono)", color: "var(--pnv-on-primary)", background: color, padding: "0 5px", borderRadius: 6, lineHeight: "16px" }}>
-                    {gsc.type}
-                  </span>
-                  <span style={{ fontSize: s(11), color: "var(--pnv-text-secondary)" }}>
-                    {gsc.owner} → {gsc.nodes.join(", ")}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
+        {schedule && (
+          <ScheduleOverview key={schedule.name} schedule={schedule} fontPx={s} title={outer ? `Scheduling inside ${schedule.name}` : undefined} />
         )}
-
-        {/* Termination */}
-        <TerminationSection
-          terminationConditions={terminationConditions}
-          allNodeNames={nodes.filter((n) => n.type === "mechanismNode").map((n) => (n.data as any)?.varName).filter(Boolean)}
-          fontScale={fontScale}
-        />
       </div>
     );
   }
@@ -860,101 +762,7 @@ export function InspectorPanel() {
           </span>
         </div>
 
-        {/* Owner */}
-        <div style={{ marginBottom: 8 }}>
-          <span style={{ fontSize: s(11), color: "var(--pnv-text-faint)", fontWeight: 600 }}>Owner</span>
-          <div style={{ fontSize: s(13), marginTop: 2 }}>
-            <span
-              onClick={() => {
-                const ownerNode = nodes.find((n) => (n.data as any)?.varName === ed.owner || n.id === ed.owner);
-                if (ownerNode) setSelectedNodeId(ownerNode.id);
-              }}
-              style={{ color: "var(--pnv-primary)", cursor: "pointer", borderBottom: "1px dotted var(--pnv-primary)" }}
-            >
-              {ed.owner}
-            </span>
-          </div>
-        </div>
-
-        {/* Target node(s) */}
-        <div style={{ marginBottom: 8 }}>
-          <span style={{ fontSize: s(11), color: "var(--pnv-text-faint)", fontWeight: 600 }}>
-            Target{(ed.nodes?.length || 0) > 1 ? "s" : ""}
-          </span>
-          <div style={{ fontSize: s(13), marginTop: 2 }}>
-            {(ed.nodes || [ed.targetNode]).map((tn: string, i: number) => (
-              <span key={tn}>
-                {i > 0 && <span style={{ color: "var(--pnv-text-faint)" }}>, </span>}
-                <span
-                  onClick={() => {
-                    const tNode = nodes.find((n) => (n.data as any)?.varName === tn || n.id === tn);
-                    if (tNode) setSelectedNodeId(tNode.id);
-                  }}
-                  style={{ color: "var(--pnv-primary)", cursor: "pointer", borderBottom: "1px dotted var(--pnv-primary)" }}
-                >
-                  {tn}
-                </span>
-              </span>
-            ))}
-          </div>
-        </div>
-
-        {/* Meaning */}
-        <div style={{ marginBottom: 12, padding: "6px 10px", background: "var(--pnv-surface-muted)", borderRadius: 6, fontSize: s(12), color: "var(--pnv-text-secondary)" }}>
-          {gscType === "BeforeNode" || gscType === "BeforeNodes"
-            ? `Ensures ${ed.owner} executes before ${ed.targetNode}`
-            : gscType === "AfterNode" || gscType === "AfterNodes"
-            ? `Ensures ${ed.owner} executes after ${ed.targetNode}`
-            : gscType === "AddEdgeTo"
-            ? `Adds a dependency edge from ${ed.owner} to ${ed.targetNode}`
-            : gscType === "RemoveEdgeFrom"
-            ? `Removes the dependency edge from ${ed.targetNode} to ${ed.owner}`
-            : gscType === "WithNode"
-            ? `Co-schedules ${ed.owner} with ${ed.targetNode} (same dependencies)`
-            : `Custom graph structure condition on ${ed.owner}`}
-        </div>
-
-        {/* Operation params */}
-        {Object.keys(ed.params || {}).length > 0 && (
-          <div style={{ marginTop: 8 }}>
-            <div style={{ fontSize: s(11), color: "var(--pnv-text-faint)", fontWeight: 600, marginBottom: 4 }}>
-              Operations
-            </div>
-            {Object.entries(ed.params).map(([key, val]) => (
-              <div
-                key={key}
-                style={{
-                  display: "flex", justifyContent: "space-between", alignItems: "center",
-                  padding: "3px 6px", marginBottom: 1, fontSize: s(12),
-                }}
-              >
-                <span style={{ color: "var(--pnv-text-secondary)" }}>{key}</span>
-                <span style={{ fontFamily: "var(--pnv-font-mono)", color: "var(--pnv-text-body)" }}>
-                  {typeof val === "object" ? JSON.stringify(val) : String(val)}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Delete button */}
-        <div style={{ marginTop: 16, borderTop: "1px solid var(--pnv-border-faint)", paddingTop: 12 }}>
-          <Button
-            kind="danger" size="compact"
-            style={{ fontSize: s(13) }}
-            onClick={async () => {
-              if (!filePath) return;
-              if (!confirm(`Remove this ${gscType} condition?`)) return;
-              await inspectorEdit(
-                { action: "remove_gsc", owner_var: ed.owner, gsc_type: gscType, target_var: ed.targetNode },
-                `Removed ${gscType} condition on ${ed.owner}`,
-                "Failed to remove condition",
-              );
-            }}
-          >
-            Remove Condition
-          </Button>
-        </div>
+        <OrderingArrow key={ed.gscId} id={ed.gscId} fontPx={s} />
       </div>
     );
   }
@@ -1224,6 +1032,9 @@ export function InspectorPanel() {
   // ─── Mechanism Inspector ───
   const data = selectedNode!.data as unknown as MechanismData;
   const currentLineMap = useModelStore.getState().lineMap;
+  // #770: where it runs, and, for a folded composition, its own schedule.
+  const scheduled = findInSchedule(schedules, data);
+  const ownSchedule = data.type?.endsWith("Composition") ? findSchedule(schedules, data) : undefined;
   const isViewOnly = data.varName ? !(data.varName in currentLineMap) : false;
   // A view-only node generated by a learning pathway (objective/target) is
   // view-only by design, not because its declaration is non-standard (#822).
@@ -1518,21 +1329,13 @@ export function InspectorPanel() {
           }
         />
 
-        {/* Scheduling Conditions */}
-        <SchedulingSection
-          varName={data.varName}
-          gscConditions={gscConditions}
-          basicConditions={basicConditions}
-          onSelectGSC={(gscId, node) => {
-            // The edge ids name both endpoints (#651), so look the edge up (#1370).
-            const edgeId = findGscEdgeId(useModelStore.getState().edges, gscId, node);
-            if (edgeId) setSelectedEdgeId(edgeId);
-          }}
-          fontScale={fontScale}
-          filePath={filePath}
-          addNotification={addNotification}
-          allNodeNames={nodes.filter((n) => n.type === "mechanismNode").map((n) => (n.data as any)?.varName).filter(Boolean)}
-        />
+        {scheduled && (
+          <NodeSchedule
+            key={`${scheduled.schedule.name}/${scheduled.name}`} schedule={scheduled.schedule} name={scheduled.name} fontPx={s}
+            title={ownSchedule ? `Scheduling in ${scheduled.schedule.name}` : undefined}
+          />
+        )}
+        {ownSchedule && <ScheduleOverview schedule={ownSchedule} fontPx={s} title={`Scheduling inside ${ownSchedule.name}`} />}
 
         {/* #657: learning on this node, or on the selected pathway. */}
         {!isViewOnly && data.varName && (
@@ -2461,986 +2264,6 @@ function ParamSection({
           </div>
         </DisclosureDetails>
       )}
-    </div>
-  );
-}
-
-// ─── SchedulingSection ──────────────────────────────────────────
-
-export const GSC_COLORS: Record<string, string> = {
-  BeforeNode: "var(--pnv-gsc-before)", BeforeNodes: "var(--pnv-gsc-before)",
-  AfterNode: "var(--pnv-gsc-after)", AfterNodes: "var(--pnv-gsc-after)",
-  AddEdgeTo: "var(--pnv-gsc-add-edge)",
-  RemoveEdgeFrom: "var(--pnv-gsc-remove-edge)",
-  WithNode: "var(--pnv-gsc-with)",
-};
-
-/** Render a condition tree as a readable string. */
-export function conditionToString(cond: ConditionInfo): string {
-  if (cond.children) {
-    const kids = cond.children.map((c) => conditionToString(c as ConditionInfo)).join(", ");
-    if (cond.type === "Not") return `Not(${kids})`;
-    return `${cond.type}(${kids})`;
-  }
-  const args = cond.args?.positional as unknown[] | undefined;
-  if (args && args.length > 0) {
-    const parts = args.map((a: unknown) => {
-      if (a && typeof a === "object" && "_node" in (a as Record<string, unknown>)) {
-        return (a as Record<string, unknown>)._node as string;
-      }
-      return String(a);
-    });
-    return `${cond.type}(${parts.join(", ")})`;
-  }
-  return cond.type;
-}
-
-const GSC_TYPES = ["BeforeNode", "AfterNode", "AddEdgeTo", "RemoveEdgeFrom", "WithNode"] as const;
-
-function SchedulingSection({
-  varName,
-  gscConditions,
-  basicConditions,
-  onSelectGSC,
-  fontScale,
-  filePath,
-  addNotification,
-  allNodeNames,
-}: {
-  varName: string;
-  gscConditions: GSCInfo[];
-  basicConditions: BasicConditionEntry[];
-  /** `node`: the target whose row was clicked, to pick its edge (#1370). */
-  onSelectGSC: (gscId: string, node?: string) => void;
-  fontScale: number;
-  filePath: string | null;
-  addNotification: (type: "error" | "warning" | "info" | "success", msg: string) => void;
-  allNodeNames: string[];
-}) {
-  const s = (base: number) => Math.round(base * fontScale);
-  const [showAddForm, setShowAddForm] = useState(false);
-  const [addType, setAddType] = useState<string>("BeforeNode");
-  const [addTarget, setAddTarget] = useState<string>("");
-  const [adding, setAdding] = useState(false);
-  // Execution-condition builder visibility: false | "add" | "edit".
-  const [builderMode, setBuilderMode] = useState<false | "add" | "edit">(false);
-
-  // Other nodes this node could target (exclude self)
-  const targetOptions = allNodeNames.filter((n) => n !== varName);
-
-  // Find GSCs where this node is the owner
-  const ownerConditions = gscConditions.filter((g) => g.owner === varName);
-
-  // Also find GSCs where this node is a target
-  const targetConditions = gscConditions.filter(
-    (g) => g.owner !== varName && g.nodes.includes(varName)
-  );
-
-  // Find basic condition for this node
-  const basicCond = basicConditions.find((b) => b.owner === varName);
-
-  const hasAny = ownerConditions.length > 0 || targetConditions.length > 0 || !!basicCond;
-
-  return (
-    <div style={{ minWidth: 180 }}>
-      <div style={{
-        fontSize: s(13), fontWeight: 600, color: "var(--pnv-text-body)", marginBottom: 6,
-        borderBottom: "1px solid var(--pnv-border-faint)", paddingBottom: 3,
-      }}>
-        Scheduling
-      </div>
-
-      {!hasAny && (
-        <div style={{ color: "var(--pnv-text-faint)", fontSize: s(12) }}>No scheduling conditions</div>
-      )}
-
-      {/* Basic execution condition */}
-      <div style={{ marginBottom: 8 }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 3 }}>
-          <span style={{ fontSize: s(11), color: "var(--pnv-text-faint)", fontWeight: 600 }}>
-            Execution condition
-          </span>
-          {basicCond && filePath && (
-            <Button
-              kind="small" size="line" className="pnv-remove-x"
-              style={{ fontSize: s(11) }}
-              onClick={async () => {
-                if (!confirm("Remove this execution condition?")) return;
-                await inspectorEdit(
-                  { action: "remove_basic_condition", owner_var: varName },
-                  `Removed execution condition on ${varName}`,
-                  "Failed to remove condition",
-                );
-              }}
-              data-tip="Remove condition"
-              aria-label="Remove condition"
-            >✕</Button>
-          )}
-        </div>
-        {builderMode ? (
-          <ConditionBuilder
-            varName={varName}
-            allNodeNames={allNodeNames}
-            initialSpec={builderMode === "edit" && basicCond ? conditionInfoToSpec(basicCond.condition) : undefined}
-            filePath={filePath}
-            addNotification={addNotification}
-            fontScale={fontScale}
-            onDone={() => setBuilderMode(false)}
-          />
-        ) : basicCond ? (
-          <div style={{ display: "flex", alignItems: "flex-start", gap: 6 }}>
-            <div
-              onClick={() => {
-                const { source, setCursorTargetLine, setActiveParamLine } = useModelStore.getState();
-                const lines = source.split("\n");
-                const condType = basicCond.condition.type;
-                const pattern = new RegExp(
-                  `\\.scheduler\\.add_condition\\(\\s*${varName}\\b.*\\b${condType}\\b`
-                );
-                for (let i = 0; i < lines.length; i++) {
-                  if (pattern.test(lines[i])) {
-                    setCursorTargetLine(i + 1);
-                    setActiveParamLine(i + 1);
-                    return;
-                  }
-                }
-              }}
-              style={{ cursor: "pointer", flex: 1 }}
-              data-tip="Click to show in code"
-            >
-              <ConditionTree condition={basicCond.condition} fontScale={fontScale} />
-            </div>
-            {filePath && (
-              <Button
-                kind="small" size="line"
-                style={{ fontSize: s(11) }}
-                onClick={() => setBuilderMode("edit")}
-                data-tip="Edit condition"
-              >Edit</Button>
-            )}
-          </div>
-        ) : filePath ? (
-          <Button kind="small" size="tall" style={{ fontSize: s(11) }} onClick={() => setBuilderMode("add")}>
-            + Add Execution Condition
-          </Button>
-        ) : null}
-      </div>
-
-      {ownerConditions.length > 0 && (
-        <div style={{ marginBottom: 8 }}>
-          <div style={{ fontSize: s(11), color: "var(--pnv-text-faint)", fontWeight: 600, marginBottom: 3 }}>
-            Graph conditions (owned)
-          </div>
-          {ownerConditions.map((gsc) => {
-            const color = GSC_COLORS[gsc.type] || "var(--pnv-gsc-other)";
-            return (
-              <div
-                key={gsc.id}
-                onClick={() => onSelectGSC(gsc.id)}
-                style={{
-                  display: "flex", alignItems: "center", gap: 6,
-                  padding: "3px 6px", marginBottom: 2, borderRadius: 4,
-                  cursor: "pointer", background: "var(--pnv-surface-muted)",
-                  border: "1px solid var(--pnv-border-faint)",
-                  transition: "background 0.15s",
-                }}
-                onMouseEnter={(e) => (e.currentTarget.style.background = "var(--pnv-surface-sunken)")}
-                onMouseLeave={(e) => (e.currentTarget.style.background = "var(--pnv-surface-muted)")}
-              >
-                <span style={{
-                  fontSize: s(10), fontWeight: 600, fontFamily: "var(--pnv-font-mono)",
-                  color: "var(--pnv-on-primary)", background: color, padding: "0 5px",
-                  borderRadius: 6, lineHeight: "16px",
-                }}>
-                  {gsc.type}
-                </span>
-                <span style={{ fontSize: s(12), color: "var(--pnv-text-secondary)" }}>
-                  → {gsc.nodes.join(", ")}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {targetConditions.length > 0 && (
-        <div>
-          <div style={{ fontSize: s(11), color: "var(--pnv-text-faint)", fontWeight: 600, marginBottom: 3 }}>
-            Graph conditions (targeting this node)
-          </div>
-          {targetConditions.map((gsc) => {
-            const color = GSC_COLORS[gsc.type] || "var(--pnv-gsc-other)";
-            return (
-              <div
-                key={gsc.id}
-                onClick={() => onSelectGSC(gsc.id, varName)}
-                style={{
-                  display: "flex", alignItems: "center", gap: 6,
-                  padding: "3px 6px", marginBottom: 2, borderRadius: 4,
-                  cursor: "pointer", background: "var(--pnv-surface-muted)",
-                  border: "1px solid var(--pnv-border-faint)",
-                  transition: "background 0.15s",
-                }}
-                onMouseEnter={(e) => (e.currentTarget.style.background = "var(--pnv-surface-sunken)")}
-                onMouseLeave={(e) => (e.currentTarget.style.background = "var(--pnv-surface-muted)")}
-              >
-                <span style={{
-                  fontSize: s(10), fontWeight: 600, fontFamily: "var(--pnv-font-mono)",
-                  color: "var(--pnv-on-primary)", background: color, padding: "0 5px",
-                  borderRadius: 6, lineHeight: "16px",
-                }}>
-                  {gsc.type}
-                </span>
-                <span style={{ fontSize: s(12), color: "var(--pnv-text-secondary)" }}>
-                  {gsc.owner} →
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Add condition button / form */}
-      {filePath && targetOptions.length > 0 && (
-        <div style={{ marginTop: 10, borderTop: "1px solid var(--pnv-border-faint)", paddingTop: 8 }}>
-          {!showAddForm ? (
-            <Button
-              kind="small" size="tall"
-              style={{ fontSize: s(11) }}
-              onClick={() => { setShowAddForm(true); setAddTarget(targetOptions[0]); }}
-            >
-              + Add Graph Condition
-            </Button>
-          ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                <select
-                  value={addType}
-                  onChange={(e) => setAddType(e.target.value)}
-                  style={{ fontSize: s(11), padding: "3px 6px", borderRadius: 4, border: "1px solid var(--pnv-border)" }}
-                >
-                  {GSC_TYPES.map((t) => (
-                    <option key={t} value={t}>{t}</option>
-                  ))}
-                </select>
-                <select
-                  value={addTarget}
-                  onChange={(e) => setAddTarget(e.target.value)}
-                  style={{ fontSize: s(11), padding: "3px 6px", borderRadius: 4, border: "1px solid var(--pnv-border)" }}
-                >
-                  {targetOptions.map((n) => (
-                    <option key={n} value={n}>{n}</option>
-                  ))}
-                </select>
-              </div>
-              <div style={{ display: "flex", gap: 6 }}>
-                <Button
-                  kind="primary" size="tall"
-                  style={{ fontSize: s(11), cursor: adding ? "wait" : undefined }}
-                  disabled={adding || !addTarget}
-                  onClick={async () => {
-                    if (!filePath || !addTarget) return;
-                    setAdding(true);
-                    try {
-                      const added = await inspectorEdit(
-                        {
-                          action: "add_gsc",
-                          composition: useModelStore.getState().compositionNames[0],
-                          owner_var: varName,
-                          gsc_type: addType,
-                          target_vars: [addTarget],
-                        },
-                        `Added ${addType} condition on ${varName}`,
-                        "Failed to add condition",
-                      );
-                      if (added) setShowAddForm(false);
-                    } finally {
-                      setAdding(false);
-                    }
-                  }}
-                >
-                  {adding ? "Adding…" : "Add"}
-                </Button>
-                <Button kind="secondary" size="tall" style={{ fontSize: s(11) }} onClick={() => setShowAddForm(false)}>
-                  Cancel
-                </Button>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-// ─── Condition type metadata ────────────────────────────────────
-
-// Flat (non-composite) PsyNeuLink Condition types reachable from the builder.
-// Restricted to those exposed at the top-level `pnl.` namespace whose
-// constructors take only a dependency node and/or an integer count, so codegen
-// (_build_condition_expr) and round-trip are well-defined. Variadic/composite
-// types (All/Any/Not/NWhen, WhenFinishedAny/All, AfterNCallsCombined,
-// Threshold) and absolute-time types (TimeInterval/TimeTermination) are
-// intentionally excluded here — they need richer argument metadata or a nested
-// builder, tracked in #383.
-const BASIC_CONDITION_TYPES = [
-  // Node + N
-  { type: "EveryNCalls", label: "EveryNCalls", needsNode: true, needsN: true },
-  { type: "AfterNCalls", label: "AfterNCalls", needsNode: true, needsN: true },
-  { type: "BeforeNCalls", label: "BeforeNCalls", needsNode: true, needsN: true },
-  { type: "AtNCalls", label: "AtNCalls", needsNode: true, needsN: true },
-  { type: "AfterCall", label: "AfterCall", needsNode: true, needsN: true },
-  // Node only
-  { type: "JustRan", label: "JustRan", needsNode: true, needsN: false },
-  { type: "WhenFinished", label: "WhenFinished", needsNode: true, needsN: false },
-  // Pass / Count
-  { type: "AtPass", label: "AtPass", needsNode: false, needsN: true },
-  { type: "AfterPass", label: "AfterPass", needsNode: false, needsN: true },
-  { type: "BeforePass", label: "BeforePass", needsNode: false, needsN: true },
-  { type: "EveryNPasses", label: "EveryNPasses", needsNode: false, needsN: true },
-  // Trial / Count
-  { type: "AtTrial", label: "AtTrial", needsNode: false, needsN: true },
-  { type: "AfterTrial", label: "AfterTrial", needsNode: false, needsN: true },
-  { type: "BeforeTrial", label: "BeforeTrial", needsNode: false, needsN: true },
-  { type: "AfterNTrials", label: "AfterNTrials", needsNode: false, needsN: true },
-  // TimeStep / Count
-  { type: "AtTimeStep", label: "AtTimeStep", needsNode: false, needsN: true },
-  { type: "AfterTimeStep", label: "AfterTimeStep", needsNode: false, needsN: true },
-  { type: "BeforeTimeStep", label: "BeforeTimeStep", needsNode: false, needsN: true },
-  { type: "AfterNTimeSteps", label: "AfterNTimeSteps", needsNode: false, needsN: true },
-  // Run / Count
-  { type: "AtRun", label: "AtRun", needsNode: false, needsN: true },
-  { type: "AfterRun", label: "AfterRun", needsNode: false, needsN: true },
-  { type: "AfterNRuns", label: "AfterNRuns", needsNode: false, needsN: true },
-  // No args
-  { type: "Always", label: "Always", needsNode: false, needsN: false },
-  { type: "Never", label: "Never", needsNode: false, needsN: false },
-  { type: "AllHaveRun", label: "AllHaveRun", needsNode: false, needsN: false },
-  { type: "AtTrialStart", label: "AtTrialStart", needsNode: false, needsN: false },
-  { type: "AtRunStart", label: "AtRunStart", needsNode: false, needsN: false },
-];
-
-// Recursive editable spec for a (possibly composite) condition.
-type CondSpec = {
-  type: string;
-  dependency?: string;
-  n?: number;
-  children?: CondSpec[];
-};
-
-// Composite condition types whose arguments are other conditions. And/Or are
-// internal aliases of All/Any, so only the canonical four are exposed.
-const COMPOSITE_COND_TYPES = ["All", "Any", "Not", "NWhen"];
-
-function isCompositeType(t: string): boolean {
-  return COMPOSITE_COND_TYPES.includes(t);
-}
-
-function defaultSpecForType(type: string, nodes: string[]): CondSpec {
-  if (type === "Not" || type === "NWhen") {
-    const spec: CondSpec = {
-      type,
-      children: [defaultSpecForType("WhenFinished", nodes)],
-    };
-    if (type === "NWhen") spec.n = 1;
-    return spec;
-  }
-  if (type === "All" || type === "Any") {
-    return { type, children: [] };
-  }
-  const meta = BASIC_CONDITION_TYPES.find((t) => t.type === type);
-  const spec: CondSpec = { type };
-  if (meta?.needsNode) spec.dependency = nodes[0] || "";
-  if (meta?.needsN) spec.n = 1;
-  return spec;
-}
-
-// CondSpec -> backend {type, args} (recursive). Composites carry a children
-// list; NWhen also carries n. Flat conditions carry dependency and/or n.
-function specToChange(spec: CondSpec): { type: string; args: Record<string, unknown> } {
-  if (isCompositeType(spec.type)) {
-    const args: Record<string, unknown> = {
-      children: (spec.children || []).map(specToChange),
-    };
-    if (spec.type === "NWhen") args.n = spec.n ?? 1;
-    return { type: spec.type, args };
-  }
-  const args: Record<string, unknown> = {};
-  if (spec.dependency) args.dependency = spec.dependency;
-  if (spec.n !== undefined) args.n = spec.n;
-  return { type: spec.type, args };
-}
-
-// Introspected ConditionInfo -> editable CondSpec (recursive), for in-place edit.
-function conditionInfoToSpec(info: ConditionInfo): CondSpec {
-  if (info.children) {
-    const spec: CondSpec = {
-      type: info.type,
-      children: info.children.map((c) => conditionInfoToSpec(c as ConditionInfo)),
-    };
-    if (info.type === "NWhen" && typeof info.n === "number") spec.n = info.n;
-    return spec;
-  }
-  const spec: CondSpec = { type: info.type };
-  const positional = (info.args?.positional as unknown[] | undefined) ?? [];
-  for (const a of positional) {
-    if (a && typeof a === "object" && "_node" in (a as Record<string, unknown>)) {
-      spec.dependency = (a as Record<string, unknown>)._node as string;
-    } else if (typeof a === "number") {
-      spec.n = a;
-    }
-  }
-  return spec;
-}
-
-// A spec is submittable when every composite has the children it needs and
-// every flat condition that requires a node actually names one.
-function specIsComplete(spec: CondSpec): boolean {
-  if (isCompositeType(spec.type)) {
-    const children = spec.children || [];
-    if (children.length < 1) return false; // All/Any/Not/NWhen all need ≥1 child
-    return children.every(specIsComplete);
-  }
-  const meta = BASIC_CONDITION_TYPES.find((t) => t.type === spec.type);
-  if (meta?.needsNode && !spec.dependency) return false;
-  return true;
-}
-
-const COND_INPUT_STYLE = {
-  fontSize: "var(--pnv-fs-12)", padding: "3px 6px", borderRadius: 4, border: "1px solid var(--pnv-border)",
-} as const;
-
-// Recursive editor for one CondSpec node. Composites render nested editors for
-// their children (All/Any allow add/remove; Not/NWhen hold exactly one).
-function ConditionSpecEditor({
-  spec,
-  onChange,
-  allNodeNames,
-  fontScale,
-  depth = 0,
-}: {
-  spec: CondSpec;
-  onChange: (next: CondSpec) => void;
-  allNodeNames: string[];
-  fontScale: number;
-  depth?: number;
-}) {
-  const s = (base: number) => Math.round(base * fontScale);
-  const meta = BASIC_CONDITION_TYPES.find((t) => t.type === spec.type);
-  const composite = isCompositeType(spec.type);
-  const variadic = spec.type === "All" || spec.type === "Any";
-
-  return (
-    <div style={{
-      border: depth > 0 ? "1px solid var(--pnv-border-faint)" : "none",
-      borderRadius: 5, padding: depth > 0 ? 6 : 0, marginBottom: depth > 0 ? 4 : 0,
-      background: depth > 0 ? "var(--pnv-surface)" : "transparent",
-    }}>
-      <select
-        value={spec.type}
-        onChange={(e) => onChange(defaultSpecForType(e.target.value, allNodeNames))}
-        style={{ ...COND_INPUT_STYLE, fontSize: s(11), width: "100%" }}
-      >
-        <optgroup label="Composite">
-          {COMPOSITE_COND_TYPES.map((t) => (
-            <option key={t} value={t}>{t}</option>
-          ))}
-        </optgroup>
-        <optgroup label="Node + Count">
-          {BASIC_CONDITION_TYPES.filter((t) => t.needsNode && t.needsN).map((t) => (
-            <option key={t.type} value={t.type}>{t.label}</option>
-          ))}
-        </optgroup>
-        <optgroup label="Node">
-          {BASIC_CONDITION_TYPES.filter((t) => t.needsNode && !t.needsN).map((t) => (
-            <option key={t.type} value={t.type}>{t.label}</option>
-          ))}
-        </optgroup>
-        <optgroup label="Pass / Count">
-          {BASIC_CONDITION_TYPES.filter((t) => !t.needsNode && t.needsN).map((t) => (
-            <option key={t.type} value={t.type}>{t.label}</option>
-          ))}
-        </optgroup>
-        <optgroup label="Static">
-          {BASIC_CONDITION_TYPES.filter((t) => !t.needsNode && !t.needsN).map((t) => (
-            <option key={t.type} value={t.type}>{t.label}</option>
-          ))}
-        </optgroup>
-      </select>
-
-      {/* Flat args */}
-      {!composite && (meta?.needsNode || meta?.needsN) && (
-        <div style={{ display: "flex", gap: 6, marginTop: 4 }}>
-          {meta?.needsNode && (
-            <select
-              value={spec.dependency || ""}
-              onChange={(e) => onChange({ ...spec, dependency: e.target.value })}
-              style={{ ...COND_INPUT_STYLE, fontSize: s(11), flex: 1 }}
-            >
-              {allNodeNames.map((n) => (
-                <option key={n} value={n}>{n}</option>
-              ))}
-            </select>
-          )}
-          {meta?.needsN && (
-            <input
-              type="number"
-              min="1"
-              value={spec.n ?? 1}
-              onChange={(e) => onChange({ ...spec, n: parseInt(e.target.value) || 1 })}
-              style={{ ...COND_INPUT_STYLE, fontSize: s(11), width: 50, textAlign: "center" }}
-            />
-          )}
-        </div>
-      )}
-
-      {/* NWhen count */}
-      {spec.type === "NWhen" && (
-        <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 4 }}>
-          <span style={{ fontSize: s(10), color: "var(--pnv-text-hint)" }}>n =</span>
-          <input
-            type="number"
-            min="1"
-            value={spec.n ?? 1}
-            onChange={(e) => onChange({ ...spec, n: parseInt(e.target.value) || 1 })}
-            style={{ ...COND_INPUT_STYLE, fontSize: s(11), width: 50, textAlign: "center" }}
-          />
-        </div>
-      )}
-
-      {/* Composite children */}
-      {composite && (
-        <div style={{ marginTop: 4, paddingLeft: 8, borderLeft: "2px solid var(--pnv-border-faint)" }}>
-          {(spec.children || []).map((child, i) => (
-            <div key={i} style={{ display: "flex", alignItems: "flex-start", gap: 4 }}>
-              <div style={{ flex: 1 }}>
-                <ConditionSpecEditor
-                  spec={child}
-                  onChange={(next) => {
-                    const children = [...(spec.children || [])];
-                    children[i] = next;
-                    onChange({ ...spec, children });
-                  }}
-                  allNodeNames={allNodeNames}
-                  fontScale={fontScale}
-                  depth={depth + 1}
-                />
-              </div>
-              {variadic && (
-                <Button
-                  kind="small" size="line" className="pnv-remove-x"
-                  style={{ fontSize: s(11) }}
-                  onClick={() => onChange({
-                    ...spec,
-                    children: (spec.children || []).filter((_, j) => j !== i),
-                  })}
-                  data-tip="Remove child"
-                  aria-label="Remove child"
-                >✕</Button>
-              )}
-            </div>
-          ))}
-          {variadic && (
-            <Button
-              kind="small"
-              style={{ fontSize: s(11), marginTop: 2 }}
-              onClick={() => onChange({
-                ...spec,
-                children: [...(spec.children || []), defaultSpecForType("WhenFinished", allNodeNames)],
-              })}
-            >+ add child</Button>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-// Add or edit an execution condition for a node, supporting nested composites.
-function ConditionBuilder({
-  varName,
-  allNodeNames,
-  initialSpec,
-  filePath,
-  addNotification,
-  fontScale,
-  onDone,
-}: {
-  varName: string;
-  allNodeNames: string[];
-  initialSpec?: CondSpec;
-  filePath: string | null;
-  addNotification: (type: "error" | "warning" | "info" | "success", msg: string) => void;
-  fontScale: number;
-  onDone: () => void;
-}) {
-  const s = (base: number) => Math.round(base * fontScale);
-  const otherNodes = allNodeNames.filter((n) => n !== varName);
-  const [spec, setSpec] = useState<CondSpec>(
-    initialSpec ?? defaultSpecForType("EveryNCalls", otherNodes),
-  );
-  const [submitting, setSubmitting] = useState(false);
-
-  const submit = async () => {
-    if (!filePath) return;
-    setSubmitting(true);
-    try {
-      const change = specToChange(spec);
-      const set = await inspectorEdit(
-        {
-          action: "add_basic_condition",
-          composition: useModelStore.getState().compositionNames[0],
-          owner_var: varName,
-          condition_type: change.type,
-          args: change.args,
-        },
-        `Set execution condition on ${varName}`,
-        "Failed to set condition",
-      );
-      if (set) onDone();
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  return (
-    <div style={{ padding: 8, background: "var(--pnv-surface-muted)", borderRadius: 6, border: "1px solid var(--pnv-border-faint)" }}>
-      <ConditionSpecEditor
-        spec={spec}
-        onChange={setSpec}
-        allNodeNames={otherNodes}
-        fontScale={fontScale}
-      />
-      <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
-        <Button
-          kind="primary" size="tall"
-          style={{ fontSize: s(11), cursor: submitting ? "wait" : undefined }}
-          disabled={submitting || !specIsComplete(spec)}
-          onClick={submit}
-        >
-          {submitting ? "Saving…" : "Save"}
-        </Button>
-        <Button kind="secondary" size="tall" style={{ fontSize: s(11) }} onClick={onDone}>
-          Cancel
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-// TimeScales a termination condition can be keyed on, coarsest → finest.
-const TERMINATION_TIME_SCALES = [
-  "ENVIRONMENT_SEQUENCE",
-  "ENVIRONMENT_STATE_UPDATE",
-  "PASS",
-  "CONSIDERATION_SET_EXECUTION",
-  "LIFE",
-];
-
-/**
- * Convert an introspected ConditionInfo back into the {type, args} shape the
- * backend's set_termination action expects. Returns null for composite
- * conditions (All/Any/Not/...) which the codegen can't yet rebuild — callers
- * use that to avoid clobbering conditions they can't faithfully round-trip.
- */
-function conditionInfoToChange(
-  cond: ConditionInfo,
-): { type: string; args: Record<string, unknown> } | null {
-  if (cond.children) return null;
-  const positional = (cond.args?.positional as unknown[] | undefined) ?? [];
-  const args: Record<string, unknown> = {};
-  for (const a of positional) {
-    if (a && typeof a === "object" && "_node" in (a as Record<string, unknown>)) {
-      args.dependency = (a as Record<string, unknown>)._node as string;
-    } else if (typeof a === "number") {
-      args.n = a;
-    }
-  }
-  return { type: cond.type, args };
-}
-
-/**
- * Editable list of termination conditions, keyed by TimeScale. Renders one row
- * per condition with a remove (✕) control plus an inline add form. Every edit
- * POSTs the FULL desired dict (set_termination replaces the whole assignment),
- * so existing conditions are converted back to {type, args} and merged with the
- * patch. If any existing condition is composite (can't be rebuilt by codegen),
- * the section falls back to read-only to avoid silently dropping it.
- */
-export function TerminationSection({
-  terminationConditions,
-  allNodeNames,
-  fontScale,
-}: {
-  terminationConditions: Record<string, ConditionInfo>;
-  allNodeNames: string[];
-  fontScale: number;
-}) {
-  const s = (base: number) => Math.round(base * fontScale);
-  const entries = Object.entries(terminationConditions);
-  const hasComposite = entries.some(([, c]) => !!c.children);
-
-  const [show, setShow] = useState(false);
-  const [timeScale, setTimeScale] = useState("ENVIRONMENT_STATE_UPDATE");
-  const [condType, setCondType] = useState("AfterNCalls");
-  const [depNode, setDepNode] = useState(allNodeNames[0] || "");
-  const [nValue, setNValue] = useState("1");
-  const [submitting, setSubmitting] = useState(false);
-
-  const meta = BASIC_CONDITION_TYPES.find((t) => t.type === condType);
-
-  const persist = async (next: Record<string, { type: string; args: Record<string, unknown> }>) => {
-    const { filePath, activeComposition, compositionNames } = useModelStore.getState();
-    const comp = activeComposition || compositionNames[0];
-    if (!filePath || !comp) return false;
-    return inspectorEdit(
-      { action: "set_termination", composition: comp, conditions: next },
-      "Edit termination conditions",
-      "Failed to update termination conditions",
-    );
-  };
-
-  // Existing conditions, converted to the {type, args} change shape.
-  const currentAsChanges = (): Record<string, { type: string; args: Record<string, unknown> }> => {
-    const out: Record<string, { type: string; args: Record<string, unknown> }> = {};
-    for (const [ts, cond] of entries) {
-      const change = conditionInfoToChange(cond);
-      if (change) out[ts] = change;
-    }
-    return out;
-  };
-
-  const handleRemove = async (ts: string) => {
-    const next = currentAsChanges();
-    delete next[ts];
-    await persist(next);
-  };
-
-  const handleAdd = async () => {
-    setSubmitting(true);
-    try {
-      const args: Record<string, unknown> = {};
-      if (meta?.needsNode) args.dependency = depNode;
-      if (meta?.needsN) args.n = parseInt(nValue) || 1;
-      const next = currentAsChanges();
-      next[timeScale] = { type: condType, args };
-      if (await persist(next)) setShow(false);
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  return (
-    <div style={{ marginBottom: 16 }}>
-      <div style={{ fontSize: s(12), fontWeight: 600, color: "var(--pnv-text-body)", marginBottom: 6, borderBottom: "1px solid var(--pnv-border-faint)", paddingBottom: 3 }}>
-        Termination Conditions
-      </div>
-      {entries.map(([ts, cond]) => (
-        <div key={ts} style={{
-          display: "flex", alignItems: "center", gap: 8,
-          padding: "4px 8px", marginBottom: 2,
-          background: "var(--pnv-primary-tint)", border: "1px solid var(--pnv-primary-tint-border)", borderRadius: 4,
-        }}>
-          <span style={{ fontSize: s(10), fontWeight: 600, color: "var(--pnv-primary-text-on-tint)", minWidth: 80 }}>
-            {ts.replace(/_/g, " ")}
-          </span>
-          <span
-            data-tip={cond.explanation || undefined}
-            style={{ fontSize: s(11), fontFamily: "var(--pnv-font-mono)", color: "var(--pnv-text-secondary)", flex: 1 }}
-          >
-            {conditionToString(cond)}
-            {cond.explanation && (
-              <span style={{ fontStyle: "italic", color: "var(--pnv-text-faint)", fontFamily: "inherit" }}>
-                {" — "}{cond.explanation}
-              </span>
-            )}
-          </span>
-          {!hasComposite && (
-            <Button
-              kind="small" size="icon" className="pnv-remove-x"
-              style={{ fontSize: s(11) }}
-              onClick={() => handleRemove(ts)}
-              data-tip="Remove termination condition"
-              aria-label="Remove termination condition"
-            >
-              ✕
-            </Button>
-          )}
-        </div>
-      ))}
-      {hasComposite ? (
-        <div style={{ fontSize: s(10), color: "var(--pnv-text-faint)", marginTop: 4, fontStyle: "italic" }}>
-          Composite conditions are read-only here — edit them in the model source.
-        </div>
-      ) : !show ? (
-        <Button kind="small" size="tall" style={{ fontSize: s(11), marginTop: 4 }} onClick={() => setShow(true)}>
-          + Add Termination Condition
-        </Button>
-      ) : (
-        <div style={{ padding: "8px", background: "var(--pnv-surface-muted)", borderRadius: 6, border: "1px solid var(--pnv-border-faint)", marginTop: 4 }}>
-          <select
-            value={timeScale}
-            onChange={(e) => setTimeScale(e.target.value)}
-            style={{ fontSize: s(11), padding: "3px 6px", borderRadius: 4, border: "1px solid var(--pnv-border)", width: "100%", marginBottom: 6 }}
-          >
-            {TERMINATION_TIME_SCALES.map((ts) => (
-              <option key={ts} value={ts}>{ts.replace(/_/g, " ")}</option>
-            ))}
-          </select>
-          <select
-            value={condType}
-            onChange={(e) => setCondType(e.target.value)}
-            style={{ fontSize: s(11), padding: "3px 6px", borderRadius: 4, border: "1px solid var(--pnv-border)", width: "100%", marginBottom: 6 }}
-          >
-            <optgroup label="Node + Count">
-              {BASIC_CONDITION_TYPES.filter((t) => t.needsNode && t.needsN).map((t) => (
-                <option key={t.type} value={t.type}>{t.label}</option>
-              ))}
-            </optgroup>
-            <optgroup label="Node">
-              {BASIC_CONDITION_TYPES.filter((t) => t.needsNode && !t.needsN).map((t) => (
-                <option key={t.type} value={t.type}>{t.label}</option>
-              ))}
-            </optgroup>
-            <optgroup label="Pass / Count">
-              {BASIC_CONDITION_TYPES.filter((t) => !t.needsNode && t.needsN).map((t) => (
-                <option key={t.type} value={t.type}>{t.label}</option>
-              ))}
-            </optgroup>
-            <optgroup label="Static">
-              {BASIC_CONDITION_TYPES.filter((t) => !t.needsNode && !t.needsN).map((t) => (
-                <option key={t.type} value={t.type}>{t.label}</option>
-              ))}
-            </optgroup>
-          </select>
-          <div style={{ display: "flex", gap: 6, marginBottom: 6 }}>
-            {meta?.needsNode && (
-              <select
-                value={depNode}
-                onChange={(e) => setDepNode(e.target.value)}
-                style={{ fontSize: s(11), padding: "3px 6px", borderRadius: 4, border: "1px solid var(--pnv-border)", flex: 1 }}
-              >
-                {allNodeNames.map((n) => (
-                  <option key={n} value={n}>{n}</option>
-                ))}
-              </select>
-            )}
-            {meta?.needsN && (
-              <input
-                type="number"
-                min="1"
-                value={nValue}
-                onChange={(e) => setNValue(e.target.value)}
-                style={{ fontSize: s(11), padding: "3px 6px", borderRadius: 4, border: "1px solid var(--pnv-border)", width: 50, textAlign: "center" }}
-              />
-            )}
-          </div>
-          <div style={{ display: "flex", gap: 6 }}>
-            <Button
-              kind="primary" size="tall"
-              style={{ fontSize: s(11), cursor: submitting ? "wait" : undefined }}
-              disabled={submitting || (meta?.needsNode && !depNode)}
-              onClick={handleAdd}
-            >
-              {submitting ? "Saving…" : "Set"}
-            </Button>
-            <Button kind="secondary" size="tall" style={{ fontSize: s(11) }} onClick={() => setShow(false)}>
-              Cancel
-            </Button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** Renders a condition as a nested tree with indentation for composites. */
-function ConditionTree({
-  condition,
-  fontScale,
-  depth = 0,
-}: {
-  condition: ConditionInfo;
-  fontScale: number;
-  depth?: number;
-}) {
-  const s = (base: number) => Math.round(base * fontScale);
-  const isComposite = !!condition.children;
-
-  // Plain-English read-back (#388), shown once beneath the formal form.
-  const explanation = depth === 0 && condition.explanation ? (
-    <div style={{
-      fontSize: s(10), color: "var(--pnv-text-muted)", fontStyle: "italic",
-      marginLeft: 2, marginTop: 1, marginBottom: 2,
-    }}>
-      {condition.explanation}
-    </div>
-  ) : null;
-
-  if (isComposite) {
-    return (
-      <div style={{ paddingLeft: depth > 0 ? 12 : 0 }}>
-        <div style={{
-          display: "flex", alignItems: "center", gap: 4,
-          padding: "2px 6px", marginBottom: 2, borderRadius: 4,
-          background: depth === 0 ? "var(--pnv-primary-tint)" : "transparent",
-          border: depth === 0 ? "1px solid var(--pnv-primary-tint-border)" : "none",
-        }}>
-          <span style={{
-            fontSize: s(11), fontWeight: 700, fontFamily: "var(--pnv-font-mono)",
-            color: "var(--pnv-primary-text-on-tint)",
-          }}>
-            {condition.type}
-          </span>
-        </div>
-        {condition.children!.map((child, i) => (
-          <ConditionTree
-            key={i}
-            condition={child as ConditionInfo}
-            fontScale={fontScale}
-            depth={depth + 1}
-          />
-        ))}
-        {explanation}
-      </div>
-    );
-  }
-
-  // Leaf condition
-  const args = condition.args?.positional as unknown[] | undefined;
-  let argStr = "";
-  if (args && args.length > 0) {
-    const parts = args.map((a: unknown) => {
-      if (a && typeof a === "object" && "_node" in (a as Record<string, unknown>)) {
-        return (a as Record<string, unknown>)._node as string;
-      }
-      return String(a);
-    });
-    argStr = parts.join(", ");
-  }
-
-  return (
-    <div style={{ marginLeft: depth > 0 ? 12 : 0 }}>
-      <div style={{
-        display: "flex", alignItems: "center", gap: 4,
-        padding: "2px 6px", marginBottom: 2,
-        borderRadius: 4,
-        background: depth === 0 ? "var(--pnv-primary-tint)" : "var(--pnv-surface-muted)",
-        border: depth === 0 ? "1px solid var(--pnv-primary-tint-border)" : "1px solid var(--pnv-border-faint)",
-      }}>
-        <span style={{
-          fontSize: s(11), fontWeight: 600, fontFamily: "var(--pnv-font-mono)",
-          color: "var(--pnv-primary)",
-        }}>
-          {condition.type}
-        </span>
-        {argStr && (
-          <span style={{ fontSize: s(11), fontFamily: "var(--pnv-font-mono)", color: "var(--pnv-text-secondary)" }}>
-            ({argStr})
-          </span>
-        )}
-      </div>
-      {explanation}
     </div>
   );
 }

@@ -17,6 +17,8 @@ import { useEffect } from "react";
 
 import { useModelStore } from "@/stores/modelStore";
 import { PORT_KIND_LABELS, portKindsFor, portTarget, useAddPortDialog } from "@/utils/addPort";
+import { useConditionCatalog } from "@/stores/conditionCatalogStore";
+import { removableConditions } from "@/utils/nodeConditions";
 import { controllerItemsFor } from "./controllerMenuItems";
 import {
   learningTouching,
@@ -123,7 +125,17 @@ const addPortAction: NodeMenuAction = {
   },
 };
 
+// #770: Remove condition ▸ each of the node's conditions, in words, so it is
+// clear which one goes. The Delete key never removes one.
+const removeConditionAction: NodeMenuAction = {
+  id: "remove-condition",
+  label: (ctx) => (ctx.selectionIds.length === 1 && removableConditions(ctx.nodeId).length > 0 ? "Remove condition" : null),
+  run: () => {},
+  children: (ctx) => removableConditions(ctx.nodeId),
+};
+
 export const NODE_MENU_ACTIONS: NodeMenuAction[] = [
+  removeConditionAction,
   controllerAction,
   removeControllerAction,
   addPortAction,
@@ -144,6 +156,8 @@ export function useNodeMenuActions(ctx: NodeMenuContext): { action: NodeMenuActi
   useModelStore((s) => s.nodes);
   useModelStore((s) => s.lineMap);
   useModelStore((s) => s.compositionControl);
+  useModelStore((s) => s.schedules);
+  useConditionCatalog(); // the words for the conditions
   const out: { action: NodeMenuAction; label: string }[] = [];
   for (const action of NODE_MENU_ACTIONS) {
     const label = action.label(ctx);

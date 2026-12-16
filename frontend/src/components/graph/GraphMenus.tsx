@@ -87,10 +87,10 @@ export function GraphMenuItem({ onClick, testId, children }: { onClick: () => vo
  * An arrow's menu (#261). A projection's: select either end, reset its shape,
  * Rename… (as double-clicking its name in the Inspector) and Delete (as the
  * Delete shortcut). A scheduling arrow's: Edit condition (its condition in
- * the Inspector) and Delete.
+ * the Inspector) and Remove condition (#770).
  */
 export function EdgeContextMenu({
-  x, y, shaped, name, onSelectSender, onSelectReceiver, onResetShape, onRename, onEditCondition, onDelete, onClose,
+  x, y, shaped, name, onSelectSender, onSelectReceiver, onResetShape, onRename, onEditCondition, onRemoveCondition, onDelete, onClose,
 }: {
   x: number;
   y: number;
@@ -105,6 +105,7 @@ export function EdgeContextMenu({
   onRename?: (newName: string) => Promise<string | null>;
   /** A scheduling arrow: show its condition in the Inspector. */
   onEditCondition?: () => void;
+  onRemoveCondition?: () => void;
   onDelete?: () => void;
   onClose: () => void;
 }) {
@@ -139,6 +140,7 @@ export function EdgeContextMenu({
           <GraphMenuItem testId="edge-menu-select-receiver" onClick={onSelectReceiver}>Select receiver</GraphMenuItem>
           {shaped && <GraphMenuItem testId="edge-menu-reset-shape" onClick={onResetShape}>Reset shape</GraphMenuItem>}
           {onRename && <GraphMenuItem testId="edge-menu-rename" onClick={() => setRenaming(true)}>Rename…</GraphMenuItem>}
+          {onRemoveCondition && <GraphMenuItem testId="edge-menu-remove-condition" onClick={onRemoveCondition}>Remove condition</GraphMenuItem>}
           {onDelete && <GraphMenuItem testId="edge-menu-delete" onClick={onDelete}>Delete</GraphMenuItem>}
         </>
       )}

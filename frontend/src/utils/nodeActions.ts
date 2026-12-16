@@ -192,14 +192,6 @@ export async function deleteProjection(varName: string, label: string): Promise<
   return structuralChange({ action: "remove_projection", var_name: varName }, `Deleted projection ${label}`);
 }
 
-/** #261: delete a scheduling arrow: the condition it draws. */
-export async function deleteSchedulingCondition(owner: string, gscType: string, target: string): Promise<string | null> {
-  return structuralChange(
-    { action: "remove_gsc", owner_var: owner, gsc_type: gscType, target_var: target },
-    `Removed ${gscType} condition on ${owner}`,
-  );
-}
-
 async function renameDeclaration(
   varName: string,
   currentName: string,

@@ -11,6 +11,7 @@ import { useSafeUpdateNodeInternals } from "@/hooks/useSafeUpdateNodeInternals";
 import { usePortLayout } from "@/stores/portLayoutStore";
 import type { MechanismData } from "@/stores/modelStore";
 import { useGraphSettings, type GraphDirection } from "@/stores/graphSettingsStore";
+import { findInSchedule, stepOf } from "@/utils/schedule";
 import { useModelStore, NODE_HEIGHT, NODE_WIDTH } from "@/stores/modelStore";
 import { expandedBoxFor, outlineThickness, shapedBoxFor } from "@/utils/nodeBox";
 import { TYPE_COLORS, ROLE_COLORS, ROLE_TEXT_COLORS, ROLE_PRIORITY, roleColorFor, isFunctionType } from "@/constants/pnlTypes";
@@ -573,14 +574,11 @@ export const MechanismNode = memo(function MechanismNode({
   // #386: this node's execution phase, derived from the scheduler's
   // consideration queue (each step is a set of nodes that fire concurrently).
   // Read-only — it shows the consequence of the conditions, not an edit surface.
-  const considerationQueue = useModelStore((s) => s.schedulerConfig.considerationQueue);
-  const executionPhase = (() => {
-    if (!considerationQueue) return null;
-    const idx = considerationQueue.findIndex(
-      (step) => step.includes(d.varName) || step.includes(d.label),
-    );
-    return idx >= 0 ? idx + 1 : null;
-  })();
+  // #770: its own composition's, so a nested node's number is its place there.
+  const executionPhase = useModelStore((s) => {
+    const at = findInSchedule(s.schedules, d);
+    return at && at.schedule.mode !== "EXACT_TIME" ? stepOf(at.schedule, at.name) : null;
+  });
 
   // #318: one uniform border on all four sides. The previous code forced the
   // top border to min 3px (and a different color), which read as a thicker

@@ -48,7 +48,8 @@ const REMAINING_RAW_BUTTONS: Record<string, { count: number; what: string }> = {
   "components/common/SyncIndicator.tsx": { count: 1, what: "the file-watch status in the diagnostics bar, which opens its popover (#103)" },
   // AutosaveStatus.tsx: the autosave status beside the model name is now a
   // chip styled by layout/badgeChip.ts, like the other badges there (#522).
-  "components/inspector/InspectorPanel.tsx": { count: 2, what: "the STANDARD / EXACT_TIME scheduler-mode badge, a toggle drawn as a pill; the node's name at the top, a field drawn as the title (#699)" },
+  "components/inspector/InspectorPanel.tsx": { count: 1, what: "the node's name at the top, a field drawn as the title (#699)" },
+  "components/inspector/scheduling/ScheduleWords.tsx": { count: 1, what: "a node's name within a schedule's sentence, which selects it (#770)" },
   "components/inspector/RunPanel.tsx": {
     count: 8,
     what:
